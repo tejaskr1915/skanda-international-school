@@ -2220,13 +2220,16 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,
+    paddingVertical: 10,
     marginTop: spacing.xxl,
-    overflow: 'hidden'
+    overflow: 'visible'
   },
   quickGrid: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 16
+    gap: 16,
+    paddingVertical: 10,
+    overflow: 'visible'
   },
   quickCard: {
     flex: 1,

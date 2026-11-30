@@ -206,12 +206,10 @@ router.put('/step/:stepNumber', authMiddleware, async (req, res) => {
         return res.status(400).json({ success: false, message: 'Please select institution type (School or College).' });
       }
 
-      if (!classOrCourse) {
-        return res.status(400).json({ success: false, message: 'Class or Course selection is required.' });
-      }
-
       updateData.institutionType = institutionType;
-      updateData.classOrCourse = classOrCourse;
+      if (classOrCourse) {
+        updateData.classOrCourse = classOrCourse;
+      }
       updateData.academicYear = academicYear || '2026-2027';
       updateData.specializationOrStream = specializationOrStream || null;
       updateData.mode = mode && mode !== 'Residential' ? mode : 'Day Scholar';

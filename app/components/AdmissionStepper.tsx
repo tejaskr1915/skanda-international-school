@@ -203,7 +203,7 @@ export const AdmissionStepper: React.FC<StepperProps> = ({
         <View style={styles.substepLabelRow}>
           <Text style={styles.substepInfo}>
             Step {currentStep} of 9:{' '}
-            <Text style={styles.substepHighlight}>{getStepTitle(currentStep)}</Text>
+            <Text style={styles.substepHighlight}>{getStepTitle(currentStep, institutionType)}</Text>
           </Text>
         </View>
       </View>
@@ -211,14 +211,16 @@ export const AdmissionStepper: React.FC<StepperProps> = ({
   );
 };
 
-function getStepTitle(step: number): string {
+function getStepTitle(step: number, institutionType?: 'SCHOOL' | 'COLLEGE'): string {
   switch (step) {
     case 1:
       return 'Verify Account & Mobile';
     case 2:
-      return 'Programme & Class Selection';
+      return 'Programme Selection';
     case 3:
-      return 'Affiliated Board Selection (CBSE / ICSE / State)';
+      return institutionType === 'COLLEGE'
+        ? 'College Department & Degree Course Selection'
+        : 'Affiliated Board Selection (CBSE / ICSE / State)';
     case 4:
       return 'Curriculum, Subjects & Syllabus';
     case 5:

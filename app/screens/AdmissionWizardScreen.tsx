@@ -87,54 +87,84 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
 
   const collegeDepartments = [
     {
+      id: 'BCA',
+      name: 'Department of Computer Applications',
+      degree: 'BCA (Bachelor of Computer Applications)',
+      seatsLeft: 22,
+      annualFee: '₹1,25,000',
+      badge: '22 Seats Left',
+      badgeTone: 'green',
+      highlights: ['3 Years / 6 Semesters • Software Dev, Cloud & Web Stack']
+    },
+    {
       id: 'CSE',
       name: 'Department of Computer Science & Engineering',
-      degree: 'B.Tech',
+      degree: 'B.Tech (Computer Science & Engineering)',
       seatsLeft: 18,
       annualFee: '₹1,65,000',
       badge: '18 Seats Left',
       badgeTone: 'green',
-      highlights: ['AI/ML, Cloud & Full-Stack Labs', '4 Years (8 Semesters)']
+      highlights: ['4 Years / 8 Semesters • AI/ML, Cloud & Full-Stack Labs']
     },
     {
       id: 'ECE',
       name: 'Department of Electronics & Communication',
-      degree: 'B.Tech',
+      degree: 'B.Tech (Electronics & Communication)',
       seatsLeft: 14,
       annualFee: '₹1,50,000',
       badge: '14 Seats Left',
       badgeTone: 'green',
-      highlights: ['VLSI, IoT & Robotics Labs', '4 Years (8 Semesters)']
+      highlights: ['4 Years / 8 Semesters • VLSI, IoT & Robotics Labs']
     },
     {
-      id: 'COMMERCE',
-      name: 'Department of Commerce & Management',
-      degree: 'B.Com / BBA',
+      id: 'BBA',
+      name: 'Department of Management Studies',
+      degree: 'BBA (Bachelor of Business Administration)',
       seatsLeft: 24,
       annualFee: '₹1,15,000',
       badge: '24 Seats Left',
       badgeTone: 'green',
-      highlights: ['FinTech, Analytics & Corporate Law', '3 Years (6 Semesters)']
+      highlights: ['3 Years / 6 Semesters • Finance, Marketing & HR']
+    },
+    {
+      id: 'BCOM',
+      name: 'Department of Commerce & Accounting',
+      degree: 'B.Com / B.Com (Honors)',
+      seatsLeft: 26,
+      annualFee: '₹1,05,000',
+      badge: '26 Seats Left',
+      badgeTone: 'green',
+      highlights: ['3 Years / 6 Semesters • FinTech, Taxation & Corporate Law']
     },
     {
       id: 'SCIENCES',
       name: 'Department of Pure & Applied Sciences',
-      degree: 'B.Sc',
+      degree: 'B.Sc (Computer Science / Biotechnology / Data Science)',
       seatsLeft: 12,
       annualFee: '₹1,20,000',
       badge: '12 Seats Left',
       badgeTone: 'amber',
-      highlights: ['Biotech, Physics & Molecular Labs', '3 Years (6 Semesters)']
+      highlights: ['3 Years / 6 Semesters • Biotech, Physics & Data Science Labs']
     },
     {
       id: 'ARTS',
       name: 'Department of Arts & Humanities',
-      degree: 'BA',
+      degree: 'BA (Psychology, Journalism & Economics)',
       seatsLeft: 20,
       annualFee: '₹95,000',
       badge: '20 Seats Left',
       badgeTone: 'green',
-      highlights: ['Psychology, Literature & Policy', '3 Years (6 Semesters)']
+      highlights: ['3 Years / 6 Semesters • Psychology, Media & Public Policy']
+    },
+    {
+      id: 'PG',
+      name: 'Postgraduate Studies',
+      degree: 'MCA / MBA / M.Sc (Postgraduate Programmes)',
+      seatsLeft: 15,
+      annualFee: '₹1,45,000',
+      badge: '15 Seats Left',
+      badgeTone: 'green',
+      highlights: ['2 Years / 4 Semesters • Advanced Computing, Management & Research']
     }
   ];
 
@@ -393,7 +423,6 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
   const validateStep2 = () => {
     const errs: Record<string, string> = {};
     if (!s2Type) errs.s2Type = 'Please select institution type (School or College).';
-    if (!s2Class) errs.s2Class = 'Please select a Class or Course.';
     if (!s2AcademicYear) errs.s2AcademicYear = 'Academic year is required.';
     if (!s2Mode || s2Mode === 'Residential') errs.s2Mode = 'Please select Mode of Attendance (Day Scholar, Day Boarding, or Regular Full-Time).';
     return errs;
@@ -1012,8 +1041,25 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                     <TouchableOpacity
                       onPress={() => setS1ShowPassword(!s1ShowPassword)}
                       style={styles.eyeBtn}
+                      accessibilityLabel="Toggle Password Visibility"
                     >
-                      <Text style={styles.eyeText}>{s1ShowPassword ? '👁️' : '🙈'}</Text>
+                      {Platform.OS === 'web' ? (
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          {s1ShowPassword ? (
+                            <>
+                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </>
+                          ) : (
+                            <>
+                              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                              <line x1="1" y1="1" x2="23" y2="23" />
+                            </>
+                          )}
+                        </svg>
+                      ) : (
+                        <Text style={styles.eyeText}>{s1ShowPassword ? 'Show' : 'Hide'}</Text>
+                      )}
                     </TouchableOpacity>
                   </View>
                   {errors.s1Password && (
@@ -1023,17 +1069,42 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
 
                 <View style={styles.colHalf}>
                   <Text style={styles.label}>Confirm Password *</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s1ConfirmPassword && styles.inputError]}
-                    placeholder="Re-enter chosen password"
-                    placeholderTextColor={colors.textMuted}
-                    secureTextEntry={!s1ShowPassword}
-                    value={s1ConfirmPassword}
-                    onChangeText={(val) => {
-                      setS1ConfirmPassword(val);
-                      clearError('s1ConfirmPassword');
-                    }}
-                  />
+                  <View style={[styles.passwordRow, errors.s1ConfirmPassword && styles.inputError]}>
+                    <TextInput
+                      style={styles.passwordInput}
+                      placeholder="Re-enter chosen password"
+                      placeholderTextColor={colors.textMuted}
+                      secureTextEntry={!s1ShowPassword}
+                      value={s1ConfirmPassword}
+                      onChangeText={(val) => {
+                        setS1ConfirmPassword(val);
+                        clearError('s1ConfirmPassword');
+                      }}
+                    />
+                    <TouchableOpacity
+                      onPress={() => setS1ShowPassword(!s1ShowPassword)}
+                      style={styles.eyeBtn}
+                      accessibilityLabel="Toggle Confirm Password Visibility"
+                    >
+                      {Platform.OS === 'web' ? (
+                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
+                          {s1ShowPassword ? (
+                            <>
+                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
+                              <circle cx="12" cy="12" r="3" />
+                            </>
+                          ) : (
+                            <>
+                              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
+                              <line x1="1" y1="1" x2="23" y2="23" />
+                            </>
+                          )}
+                        </svg>
+                      ) : (
+                        <Text style={styles.eyeText}>{s1ShowPassword ? 'Show' : 'Hide'}</Text>
+                      )}
+                    </TouchableOpacity>
+                  </View>
                   {errors.s1ConfirmPassword && (
                     <Text style={styles.inlineErrorText}>⚠️ {errors.s1ConfirmPassword}</Text>
                   )}
@@ -1169,34 +1240,6 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
 
               <View style={styles.formGrid}>
                 <View style={styles.colHalf}>
-                  <Text style={styles.label}>Class / Course *</Text>
-                  <View style={[styles.pickerBox, errors.s2Class && styles.inputError]}>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} style={styles.chipScroll}>
-                      {(s2Type === 'SCHOOL'
-                        ? ['Nursery', 'LKG', 'UKG', 'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12']
-                        : ['B.Tech Computer Science', 'B.Sc Biotechnology', 'B.Com Honors', 'BBA']
-                      ).map((item) => (
-                        <TouchableOpacity
-                          key={item}
-                          style={[styles.chip, s2Class === item && styles.chipActive]}
-                          onPress={() => {
-                            setS2Class(item);
-                            clearError('s2Class');
-                          }}
-                        >
-                          <Text style={[styles.chipText, s2Class === item && styles.chipTextActive]}>
-                            {item}
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                    </ScrollView>
-                  </View>
-                  {errors.s2Class && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s2Class}</Text>
-                  )}
-                </View>
-
-                <View style={styles.colHalf}>
                   <Text style={styles.label}>Academic Year</Text>
                   <TextInput
                     style={[styles.textInput, styles.readOnlyInput]}
@@ -1204,9 +1247,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                     editable={false}
                   />
                 </View>
-              </View>
 
-              <View style={styles.formGrid}>
                 <View style={styles.colHalf}>
                   <Text style={styles.label}>Mode of Attendance *</Text>
                   <View style={styles.radioGroup}>
@@ -1233,13 +1274,11 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
 
               {/* Seats, eligibility and fee info banner */}
               <View style={styles.bannerInfoBox}>
-                <Text style={styles.bannerInfoTitle}>📊 Live Seats, Eligibility & Fee Indicator</Text>
+                <Text style={styles.bannerInfoTitle}>📊 Programme Overview</Text>
                 <Text style={styles.bannerInfoText}>
-                  {s2Class ? (
-                    <>Selected: <Text style={{ fontWeight: '700' }}>{s2Class}</Text> ({s2Type === 'COLLEGE' ? 'College / University' : 'School'}) • Status: <Text style={{ color: colors.statusSuccess, fontWeight: '700' }}>34 Seats Available</Text> • Tuition Base: {s2Type === 'COLLEGE' ? '₹1,15,000' : '₹85,000'} / year.</>
-                  ) : (
-                    'Please select a Class / Course above to view available seats, fees, and age criteria.'
-                  )}
+                  {s2Type === 'COLLEGE'
+                    ? 'College & University selected — proceed to Step 3 to choose your Department & Degree Course (UG / PG).'
+                    : 'School Education selected — proceed to Step 3 to choose your Affiliated Board & Class.'}
                 </Text>
               </View>
 
@@ -1253,7 +1292,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                     <ActivityIndicator color={colors.textInverse} />
                   ) : (
                     <Text style={styles.primaryBtnText}>
-                      {s2Type === 'COLLEGE' ? 'Next ➜ Department Selection' : 'Next ➜ Board Selection'}
+                      {s2Type === 'COLLEGE' ? 'Next ➜ Department Selection' : 'Next ➜ Board & Class Selection'}
                     </Text>
                   )}
                 </TouchableOpacity>
@@ -1292,6 +1331,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                           ]}
                           onPress={() => {
                             setS3Department(dept.name);
+                            setS2Class(dept.degree);
                             setS4SelectedElective('');
                             clearError('s3Department');
                           }}

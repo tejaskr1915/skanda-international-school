@@ -146,8 +146,8 @@ export const StudentHeader: React.FC = () => {
             )}
           </View>
 
-          {/* Search Suggestions & Results Dropdown Popover */}
-          {isSearchFocused && (
+          {/* Search Suggestions & Results Dropdown Popover (only when user types >= 1 char) */}
+          {isSearchFocused && searchQuery.trim().length > 0 && (
             <View style={styles.searchResultsDropdown}>
               <View style={styles.searchDropdownHeader}>
                 <Text style={styles.searchDropdownHeaderText}>
