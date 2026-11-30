@@ -75,6 +75,9 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
     { id: 'hw-2', className: 'Grade 9 - B', title: 'Triangles Theorem Proof', due: '06 Dec 2026', submissions: '24/30' }
   ]);
   const [gradingOpen, setGradingOpen] = useState(false);
+  const [editingHw, setEditingHw] = useState<any | null>(null);
+  const [editHwTitle, setEditHwTitle] = useState('');
+  const [editHwDue, setEditHwDue] = useState('');
   const [aiFeedback, setAiFeedback] = useState('Strong analytical steps; verify final quadratic root sign.');
 
   // AI Question Paper Generator state
@@ -381,11 +384,52 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
                   <Text style={{ fontWeight: '800', color: colors.brandDark }}>{h.title}</Text>
                   <Text style={{ fontSize: 11, color: colors.textSecondary }}>{h.className} • Due: {h.due} • Submissions: {h.submissions}</Text>
                 </View>
-                <TouchableOpacity style={s.primaryBtn} onPress={() => setGradingOpen(true)}>
-                  <Text style={s.primaryBtnText}>Open Submissions & Grade</Text>
-                </TouchableOpacity>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity
+                    style={s.secondaryBtn}
+                    onPress={() => {
+                      setEditingHw(h);
+                      setEditHwTitle(h.title);
+                      setEditHwDue(h.due);
+                    }}
+                  >
+                    <Text style={s.secondaryBtnText}>✏️ Edit</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={s.primaryBtn} onPress={() => setGradingOpen(true)}>
+                    <Text style={s.primaryBtnText}>Open Submissions & Grade</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             ))}
+            <Modal visible={Boolean(editingHw)} transparent animationType="fade" onRequestClose={() => setEditingHw(null)}>
+              <View style={s.modalOverlay}>
+                <View style={s.modalCard}>
+                  <Text style={s.title}>✏️ Edit Assignment</Text>
+                  <TextInput style={s.input} value={editHwTitle} onChangeText={setEditHwTitle} placeholder="Title" />
+                  <TextInput style={s.input} value={editHwDue} onChangeText={setEditHwDue} placeholder="Due Date" />
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <TouchableOpacity
+                      style={s.primaryBtn}
+                      onPress={async () => {
+                        try {
+                          await api.updateTeacherAssignment(editingHw.id, { title: editHwTitle, dueDate: editHwDue });
+                        } catch {}
+                        setHwList((prev) =>
+                          prev.map((item) => (item.id === editingHw.id ? { ...item, title: editHwTitle, due: editHwDue } : item))
+                        );
+                        setEditingHw(null);
+                        setNotice('Updated successfully.');
+                      }}
+                    >
+                      <Text style={s.primaryBtnText}>Save Changes</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.secondaryBtn} onPress={() => setEditingHw(null)}>
+                      <Text style={s.secondaryBtnText}>Cancel</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            </Modal>
             <Modal visible={gradingOpen} transparent animationType="fade" onRequestClose={() => setGradingOpen(false)}>
               <View style={s.modalOverlay}>
                 <View style={s.modalCard}>

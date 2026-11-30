@@ -386,4 +386,65 @@ router.post('/teacher/marks', requireRole('TEACHER'), async (req, res) => {
   }
 });
 
+/**
+ * PUT /api/portal/teacher/assignments/:id
+ */
+router.put('/teacher/assignments/:id', requireRole('TEACHER'), async (req, res) => {
+  try {
+    const { title, description, subject, dueDate } = req.body || {};
+    const assignment = await prisma.assignment.update({
+      where: { id: req.params.id },
+      data: {
+        ...(title !== undefined ? { title: title.trim() } : {}),
+        ...(description !== undefined ? { description: description.trim() } : {}),
+        ...(subject !== undefined ? { subject } : {}),
+        ...(dueDate !== undefined ? { dueDate } : {})
+      }
+    });
+    return res.json({ success: true, assignment });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update assignment.' });
+  }
+});
+
+/**
+ * PUT /api/portal/student/leaves/:id
+ */
+router.put('/student/leaves/:id', requireRole('STUDENT', 'PARENT'), async (req, res) => {
+  try {
+    const { fromDate, toDate, reason } = req.body || {};
+    const leave = await prisma.leaveRequest.update({
+      where: { id: req.params.id },
+      data: {
+        ...(fromDate !== undefined ? { fromDate } : {}),
+        ...(toDate !== undefined ? { toDate } : {}),
+        ...(reason !== undefined ? { reason: reason.trim() } : {})
+      }
+    });
+    return res.json({ success: true, leave });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update leave request.' });
+  }
+});
+
+/**
+ * PUT /api/portal/student/profile
+ */
+router.put('/student/profile', requireRole('STUDENT', 'PARENT'), async (req, res) => {
+  try {
+    const { fullName, mobile } = req.body || {};
+    const updated = await prisma.user.update({
+      where: { id: req.portalUser.id },
+      data: {
+        ...(fullName ? { fullName: fullName.trim() } : {}),
+        ...(mobile ? { mobile: mobile.trim() } : {})
+      }
+    });
+    const { passwordHash: _, ...rest } = updated;
+    return res.json({ success: true, user: rest });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update profile.' });
+  }
+});
+
 module.exports = router;

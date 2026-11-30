@@ -608,4 +608,123 @@ router.post('/cms', async (req, res) => {
   }
 });
 
+/**
+ * PUT /api/branch-admin/cms/:id
+ */
+router.put('/cms/:id', async (req, res) => {
+  try {
+    const { title, body, category, isPublished } = req.body || {};
+    const item = await prisma.cmsContent.update({
+      where: { id: req.params.id },
+      data: {
+        ...(title !== undefined ? { title: title.trim() } : {}),
+        ...(body !== undefined ? { body: body.trim() } : {}),
+        ...(category !== undefined ? { category } : {}),
+        ...(isPublished !== undefined ? { isPublished: !!isPublished } : {})
+      }
+    });
+    return res.json({ success: true, item });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update CMS item.' });
+  }
+});
+
+/**
+ * PUT /api/branch-admin/applications/:id
+ */
+router.put('/applications/:id', requireModulePermission('admissions', 'update'), async (req, res) => {
+  try {
+    const { classOrCourse, board, mode, status, studentDetails } = req.body || {};
+    const app = await prisma.application.update({
+      where: { id: req.params.id },
+      data: {
+        ...(classOrCourse !== undefined ? { classOrCourse } : {}),
+        ...(board !== undefined ? { board } : {}),
+        ...(mode !== undefined ? { mode } : {}),
+        ...(status !== undefined ? { status } : {}),
+        ...(studentDetails !== undefined ? { studentDetails } : {})
+      }
+    });
+    return res.json({ success: true, application: app });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update application.' });
+  }
+});
+
+/**
+ * PUT /api/branch-admin/students/:id
+ */
+router.put('/students/:id', async (req, res) => {
+  try {
+    const { classOrCourse, section, rollNumber, hostelOpted, transportOpted, fullName, mobile } = req.body || {};
+    const student = await prisma.studentProfile.update({
+      where: { id: req.params.id },
+      data: {
+        ...(classOrCourse !== undefined ? { classOrCourse } : {}),
+        ...(section !== undefined ? { section } : {}),
+        ...(rollNumber !== undefined ? { rollNumber } : {}),
+        ...(hostelOpted !== undefined ? { hostelOpted: !!hostelOpted } : {}),
+        ...(transportOpted !== undefined ? { transportOpted: !!transportOpted } : {})
+      },
+      include: { user: true }
+    });
+    if (fullName || mobile) {
+      await prisma.user.update({
+        where: { id: student.userId },
+        data: {
+          ...(fullName ? { fullName: fullName.trim() } : {}),
+          ...(mobile ? { mobile: mobile.trim() } : {})
+        }
+      });
+    }
+    return res.json({ success: true, student });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update student.' });
+  }
+});
+
+/**
+ * PUT /api/branch-admin/exams/:id
+ */
+router.put('/exams/:id', async (req, res) => {
+  try {
+    const { title, examDate, isPublished } = req.body || {};
+    const exam = await prisma.exam.update({
+      where: { id: req.params.id },
+      data: {
+        ...(title !== undefined ? { title: title.trim() } : {}),
+        ...(examDate !== undefined ? { examDate } : {}),
+        ...(isPublished !== undefined ? { isPublished: !!isPublished } : {})
+      }
+    });
+    return res.json({ success: true, exam });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update exam.' });
+  }
+});
+
+/**
+ * PUT /api/branch-admin/fees/:invoiceId
+ */
+router.put('/fees/:invoiceId', async (req, res) => {
+  try {
+    const { tuitionDue, transportDue, finesDue, scholarshipDiscount, reason } = req.body || {};
+    if (!reason || !String(reason).trim()) {
+      return res.status(400).json({ success: false, message: 'Mandatory adjustment reason is required.' });
+    }
+    const inv = await prisma.feeInvoice.update({
+      where: { id: req.params.invoiceId },
+      data: {
+        ...(tuitionDue !== undefined ? { tuitionDue: Number(tuitionDue) } : {}),
+        ...(transportDue !== undefined ? { transportDue: Number(transportDue) } : {}),
+        ...(finesDue !== undefined ? { finesDue: Number(finesDue) } : {}),
+        ...(scholarshipDiscount !== undefined ? { scholarshipDiscount: Number(scholarshipDiscount) } : {})
+      }
+    });
+    return res.json({ success: true, invoice: inv });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to adjust invoice.' });
+  }
+});
+
 module.exports = router;

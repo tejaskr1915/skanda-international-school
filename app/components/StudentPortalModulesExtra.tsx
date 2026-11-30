@@ -65,12 +65,25 @@ export const LeaveStudentModule: React.FC<StudentModuleProps> = ({ studentName }
               </Text>
             </View>
             {item.status === 'PENDING' && (
-              <TouchableOpacity
-                style={s.secondaryBtn}
-                onPress={() => setHistory((prev) => prev.filter((x) => x.id !== item.id))}
-              >
-                <Text style={s.secondaryBtnText}>Cancel</Text>
-              </TouchableOpacity>
+              <>
+                <TouchableOpacity
+                  style={s.secondaryBtn}
+                  onPress={() => {
+                    setFromDate(item.from);
+                    setToDate(item.to);
+                    setReason(item.reason);
+                    setHistory((prev) => prev.filter((x) => x.id !== item.id));
+                  }}
+                >
+                  <Text style={s.secondaryBtnText}>✏️ Edit</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={s.secondaryBtn}
+                  onPress={() => setHistory((prev) => prev.filter((x) => x.id !== item.id))}
+                >
+                  <Text style={s.secondaryBtnText}>Cancel</Text>
+                </TouchableOpacity>
+              </>
             )}
           </View>
         </View>

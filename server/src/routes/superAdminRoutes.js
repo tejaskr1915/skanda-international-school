@@ -80,12 +80,24 @@ router.post('/branches', async (req, res) => {
  */
 router.put('/branches/:id', async (req, res) => {
   try {
-    const { name, city, institutionMode, address, phone, email, isActive } = req.body || {};
+    const { code, name, city, institutionMode, address, phone, email, isActive } = req.body || {};
+    if (code || name) {
+      const allBranches = await prisma.branch.findMany({ where: { NOT: { id: req.params.id } } });
+      const duplicate = allBranches.find(
+        (b) =>
+          (code && b.code.toLowerCase() === code.trim().toLowerCase()) ||
+          (name && b.name.toLowerCase() === name.trim().toLowerCase())
+      );
+      if (duplicate) {
+        return res.status(409).json({ success: false, message: 'Another branch with this name or code already exists.' });
+      }
+    }
     const branch = await prisma.branch.update({
       where: { id: req.params.id },
       data: {
-        ...(name ? { name } : {}),
-        ...(city ? { city } : {}),
+        ...(code ? { code: code.trim().toUpperCase() } : {}),
+        ...(name ? { name: name.trim() } : {}),
+        ...(city ? { city: city.trim() } : {}),
         ...(institutionMode ? { institutionMode } : {}),
         ...(address !== undefined ? { address } : {}),
         ...(phone !== undefined ? { phone } : {}),
@@ -320,6 +332,123 @@ router.put('/users/:id/permissions', async (req, res) => {
     return res.json({ success: true, user: rest });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to update permissions.' });
+  }
+});
+
+/**
+ * PUT /api/super-admin/syllabi/:id & DELETE /api/super-admin/syllabi/:id
+ */
+router.put('/syllabi/:id', async (req, res) => {
+  try {
+    const { name, institutionType, isEnabled } = req.body || {};
+    const syllabus = await prisma.branchSyllabus.update({
+      where: { id: req.params.id },
+      data: {
+        ...(name !== undefined ? { name: name.trim() } : {}),
+        ...(institutionType !== undefined ? { institutionType } : {}),
+        ...(isEnabled !== undefined ? { isEnabled: !!isEnabled } : {})
+      }
+    });
+    return res.json({ success: true, syllabus });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update syllabus.' });
+  }
+});
+
+router.delete('/syllabi/:id', async (req, res) => {
+  try {
+    await prisma.branchSyllabus.delete({ where: { id: req.params.id } });
+    return res.json({ success: true });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to delete syllabus.' });
+  }
+});
+
+/**
+ * PUT /api/super-admin/grades/:id
+ */
+router.put('/grades/:id', async (req, res) => {
+  try {
+    const { name, institutionType, seatCapacity, isEnabled } = req.body || {};
+    const grade = await prisma.branchGradeOrCourse.update({
+      where: { id: req.params.id },
+      data: {
+        ...(name !== undefined ? { name: name.trim() } : {}),
+        ...(institutionType !== undefined ? { institutionType } : {}),
+        ...(seatCapacity !== undefined ? { seatCapacity: Number(seatCapacity) } : {}),
+        ...(isEnabled !== undefined ? { isEnabled: !!isEnabled } : {})
+      }
+    });
+    return res.json({ success: true, grade });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update grade/course.' });
+  }
+});
+
+/**
+ * PUT /api/super-admin/subjects/:id
+ */
+router.put('/subjects/:id', async (req, res) => {
+  try {
+    const { gradeOrCourse, name, isCompulsory, stream } = req.body || {};
+    const subject = await prisma.branchSubject.update({
+      where: { id: req.params.id },
+      data: {
+        ...(gradeOrCourse !== undefined ? { gradeOrCourse: gradeOrCourse.trim() } : {}),
+        ...(name !== undefined ? { name: name.trim() } : {}),
+        ...(isCompulsory !== undefined ? { isCompulsory: !!isCompulsory } : {}),
+        ...(stream !== undefined ? { stream } : {})
+      }
+    });
+    return res.json({ success: true, subject });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update subject.' });
+  }
+});
+
+/**
+ * PUT /api/super-admin/fee-structures/:id
+ */
+router.put('/fee-structures/:id', async (req, res) => {
+  try {
+    const { gradeOrCourse, tuitionFee, transportFee, hostelFee, libraryFee } = req.body || {};
+    const feeStructure = await prisma.branchFeeStructure.update({
+      where: { id: req.params.id },
+      data: {
+        ...(gradeOrCourse !== undefined ? { gradeOrCourse: gradeOrCourse.trim() } : {}),
+        ...(tuitionFee !== undefined ? { tuitionFee: Number(tuitionFee) } : {}),
+        ...(transportFee !== undefined ? { transportFee: Number(transportFee) } : {}),
+        ...(hostelFee !== undefined ? { hostelFee: Number(hostelFee) } : {}),
+        ...(libraryFee !== undefined ? { libraryFee: Number(libraryFee) } : {})
+      }
+    });
+    return res.json({ success: true, feeStructure });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update fee structure.' });
+  }
+});
+
+/**
+ * PUT /api/super-admin/users/:id
+ */
+router.put('/users/:id', async (req, res) => {
+  try {
+    const { fullName, role, branchId, permissions, isActive } = req.body || {};
+    const updated = await prisma.user.update({
+      where: { id: req.params.id },
+      data: {
+        ...(fullName !== undefined ? { fullName: fullName.trim() } : {}),
+        ...(role !== undefined ? { role } : {}),
+        ...(branchId !== undefined ? { branchId: branchId || null } : {}),
+        ...(permissions !== undefined ? { permissions } : {}),
+        ...(isActive !== undefined ? { isActive: !!isActive } : {})
+      },
+      include: { branch: { select: { id: true, name: true, code: true } } }
+    });
+    const { passwordHash: _, ...rest } = updated;
+    return res.json({ success: true, user: rest });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update user.' });
   }
 });
 

@@ -6,6 +6,7 @@ import {
   ScrollView,
   TouchableOpacity,
   TextInput,
+  Modal,
   ActivityIndicator
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
@@ -119,6 +120,49 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
   }, [initialTab]);
   const [copilotQuery, setCopilotQuery] = useState('Show students with attendance under 75% and pending fees');
   const [copilotResult, setCopilotResult] = useState<string>('');
+  const [adminEditTarget, setAdminEditTarget] = useState<{ type: 'application' | 'exam' | 'fee' | 'cms'; item: any } | null>(null);
+  const [aeField1, setAeField1] = useState('');
+  const [aeField2, setAeField2] = useState('');
+  const [aeReason, setAeReason] = useState('');
+
+  const openAdminEdit = (type: 'application' | 'exam' | 'fee' | 'cms', item: any) => {
+    setAdminEditTarget({ type, item });
+    setAeReason('');
+    if (type === 'application') {
+      setAeField1(item.classOrCourse || '');
+      setAeField2(item.status || 'SUBMITTED');
+    } else if (type === 'exam') {
+      setAeField1(item.name || '');
+      setAeField2(item.examDate || '');
+    } else if (type === 'fee') {
+      setAeField1(String(item.tuitionDue ?? 0));
+      setAeField2(String(item.finesDue ?? 0));
+    } else if (type === 'cms') {
+      setAeField1(item.title || '');
+      setAeField2(item.body || '');
+    }
+  };
+
+  const handleSaveAdminEdit = async () => {
+    if (!adminEditTarget) return;
+    try {
+      const { type, item } = adminEditTarget;
+      if (type === 'application') {
+        await api.updateBranchApplication(item.id, { classOrCourse: aeField1, status: aeField2 });
+      } else if (type === 'exam') {
+        await api.updateBranchExam(item.id, { title: aeField1, examDate: aeField2 });
+      } else if (type === 'fee') {
+        await api.adjustBranchFee(item.id, { tuitionDue: Number(aeField1) || 0, finesDue: Number(aeField2) || 0, reason: aeReason || 'Admin invoice adjustment' });
+      } else if (type === 'cms') {
+        await api.updateBranchCms(item.id, { title: aeField1, body: aeField2 });
+      }
+      setAdminEditTarget(null);
+      setNotice('✅ Updated successfully.');
+      loadDashboard();
+    } catch (e: any) {
+      setNotice(`⚠️ ${e.message || 'Update failed.'}`);
+    }
+  };
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
 
@@ -272,6 +316,12 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                         <>
                           <TouchableOpacity
                             style={styles.smallOutlineBtn}
+                            onPress={() => openAdminEdit('application', app)}
+                          >
+                            <Text style={styles.smallOutlineText}>✏️ Edit</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={styles.smallOutlineBtn}
                             onPress={async () => {
                               await api.updateBranchApplicationStatus(app.id, 'SHORTLISTED');
                               setNotice(`✅ Marked ${app.applicationNo} as SHORTLISTED`);
@@ -402,6 +452,12 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                     <View style={{ flexDirection: 'row', gap: 8 }}>
                       <TouchableOpacity
                         style={styles.smallOutlineBtn}
+                        onPress={() => openAdminEdit('exam', ex)}
+                      >
+                        <Text style={styles.smallOutlineText}>✏️ Edit</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.smallOutlineBtn}
                         onPress={async () => {
                           const r = await api.issueExamHallTickets(ex.id);
                           setNotice(`✅ Issued ${r.issuedCount} encrypted QR Hall Tickets.`);
@@ -440,6 +496,12 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                       </Text>
                     </View>
                     <View style={{ flexDirection: 'row', gap: 8 }}>
+                      <TouchableOpacity
+                        style={styles.smallOutlineBtn}
+                        onPress={() => openAdminEdit('fee', inv)}
+                      >
+                        <Text style={styles.smallOutlineText}>✏️ Edit</Text>
+                      </TouchableOpacity>
                       <TouchableOpacity
                         style={styles.smallOutlineBtn}
                         onPress={async () => {
@@ -506,6 +568,9 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                       <Text style={styles.rowTitle}>{c.title}</Text>
                       <Text style={styles.rowMeta}>{c.body}</Text>
                     </View>
+                    <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => openAdminEdit('cms', c)}>
+                      <Text style={styles.smallOutlineText}>✏️ Edit</Text>
+                    </TouchableOpacity>
                   </View>
                 ))}
               </View>
@@ -581,6 +646,28 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
             )}
           </View>
       )}
+
+      {/* Branch Admin Unified Edit Modal */}
+      <Modal visible={Boolean(adminEditTarget)} transparent animationType="fade" onRequestClose={() => setAdminEditTarget(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+          <View style={{ width: '100%', maxWidth: 460, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
+            <Text style={styles.cardTitle}>✏️ Edit {adminEditTarget?.type?.toUpperCase()}</Text>
+            <TextInput style={styles.input} value={aeField1} onChangeText={setAeField1} placeholder="Primary value..." />
+            <TextInput style={[styles.input, { marginTop: 10 }]} value={aeField2} onChangeText={setAeField2} placeholder="Secondary value..." />
+            {adminEditTarget?.type === 'fee' && (
+              <TextInput style={[styles.input, { marginTop: 10 }]} value={aeReason} onChangeText={setAeReason} placeholder="Mandatory adjustment reason..." />
+            )}
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+              <AnimatedButton style={styles.convertBtn} onPress={handleSaveAdminEdit}>
+                <Text style={styles.convertBtnText}>Save Changes</Text>
+              </AnimatedButton>
+              <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => setAdminEditTarget(null)}>
+                <Text style={styles.smallOutlineText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </PortalChrome>
   );
 };

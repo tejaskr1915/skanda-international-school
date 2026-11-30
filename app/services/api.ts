@@ -289,6 +289,24 @@ class ApiService {
   async updateStaffPermissions(userId: string, payload: any) {
     return this.portalRequest(`/super-admin/users/${userId}/permissions`, { method: 'PUT', body: JSON.stringify(payload) });
   }
+  async updateSyllabus(id: string, payload: any) {
+    return this.portalRequest(`/super-admin/syllabi/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async deleteSyllabus(id: string) {
+    return this.portalRequest(`/super-admin/syllabi/${id}`, { method: 'DELETE' });
+  }
+  async updateGrade(id: string, payload: any) {
+    return this.portalRequest(`/super-admin/grades/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async updateSubject(id: string, payload: any) {
+    return this.portalRequest(`/super-admin/subjects/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async updateFeeStructure(id: string, payload: any) {
+    return this.portalRequest(`/super-admin/fee-structures/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async updateStaffUser(id: string, payload: any) {
+    return this.portalRequest(`/super-admin/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
 
   // Branch Admin / Principal
   async getBranchKpis() {
@@ -341,6 +359,27 @@ class ApiService {
   }
   async createBranchCms(payload: any) {
     return this.portalRequest('/branch-admin/cms', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async updateBranchCms(id: string, payload: any) {
+    return this.portalRequest(`/branch-admin/cms/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async updateBranchApplication(id: string, payload: any) {
+    return this.portalRequest(`/branch-admin/applications/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async updateBranchExam(id: string, payload: any) {
+    return this.portalRequest(`/branch-admin/exams/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async adjustBranchFee(invoiceId: string, payload: any) {
+    return this.portalRequest(`/branch-admin/fees/${invoiceId}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async updateTeacherAssignment(id: string, payload: any) {
+    return this.portalRequest(`/portal/teacher/assignments/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async updateStudentLeave(id: string, payload: any) {
+    return this.portalRequest(`/portal/student/leaves/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async updateStudentProfile(payload: any) {
+    return this.portalRequest('/portal/student/profile', { method: 'PUT', body: JSON.stringify(payload) });
   }
 
   // Student / Parent / Teacher Portals
