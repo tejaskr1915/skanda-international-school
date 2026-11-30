@@ -1,0 +1,491 @@
+import React, { useState, useEffect } from 'react';
+import { View, Text, TextInput, TouchableOpacity, StyleSheet, Modal } from 'react-native';
+import { colors, borderRadius, spacing, shadows } from '../theme/theme';
+import api from '../services/api';
+import type { StudentModuleProps } from './StudentPortalModules';
+
+/* 1. LEAVE REQUESTS (Wireframe p. 44) */
+export const LeaveStudentModule: React.FC<StudentModuleProps> = ({ studentName }) => {
+  const [fromDate, setFromDate] = useState('2026-12-04');
+  const [toDate, setToDate] = useState('2026-12-05');
+  const [reason, setReason] = useState('');
+  const [attachment, setAttachment] = useState('medical_note.pdf');
+  const [history, setHistory] = useState<any[]>([
+    { id: 'lv-1', from: '2026-11-12', to: '2026-11-12', reason: 'Dental appointment', status: 'APPROVED' }
+  ]);
+
+  const handleSubmit = async () => {
+    if (!reason.trim()) return;
+    try {
+      await api.submitLeaveRequest({ fromDate, toDate, reason: reason.trim(), attachment });
+    } catch {}
+    setHistory((prev) => [
+      { id: `lv-${Date.now()}`, from: fromDate, to: toDate, reason: reason.trim(), status: 'PENDING' },
+      ...prev
+    ]);
+    setReason('');
+  };
+
+  return (
+    <View style={s.card} testID="module-leave">
+      <Text style={s.title}>📝 Leave Requests</Text>
+      <Text style={s.sub}>Apply for leave and track approval status for {studentName}</Text>
+
+      <View style={s.formBox}>
+        <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+          <View style={{ flex: 1, minWidth: 160 }}>
+            <Text style={s.label}>From Date</Text>
+            <TextInput style={s.input} value={fromDate} onChangeText={setFromDate} placeholder="YYYY-MM-DD" />
+          </View>
+          <View style={{ flex: 1, minWidth: 160 }}>
+            <Text style={s.label}>To Date</Text>
+            <TextInput style={s.input} value={toDate} onChangeText={setToDate} placeholder="YYYY-MM-DD" />
+          </View>
+        </View>
+        <Text style={s.label}>Reason</Text>
+        <TextInput style={s.input} value={reason} onChangeText={setReason} placeholder="Enter reason for leave..." />
+        <Text style={s.label}>Attachment (optional)</Text>
+        <TextInput style={s.input} value={attachment} onChangeText={setAttachment} />
+        <TouchableOpacity style={[s.primaryBtn, { alignSelf: 'flex-start' }]} onPress={handleSubmit}>
+          <Text style={s.primaryBtnText}>Submit Leave Request</Text>
+        </TouchableOpacity>
+      </View>
+
+      <Text style={[s.title, { fontSize: 14, marginTop: 14, marginBottom: 8 }]}>Leave History</Text>
+      {history.map((item) => (
+        <View key={item.id} style={s.rowCard}>
+          <View>
+            <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>{item.from} → {item.to}</Text>
+            <Text style={{ fontSize: 12, color: colors.textSecondary }}>{item.reason}</Text>
+          </View>
+          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+            <View style={[s.badge, { backgroundColor: item.status === 'APPROVED' ? '#DCFCE7' : '#FEF3C7' }]}>
+              <Text style={{ fontSize: 11, fontWeight: '800', color: item.status === 'APPROVED' ? '#15803D' : '#92400E' }}>
+                {item.status}
+              </Text>
+            </View>
+            {item.status === 'PENDING' && (
+              <TouchableOpacity
+                style={s.secondaryBtn}
+                onPress={() => setHistory((prev) => prev.filter((x) => x.id !== item.id))}
+              >
+                <Text style={s.secondaryBtnText}>Cancel</Text>
+              </TouchableOpacity>
+            )}
+          </View>
+        </View>
+      ))}
+    </View>
+  );
+};
+
+/* 2. MESSAGES INBOX & THREADS (Wireframe p. 45) */
+export const MessagesStudentModule: React.FC<StudentModuleProps> = () => {
+  const [threads, setThreads] = useState<any[]>([
+    {
+      id: 'msg-1',
+      senderName: 'Ananya Deshmukh (Class Teacher)',
+      subject: 'Term 1 Mathematics Project Guidelines',
+      createdAt: new Date().toISOString(),
+      body: 'Please submit your geometry model before Friday 3 PM.',
+      replies: []
+    }
+  ]);
+  const [activeThread, setActiveThread] = useState<any | null>(null);
+  const [replyText, setReplyText] = useState('');
+  const [composeOpen, setComposeOpen] = useState(false);
+  const [newSubject, setNewSubject] = useState('');
+  const [newBody, setNewBody] = useState('');
+
+  useEffect(() => {
+    api
+      .getMessages()
+      .then((res) => {
+        if (res?.threads?.length > 0) setThreads(res.threads);
+      })
+      .catch(() => {});
+  }, []);
+
+  const handleSendNew = async () => {
+    if (!newSubject.trim() || !newBody.trim()) return;
+    try {
+      const res = await api.sendMessage({ subject: newSubject.trim(), body: newBody.trim() });
+      if (res?.thread) setThreads((prev) => [res.thread, ...prev]);
+    } catch {
+      setThreads((prev) => [
+        {
+          id: `msg-${Date.now()}`,
+          senderName: 'You',
+          subject: newSubject.trim(),
+          body: newBody.trim(),
+          createdAt: new Date().toISOString(),
+          replies: []
+        },
+        ...prev
+      ]);
+    }
+    setNewSubject('');
+    setNewBody('');
+    setComposeOpen(false);
+  };
+
+  const handleReply = async () => {
+    if (!activeThread || !replyText.trim()) return;
+    const rep = { id: `r-${Date.now()}`, senderName: 'You', body: replyText.trim(), createdAt: new Date().toISOString() };
+    try {
+      await api.replyMessage(activeThread.id, replyText.trim());
+    } catch {}
+    const updated = { ...activeThread, replies: [...(activeThread.replies || []), rep] };
+    setActiveThread(updated);
+    setThreads((prev) => prev.map((t) => (t.id === updated.id ? updated : t)));
+    setReplyText('');
+  };
+
+  return (
+    <View style={s.card} testID="module-messages">
+      <View style={s.headerRow}>
+        <View>
+          <Text style={s.title}>💬 Messages</Text>
+          <Text style={s.sub}>Direct communication with Class Teacher & Branch Office</Text>
+        </View>
+        <TouchableOpacity style={s.primaryBtn} onPress={() => setComposeOpen(true)}>
+          <Text style={s.primaryBtnText}>+ New Message</Text>
+        </TouchableOpacity>
+      </View>
+
+      {threads.map((t) => (
+        <TouchableOpacity key={t.id} style={s.rowCard} onPress={() => setActiveThread(t)}>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>{t.subject}</Text>
+            <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+              From: {t.senderName} • {new Date(t.createdAt).toLocaleDateString()}
+            </Text>
+          </View>
+          <Text style={{ fontSize: 12, fontWeight: '700', color: colors.brandPrimary }}>Open Thread ➜</Text>
+        </TouchableOpacity>
+      ))}
+
+      <Modal visible={Boolean(activeThread)} transparent animationType="fade" onRequestClose={() => setActiveThread(null)}>
+        <View style={s.modalOverlay}>
+          <View style={s.modalCard}>
+            <Text style={s.title}>{activeThread?.subject}</Text>
+            <Text style={s.sub}>From: {activeThread?.senderName}</Text>
+            <View style={s.formBox}>
+              <Text style={{ fontSize: 13, color: colors.textPrimary }}>{activeThread?.body}</Text>
+            </View>
+            {(activeThread?.replies || []).map((r: any) => (
+              <View key={r.id} style={[s.formBox, { backgroundColor: '#EFF6FF' }]}>
+                <Text style={{ fontSize: 11, fontWeight: '800', color: colors.brandPrimary }}>{r.senderName}</Text>
+                <Text style={{ fontSize: 12, color: colors.textPrimary }}>{r.body}</Text>
+              </View>
+            ))}
+            <TextInput style={s.input} value={replyText} onChangeText={setReplyText} placeholder="Write a reply..." />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity style={s.primaryBtn} onPress={handleReply}>
+                <Text style={s.primaryBtnText}>Reply</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.secondaryBtn} onPress={() => setActiveThread(null)}>
+                <Text style={s.secondaryBtnText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      <Modal visible={composeOpen} transparent animationType="fade" onRequestClose={() => setComposeOpen(false)}>
+        <View style={s.modalOverlay}>
+          <View style={s.modalCard}>
+            <Text style={s.title}>New Message to Teacher / Admin</Text>
+            <Text style={s.label}>Subject</Text>
+            <TextInput style={s.input} value={newSubject} onChangeText={setNewSubject} placeholder="Subject..." />
+            <Text style={s.label}>Message</Text>
+            <TextInput
+              style={[s.input, { height: 80, textAlignVertical: 'top' }]}
+              multiline
+              value={newBody}
+              onChangeText={setNewBody}
+              placeholder="Write your message..."
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity style={s.primaryBtn} onPress={handleSendNew}>
+                <Text style={s.primaryBtnText}>Send Message</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.secondaryBtn} onPress={() => setComposeOpen(false)}>
+                <Text style={s.secondaryBtnText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+};
+
+/* 3. PTM SLOT BOOKER (BRD 5.3) */
+export const PtmStudentModule: React.FC<StudentModuleProps> = () => {
+  const [events, setEvents] = useState<any[]>([]);
+  const [bookedIds, setBookedIds] = useState<string[]>([]);
+  const [msg, setMsg] = useState('');
+
+  useEffect(() => {
+    api
+      .getPtmEvents()
+      .then((res) => {
+        if (Array.isArray(res?.events)) setEvents(res.events);
+      })
+      .catch(() => {});
+  }, []);
+
+  const fallbackSlots = [
+    { id: 'ptm-1', teacherName: 'Ananya Deshmukh (Mathematics)', time: '10:00 - 10:10', mode: 'In-Person', booked: false },
+    { id: 'ptm-2', teacherName: 'Karthik Nair (Physics)', time: '10:10 - 10:20', mode: 'Video', booked: false },
+    { id: 'ptm-3', teacherName: 'Ms. Nair (English)', time: '10:20 - 10:30', mode: 'In-Person', booked: false }
+  ];
+
+  const handleBook = async (slotId: string) => {
+    try {
+      await api.bookPtmSlot(slotId, { notes: 'Term 1 progress review' });
+    } catch {}
+    setBookedIds((prev) => [...prev, slotId]);
+    setMsg('10-minute PTM slot confirmed! Calendar invite & reminders scheduled.');
+  };
+
+  return (
+    <View style={s.card} testID="module-ptm">
+      <Text style={s.title}>🤝 Parent-Teacher Meeting (PTM) Booker</Text>
+      <Text style={s.sub}>10-minute non-overlapping slots • In-person or Video</Text>
+      {Boolean(msg) && (
+        <View style={s.successBox}>
+          <Text style={s.successText}>✅ {msg}</Text>
+        </View>
+      )}
+      {(events.length > 0 ? events.flatMap((e) => (e.slots || []).slice(0, 6)) : fallbackSlots).map((slot: any) => {
+        const isBooked = slot.isBooked || bookedIds.includes(slot.id);
+        return (
+          <View key={slot.id} style={s.rowCard}>
+            <View>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>
+                {slot.teacherName || slot.teacher?.fullName || 'Subject Teacher'}
+              </Text>
+              <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                {slot.startTime || slot.time} • {slot.meetingMode || slot.mode || 'In-Person'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={isBooked ? s.secondaryBtn : s.primaryBtn}
+              disabled={isBooked}
+              onPress={() => handleBook(slot.id)}
+            >
+              <Text style={isBooked ? s.secondaryBtnText : s.primaryBtnText}>
+                {isBooked ? 'Booked ✓' : 'Confirm Booking'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        );
+      })}
+    </View>
+  );
+};
+
+/* 4. LABS & LAB JOURNAL (BRD 5.3) */
+export const LabsStudentModule: React.FC<StudentModuleProps> = () => {
+  const [journals, setJournals] = useState<any[]>([
+    { id: 'lj-1', experiment: 'Exp 1: Ohm’s Law & Circuit Verification', lab: 'Physics Lab 1', status: 'Signed', marks: '18/20' },
+    { id: 'lj-2', experiment: 'Exp 2: Acid-Base Titration Analysis', lab: 'Chemistry Lab', status: 'Pending', marks: null }
+  ]);
+  const [notes, setNotes] = useState('');
+  const [activeExp, setActiveExp] = useState<any | null>(null);
+
+  const handleSubmitJournal = async () => {
+    if (!activeExp || !notes.trim()) return;
+    try {
+      await api.submitLabJournal({ experimentId: activeExp.id, submissionNotes: notes.trim() });
+    } catch {}
+    setJournals((prev) => prev.map((j) => (j.id === activeExp.id ? { ...j, status: 'Submitted' } : j)));
+    setActiveExp(null);
+    setNotes('');
+  };
+
+  return (
+    <View style={s.card} testID="module-labs">
+      <Text style={s.title}>🔬 Student Lab Schedule & Journals</Text>
+      <Text style={s.sub}>Submit lab observations & track teacher sign-off / practical marks</Text>
+
+      {journals.map((j) => (
+        <View key={j.id} style={s.rowCard}>
+          <View>
+            <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>{j.experiment}</Text>
+            <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+              {j.lab} • Status: {j.status} {j.marks ? `• Marks: ${j.marks}` : ''}
+            </Text>
+          </View>
+          {j.status === 'Pending' && (
+            <TouchableOpacity style={s.primaryBtn} onPress={() => setActiveExp(j)}>
+              <Text style={s.primaryBtnText}>Submit Journal</Text>
+            </TouchableOpacity>
+          )}
+        </View>
+      ))}
+
+      <Modal visible={Boolean(activeExp)} transparent animationType="fade" onRequestClose={() => setActiveExp(null)}>
+        <View style={s.modalOverlay}>
+          <View style={s.modalCard}>
+            <Text style={s.title}>Submit Lab Journal</Text>
+            <Text style={s.sub}>{activeExp?.experiment}</Text>
+            <Text style={s.label}>Observation, Calculations & Conclusion</Text>
+            <TextInput
+              style={[s.input, { height: 90, textAlignVertical: 'top' }]}
+              multiline
+              value={notes}
+              onChangeText={setNotes}
+              placeholder="Enter readings and conclusion..."
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity style={s.primaryBtn} onPress={handleSubmitJournal}>
+                <Text style={s.primaryBtnText}>Submit</Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.secondaryBtn} onPress={() => setActiveExp(null)}>
+                <Text style={s.secondaryBtnText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+    </View>
+  );
+};
+
+/* 5. EXTRACURRICULAR ACTIVITIES (BRD 5.2) */
+export const ActivitiesStudentModule: React.FC<StudentModuleProps> = () => {
+  const [enrolledIds, setEnrolledIds] = useState<string[]>([]);
+  const activities = [
+    { id: 'act-1', name: 'AI & Robotics Innovation Club', category: 'Technical', schedule: 'Sat 10:00 AM', seats: 12 },
+    { id: 'act-2', name: 'Athletics & Track Team', category: 'Sports', schedule: 'Tue/Thu 04:00 PM', seats: 8 },
+    { id: 'act-3', name: 'Classical Music & Theatre', category: 'Arts', schedule: 'Fri 03:30 PM', seats: 15 }
+  ];
+
+  const handleEnroll = async (id: string) => {
+    try {
+      await api.enrollActivity(id);
+    } catch {}
+    setEnrolledIds((prev) => [...prev, id]);
+  };
+
+  return (
+    <View style={s.card} testID="module-activities">
+      <Text style={s.title}>🏅 Extracurricular Activities & Clubs</Text>
+      <Text style={s.sub}>Timetable clash-checked enrollment with Parent OTP consent</Text>
+
+      {activities.map((a) => {
+        const enrolled = enrolledIds.includes(a.id);
+        return (
+          <View key={a.id} style={s.rowCard}>
+            <View>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>{a.name}</Text>
+              <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                {a.category} • {a.schedule} • {a.seats} seats left
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={enrolled ? s.secondaryBtn : s.primaryBtn}
+              disabled={enrolled}
+              onPress={() => handleEnroll(a.id)}
+            >
+              <Text style={enrolled ? s.secondaryBtnText : s.primaryBtnText}>
+                {enrolled ? 'Enrolled ✓' : 'Enroll'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        );
+      })}
+    </View>
+  );
+};
+
+/* 6. PLACEMENTS [COLLEGE] (Wireframe p. 54 & BRD 5.7) */
+export const PlacementsStudentModule: React.FC<StudentModuleProps> = () => {
+  const [applied, setApplied] = useState<string[]>([]);
+  const drives = [
+    { id: 'drv-1', company: 'Infosys FinTech', role: 'Systems Engineer', ctc: '6.5 LPA', eligible: true },
+    { id: 'drv-2', company: 'Bosch Global Software', role: 'Embedded Developer', ctc: '8.2 LPA', eligible: true }
+  ];
+
+  return (
+    <View style={s.card} testID="module-placements">
+      <Text style={s.title}>💼 College Placements & Alumni Referrals</Text>
+      <Text style={s.sub}>Active campus drives, eligibility verification & application timeline</Text>
+
+      {drives.map((d) => {
+        const isApp = applied.includes(d.id);
+        return (
+          <View key={d.id} style={s.rowCard}>
+            <View>
+              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>
+                {d.company} — {d.role}
+              </Text>
+              <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                Package: {d.ctc} • {d.eligible ? '✓ Eligible' : 'Not Eligible'}
+              </Text>
+            </View>
+            <TouchableOpacity
+              style={isApp ? s.secondaryBtn : s.primaryBtn}
+              disabled={isApp}
+              onPress={() => setApplied((prev) => [...prev, d.id])}
+            >
+              <Text style={isApp ? s.secondaryBtnText : s.primaryBtnText}>
+                {isApp ? 'Applied ✓' : 'Apply Drive'}
+              </Text>
+            </TouchableOpacity>
+          </View>
+        );
+      })}
+    </View>
+  );
+};
+
+const s = StyleSheet.create({
+  card: {
+    backgroundColor: '#FFFFFF',
+    borderRadius: borderRadius.xl,
+    padding: spacing.lg,
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+    marginBottom: spacing.lg,
+    ...shadows.card
+  },
+  headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 12, flexWrap: 'wrap', gap: 10 },
+  title: { fontSize: 17, fontWeight: '800', color: colors.brandDark },
+  sub: { fontSize: 12, color: colors.textSecondary, marginBottom: 12 },
+  formBox: { backgroundColor: '#F8FAFC', padding: 12, borderRadius: borderRadius.md, borderWidth: 1, borderColor: colors.borderDefault, marginBottom: 10 },
+  label: { fontSize: 12, fontWeight: '700', color: colors.textPrimary, marginBottom: 4 },
+  input: {
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+    borderRadius: borderRadius.md,
+    paddingHorizontal: 10,
+    paddingVertical: 8,
+    fontSize: 13,
+    backgroundColor: '#FFFFFF',
+    marginBottom: 10
+  },
+  rowCard: {
+    flexDirection: 'row',
+    justifyContent: 'space-between',
+    alignItems: 'center',
+    padding: 12,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: colors.borderDefault,
+    marginBottom: 8,
+    gap: 10
+  },
+  badge: { paddingHorizontal: 8, paddingVertical: 3, borderRadius: 4 },
+  primaryBtn: { backgroundColor: colors.brandPrimary, paddingHorizontal: 14, paddingVertical: 9, borderRadius: borderRadius.md },
+  primaryBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
+  secondaryBtn: { borderWidth: 1, borderColor: colors.borderDefault, backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 8, borderRadius: borderRadius.md },
+  secondaryBtnText: { color: colors.brandDark, fontSize: 12, fontWeight: '700' },
+  successBox: { backgroundColor: '#DCFCE7', padding: 10, borderRadius: borderRadius.md, marginBottom: 12 },
+  successText: { fontSize: 12, fontWeight: '700', color: '#166534' },
+  modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: spacing.md },
+  modalCard: { width: '100%', maxWidth: 480, backgroundColor: '#FFFFFF', borderRadius: borderRadius.xl, padding: spacing.lg, ...shadows.modal }
+});

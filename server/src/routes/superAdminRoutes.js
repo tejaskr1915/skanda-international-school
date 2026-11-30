@@ -38,9 +38,17 @@ router.post('/branches', async (req, res) => {
       return res.status(400).json({ success: false, message: 'Branch code, name, and city are required.' });
     }
 
-    const existing = await prisma.branch.findUnique({ where: { code: code.trim().toUpperCase() } });
-    if (existing) {
-      return res.status(409).json({ success: false, message: `Branch code ${code} already exists.` });
+    const normalizedCode = code.trim().toUpperCase();
+    const normalizedName = name.trim().toLowerCase();
+    const allBranches = await prisma.branch.findMany({ select: { code: true, name: true } });
+    const duplicate = allBranches.find(
+      (b) => b.code.toLowerCase() === normalizedCode.toLowerCase() || b.name.toLowerCase() === normalizedName
+    );
+    if (duplicate) {
+      return res.status(409).json({
+        success: false,
+        message: 'A branch with this name or code already exists.'
+      });
     }
 
     const branch = await prisma.branch.create({

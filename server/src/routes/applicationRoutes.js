@@ -266,10 +266,10 @@ router.put('/step/:stepNumber', authMiddleware, async (req, res) => {
     // STEP 5: Student Details
     // -----------------------------------------
     if (stepNumber === 5) {
-      const { firstName, lastName, fullName, dob, gender, bloodGroup, nationality, address, photoUrl, category, aadhaarNumber, idNumber } = payload;
+      const { firstName, middleName, lastName, fullName, dob, gender, bloodGroup, nationality, address, photoUrl, category, aadhaarNumber, idNumber } = payload;
 
       const computedFullName = (firstName && lastName)
-        ? `${firstName.trim()} ${lastName.trim()}`
+        ? [firstName.trim(), (middleName || '').trim(), lastName.trim()].filter(Boolean).join(' ')
         : (fullName ? fullName.trim() : '');
 
       if (!computedFullName || computedFullName.length < 2) {
@@ -301,6 +301,7 @@ router.put('/step/:stepNumber', authMiddleware, async (req, res) => {
 
       updateData.studentDetails = {
         firstName: firstName ? firstName.trim() : computedFullName.split(' ')[0] || '',
+        middleName: middleName ? middleName.trim() : '',
         lastName: lastName ? lastName.trim() : computedFullName.split(' ').slice(1).join(' ') || '',
         fullName: computedFullName,
         dob,

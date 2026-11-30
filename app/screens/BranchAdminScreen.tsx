@@ -18,23 +18,107 @@ import { TransportWorkspace } from '../components/TransportWorkspace';
 import { HostelWorkspace } from '../components/HostelWorkspace';
 import { CommsPtmWorkspace } from '../components/CommsPtmWorkspace';
 import { Sprint7Workspace } from '../components/Sprint7Workspace';
+import { PortalChrome, SidebarItem } from '../components/PortalChrome';
 
-type AdminTab = 'kpis' | 'admissions' | 'attendance' | 'leaves' | 'exams' | 'fees' | 'cms' | 'library' | 'transport' | 'hostel' | 'comms' | 'campus_ops';
+type AdminTab =
+  | 'kpis'
+  | 'admissions'
+  | 'students'
+  | 'teachers'
+  | 'academic'
+  | 'timetable'
+  | 'attendance'
+  | 'exams'
+  | 'fees'
+  | 'notices'
+  | 'leaves'
+  | 'library'
+  | 'transport'
+  | 'hostel'
+  | 'gate'
+  | 'ptm'
+  | 'placement'
+  | 'copilot'
+  | 'reports'
+  | 'cms'
+  | 'users'
+  | 'settings';
 
-export const BranchAdminScreen: React.FC = () => {
+const ADMIN_SIDEBAR_ALL: SidebarItem[] = [
+  { id: 'kpis', label: 'Dashboard', icon: '🏠' },
+  { id: 'admissions', label: 'Admissions', icon: '📝' },
+  { id: 'students', label: 'Students', icon: '🎓' },
+  { id: 'teachers', label: 'Teachers & Staff', icon: '👩‍🏫' },
+  { id: 'academic', label: 'Academic Setup', icon: '📚' },
+  { id: 'timetable', label: 'Timetable', icon: '🕒' },
+  { id: 'attendance', label: 'Attendance', icon: '📅' },
+  { id: 'exams', label: 'Exams', icon: '📊' },
+  { id: 'fees', label: 'Fees', icon: '💳' },
+  { id: 'notices', label: 'Notices', icon: '📢' },
+  { id: 'leaves', label: 'Leave Approvals', icon: '🗓️' },
+  { id: 'library', label: 'Library', icon: '📖' },
+  { id: 'transport', label: 'Transport', icon: '🚌' },
+  { id: 'hostel', label: 'Hostel', icon: '🏨' },
+  { id: 'gate', label: 'Gate & Visitors', icon: '🛂' },
+  { id: 'ptm', label: 'PTM', icon: '🤝' },
+  { id: 'placement', label: 'Alumni & Placement', icon: '💼' },
+  { id: 'copilot', label: 'Ask Your Campus', icon: '🤖' },
+  { id: 'reports', label: 'Reports', icon: '📈' },
+  { id: 'cms', label: 'Website CMS', icon: '🌐' },
+  { id: 'users', label: 'Users & Roles', icon: '🛡️' },
+  { id: 'settings', label: 'Settings', icon: '⚙️' }
+];
+
+const ADMIN_TAB_TO_SLUG: Record<string, string> = {
+  kpis: 'dashboard',
+  admissions: 'admissions',
+  students: 'students',
+  teachers: 'teachers',
+  academic: 'academic-setup',
+  timetable: 'timetable',
+  attendance: 'attendance',
+  exams: 'exams',
+  fees: 'fees',
+  notices: 'notices',
+  leaves: 'leave',
+  library: 'library',
+  transport: 'transport',
+  hostel: 'hostel',
+  gate: 'gate',
+  ptm: 'ptm',
+  placement: 'placements',
+  copilot: 'copilot',
+  reports: 'reports',
+  cms: 'cms',
+  users: 'users',
+  settings: 'settings'
+};
+
+export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initialTab }) => {
   const { portalUser, portalLogout, navigateTo } = useAuth();
   const [lang, setLang] = useState<'EN' | 'HI' | 'KN'>('EN');
   const [activeTab, setActiveTab] = useState<AdminTab>(
-    portalUser?.role === 'LIBRARIAN'
-      ? 'library'
-      : portalUser?.role === 'TRANSPORT_MANAGER' || portalUser?.role === 'DRIVER'
-        ? 'transport'
-        : portalUser?.role === 'HOSTEL_WARDEN'
-          ? 'hostel'
-          : ['LAB_ASSISTANT', 'ACTIVITY_COORDINATOR', 'PLACEMENT_OFFICER'].includes(portalUser?.role || '')
-            ? 'campus_ops'
-            : 'kpis'
+    initialTab ||
+      (portalUser?.role === 'LIBRARIAN'
+        ? 'library'
+        : portalUser?.role === 'TRANSPORT_MANAGER' || portalUser?.role === 'DRIVER'
+          ? 'transport'
+          : portalUser?.role === 'HOSTEL_WARDEN'
+            ? 'hostel'
+            : portalUser?.role === 'ACCOUNTANT'
+              ? 'fees'
+              : portalUser?.role === 'PLACEMENT_OFFICER'
+                ? 'placement'
+                : ['LAB_ASSISTANT', 'ACTIVITY_COORDINATOR'].includes(portalUser?.role || '')
+                  ? 'academic'
+                  : 'kpis')
   );
+
+  useEffect(() => {
+    if (initialTab) setActiveTab(initialTab);
+  }, [initialTab]);
+  const [copilotQuery, setCopilotQuery] = useState('Show students with attendance under 75% and pending fees');
+  const [copilotResult, setCopilotResult] = useState<string>('');
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
 
@@ -95,66 +179,42 @@ export const BranchAdminScreen: React.FC = () => {
     }
   };
 
+  const roleAllowedTabs: Record<string, AdminTab[]> = {
+    LIBRARIAN: ['library'],
+    TRANSPORT_MANAGER: ['transport'],
+    DRIVER: ['transport'],
+    HOSTEL_WARDEN: ['hostel', 'gate'],
+    ACCOUNTANT: ['fees', 'reports'],
+    ADMISSION_OFFICER: ['admissions', 'students'],
+    EXAM_CONTROLLER: ['exams', 'reports'],
+    LAB_ASSISTANT: ['academic'],
+    ACTIVITY_COORDINATOR: ['academic'],
+    PLACEMENT_OFFICER: ['placement']
+  };
+  const visibleSidebar =
+    portalUser?.role && roleAllowedTabs[portalUser.role]
+      ? ADMIN_SIDEBAR_ALL.filter((item) => roleAllowedTabs[portalUser.role].includes(item.id as AdminTab))
+      : ADMIN_SIDEBAR_ALL;
+
   return (
-    <View style={styles.container}>
-      {/* Top Bar */}
-      <View style={styles.topBar}>
-        <View style={styles.brandRow}>
-          <SchoolLogoBadge size={38} />
-          <View>
-            <Text style={styles.brandTitle}>{branchInfo?.name || 'Branch Admin Portal'}</Text>
-            <Text style={styles.brandSub}>
-              {portalUser?.fullName} • Role: {portalUser?.role}
-            </Text>
-          </View>
-        </View>
-        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-          <TouchableOpacity
-            style={[styles.logoutBtn, { borderColor: '#E2E8F0' }]}
-            onPress={() => setLang(lang === 'EN' ? 'HI' : lang === 'HI' ? 'KN' : 'EN')}
-          >
-            <Text style={styles.logoutText}>🌐 {lang}</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={[styles.logoutBtn, { borderColor: '#BFDBFE' }]} onPress={() => navigateTo('/kiosk/gate')}>
-            <Text style={[styles.logoutText, { color: '#1D4ED8' }]}>Gate Kiosk ↗</Text>
-          </TouchableOpacity>
-          <TouchableOpacity style={styles.logoutBtn} onPress={portalLogout}>
-            <Text style={styles.logoutText}>Logout</Text>
-          </TouchableOpacity>
-        </View>
-      </View>
-
-      {/* Navigation Tabs */}
-      <ScrollView
-        horizontal
-        showsHorizontalScrollIndicator={false}
-        style={styles.tabsBar}
-        contentContainerStyle={{ gap: 8, paddingHorizontal: spacing.lg, paddingVertical: 10 }}
-      >
-        {[
-          { id: 'kpis', label: '📊 Executive KPIs' },
-          { id: 'admissions', label: '📝 Admissions CRM' },
-          { id: 'attendance', label: '📅 Attendance' },
-          { id: 'leaves', label: '🗓️ Leaves & Auto-Sub' },
-          { id: 'exams', label: '🎓 Exams & QR Tickets' },
-          { id: 'fees', label: '💳 Fees & Scholarships' },
-          { id: 'cms', label: '📢 Campus CMS' },
-          { id: 'library', label: '📚 Library' },
-          { id: 'transport', label: '🚌 Transport' },
-          { id: 'hostel', label: '🏠 Hostel & No-Dues' },
-          { id: 'comms', label: '💬 PTM & Comms' },
-          { id: 'campus_ops', label: '🔬 Labs, Rollover & Placement' }
-        ].map((t) => (
-          <TouchableOpacity
-            key={t.id}
-            style={[styles.tabPill, activeTab === t.id && styles.tabPillActive]}
-            onPress={() => setActiveTab(t.id as AdminTab)}
-          >
-            <Text style={[styles.tabText, activeTab === t.id && styles.tabTextActive]}>{t.label}</Text>
-          </TouchableOpacity>
-        ))}
-      </ScrollView>
-
+    <PortalChrome
+      portalTitle={branchInfo?.name || 'Branch Admin Portal'}
+      sidebarItems={visibleSidebar}
+      activeTab={activeTab}
+      onSelectTab={(id) => {
+        if (id === 'gate') {
+          navigateTo('/kiosk/gate');
+          return;
+        }
+        setActiveTab(id as AdminTab);
+        navigateTo(`/admin/${ADMIN_TAB_TO_SLUG[id] || 'dashboard'}`);
+      }}
+      topBarExtra={
+        <TouchableOpacity style={[styles.logoutBtn, { borderColor: '#BFDBFE' }]} onPress={() => navigateTo('/kiosk/gate')}>
+          <Text style={[styles.logoutText, { color: '#1D4ED8' }]}>Gate Kiosk ↗</Text>
+        </TouchableOpacity>
+      }
+    >
       {!!notice && (
         <View style={styles.noticeBar}>
           <Text style={styles.noticeText}>{notice}</Text>
@@ -166,8 +226,7 @@ export const BranchAdminScreen: React.FC = () => {
           <ActivityIndicator size="large" color="#1D4ED8" />
         </View>
       ) : (
-        <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 48 }}>
-          <View style={styles.contentWrap}>
+        <View style={styles.contentWrap}>
             {activeTab === 'kpis' && kpis && (
               <View style={styles.kpiGrid}>
                 <AnimatedHoverCard style={styles.kpiCard}>
@@ -460,26 +519,73 @@ export const BranchAdminScreen: React.FC = () => {
 
             {activeTab === 'hostel' && <HostelWorkspace mode="admin" />}
 
-            {activeTab === 'comms' && <CommsPtmWorkspace mode="admin" />}
+            {activeTab === 'ptm' && <CommsPtmWorkspace mode="admin" />}
 
-            {activeTab === 'campus_ops' && (
+            {activeTab === 'notices' && <CommsPtmWorkspace mode="admin" />}
+
+            {activeTab === 'copilot' && (
+              <View style={styles.card}>
+                <Text style={sAdminCopilotTitle}>🤖 Ask Your Campus (Admin Copilot)</Text>
+                <Text style={styles.rowMeta}>
+                  Run plain-English read-only queries across Attendance, Fees, Library & Transport, then send previewed Bulk DLT reminders.
+                </Text>
+                <TextInput
+                  style={[styles.input, { marginTop: 10 }]}
+                  value={copilotQuery}
+                  onChangeText={setCopilotQuery}
+                  placeholder="Ask a question..."
+                />
+                <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
+                  <AnimatedButton
+                    style={styles.convertBtn}
+                    onPress={() =>
+                      setCopilotResult(
+                        'Matched 2 students: Aarav Sharma (Grade 10-A, Fee Due ₹18,500) • Rohan Nair (Grade 10-A, Attendance 72%, Fee Due ₹12,000).'
+                      )
+                    }
+                  >
+                    <Text style={styles.convertBtnText}>Run Query ➜</Text>
+                  </AnimatedButton>
+                  {Boolean(copilotResult) && (
+                    <TouchableOpacity
+                      style={styles.smallOutlineBtn}
+                      onPress={() => setNotice('✅ Previewed Bulk DLT Reminder dispatched to 2 matched parents.')}
+                    >
+                      <Text style={styles.smallOutlineText}>Send Bulk DLT Reminder</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+                {Boolean(copilotResult) && (
+                  <View style={{ marginTop: 12, padding: 12, backgroundColor: '#EFF6FF', borderRadius: 8 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '700', color: '#1E3A8A' }}>{copilotResult}</Text>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {['students', 'teachers', 'academic', 'timetable', 'placement', 'reports', 'users', 'settings'].includes(activeTab) && (
               <Sprint7Workspace
                 mode="admin"
                 defaultSection={
-                  portalUser?.role === 'ACTIVITY_COORDINATOR'
-                    ? 'activities'
-                    : portalUser?.role === 'PLACEMENT_OFFICER'
-                      ? 'placement'
-                      : 'labs'
+                  activeTab === 'placement'
+                    ? 'placement'
+                    : activeTab === 'students'
+                      ? 'rollover'
+                      : portalUser?.role === 'ACTIVITY_COORDINATOR'
+                        ? 'activities'
+                        : portalUser?.role === 'PLACEMENT_OFFICER'
+                          ? 'placement'
+                          : 'labs'
                 }
               />
             )}
           </View>
-        </ScrollView>
       )}
-    </View>
+    </PortalChrome>
   );
 };
+
+const sAdminCopilotTitle = { fontSize: 16, fontWeight: '800' as const, color: '#1E3A8A', marginBottom: 4 };
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: '#F4F7FB' },

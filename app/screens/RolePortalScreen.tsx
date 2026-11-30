@@ -19,9 +19,17 @@ import { TransportWorkspace } from '../components/TransportWorkspace';
 import { HostelWorkspace } from '../components/HostelWorkspace';
 import { CommsPtmWorkspace } from '../components/CommsPtmWorkspace';
 import { Sprint7Workspace } from '../components/Sprint7Workspace';
+import { TeacherPortalView } from '../components/TeacherPortalView';
+import { StudentDashboardScreen } from './StudentDashboardScreen';
 
 export const RolePortalScreen: React.FC = () => {
   const { portalUser, portalLogout, activeChildId, switchChild } = useAuth();
+  if (portalUser?.role === 'TEACHER') {
+    return <TeacherPortalView />;
+  }
+  if (portalUser?.role === 'STUDENT' || portalUser?.role === 'PARENT') {
+    return <StudentDashboardScreen />;
+  }
   const isTeacher = portalUser?.role === 'TEACHER';
   const isParent = portalUser?.role === 'PARENT';
 

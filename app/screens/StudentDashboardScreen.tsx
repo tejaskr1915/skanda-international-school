@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Platform } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
@@ -6,25 +6,113 @@ import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { StudentHeader } from '../components/StudentHeader';
 import { StudentFooter } from '../components/StudentFooter';
 import { generateApplicationPdf } from '../utils/pdfGenerator';
+import {
+  EnrolledDashboardOverview,
+  AttendanceModule,
+  TimetableModule,
+  HomeworkModule,
+  ExamsModule,
+  FeesModule,
+  StudyMaterialModule,
+  NoticesModule,
+  LibraryModule,
+  TransportModule,
+  HostelModule,
+  DocumentsModule
+} from '../components/StudentPortalModules';
+import {
+  LeaveStudentModule,
+  MessagesStudentModule,
+  PtmStudentModule,
+  LabsStudentModule,
+  ActivitiesStudentModule,
+  PlacementsStudentModule
+} from '../components/StudentPortalModulesExtra';
+import { PortalChrome } from '../components/PortalChrome';
 
 interface StudentDashboardProps {
   lockNotice?: string;
+  initialTab?: string;
 }
 
-export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNotice }) => {
-  const { user, application, navigateTo } = useAuth();
-  const [activeTab, setActiveTab] = useState('Dashboard');
+const TAB_TO_SLUG: Record<string, string> = {
+  Dashboard: 'dashboard',
+  Attendance: 'attendance',
+  Timetable: 'timetable',
+  Homework: 'homework',
+  Exams: 'exams',
+  Fees: 'fees',
+  Study: 'study-material',
+  Notices: 'notices',
+  Leave: 'leave',
+  Messages: 'messages',
+  PTM: 'ptm',
+  Library: 'library',
+  Transport: 'transport',
+  Hostel: 'hostel',
+  Labs: 'labs',
+  Activities: 'activities',
+  Documents: 'documents',
+  Placements: 'placements',
+  Profile: 'profile'
+};
+
+export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNotice, initialTab }) => {
+  const { user, portalUser, application, navigateTo } = useAuth();
+  const [activeTab, setActiveTab] = useState(initialTab || 'Dashboard');
   const [pdfDownloading, setPdfDownloading] = useState(false);
+  const [portalData, setPortalData] = useState<any>(null);
+  const [libraryBooks, setLibraryBooks] = useState<any[]>([]);
+  const [myLibrary, setMyLibrary] = useState<any>(null);
+  const [myGatePasses, setMyGatePasses] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [initialTab]);
 
   const studentDetails = application?.studentDetails || {};
   const studentName = (studentDetails.firstName && studentDetails.lastName)
-    ? `${studentDetails.firstName} ${studentDetails.lastName}`
-    : (studentDetails.fullName || user?.fullName || 'Student Applicant');
+    ? [studentDetails.firstName, studentDetails.middleName, studentDetails.lastName].filter(Boolean).join(' ')
+    : (studentDetails.fullName || user?.fullName || portalUser?.fullName || 'Student Applicant');
   const appNo = application?.applicationNo || 'SIS-2026-0001';
-  const status = application?.status || 'SUBMITTED';
+  const status = application?.status || (portalUser?.role === 'STUDENT' ? 'ENROLLED' : 'SUBMITTED');
 
   // RBAC Gating: Full student sidebar unlocked ONLY when status === 'ACCEPTED' or 'ENROLLED'
-  const isEnrolled = status === 'ACCEPTED' || status === 'ENROLLED';
+  const isEnrolled = status === 'ACCEPTED' || status === 'ENROLLED' || portalUser?.role === 'STUDENT';
+
+  useEffect(() => {
+    if (!isEnrolled) return;
+    let active = true;
+    (async () => {
+      try {
+        const view = await api.getStudentPortalView().catch(() => null);
+        if (active && view) setPortalData(view);
+      } catch {}
+      try {
+        const [books, myLib, passes] = await Promise.all([
+          api.getLibraryBooks().catch(() => []),
+          api.getMyLibrary().catch(() => null),
+          api.getMyGatePasses().catch(() => [])
+        ]);
+        if (active) {
+          if (Array.isArray(books)) setLibraryBooks(books);
+          if (myLib) setMyLibrary(myLib);
+          if (Array.isArray(passes)) setMyGatePasses(passes);
+        }
+      } catch {}
+    })();
+    return () => {
+      active = false;
+    };
+  }, [isEnrolled]);
+
+  const handleSelectTab = (tabId: string) => {
+    setActiveTab(tabId);
+    const slug = TAB_TO_SLUG[tabId] || 'dashboard';
+    navigateTo(`/student/${slug}`);
+  };
 
   const sidebarLinks = isEnrolled
     ? [
@@ -33,10 +121,20 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
         { id: 'Timetable', icon: '🕒', label: 'Timetable' },
         { id: 'Homework', icon: '📝', label: 'Homework' },
         { id: 'Exams', icon: '📊', label: 'Exams & Results' },
+        { id: 'Fees', icon: '💳', label: 'Fees' },
         { id: 'Study', icon: '📖', label: 'Study Material' },
         { id: 'Notices', icon: '📢', label: 'Notices' },
+        { id: 'Leave', icon: '🗓️', label: 'Leave' },
+        { id: 'Messages', icon: '💬', label: 'Messages' },
+        { id: 'PTM', icon: '🤝', label: 'PTM' },
+        { id: 'Library', icon: '📚', label: 'Library' },
+        { id: 'Transport', icon: '🚌', label: 'Transport' },
+        { id: 'Hostel', icon: '🏨', label: 'Hostel' },
+        { id: 'Labs', icon: '🔬', label: 'Labs' },
+        { id: 'Activities', icon: '🏅', label: 'Activities' },
         { id: 'Documents', icon: '📑', label: 'Documents' },
-        { id: 'Profile', icon: '👤', label: 'My Profile' }
+        { id: 'Placements', icon: '💼', label: 'Placements' },
+        { id: 'Profile', icon: '👤', label: 'Profile' }
       ]
     : [
         { id: 'Dashboard', icon: '🏠', label: 'Application Summary' },
@@ -69,56 +167,10 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
     }
   };
 
-  return (
-    <View style={styles.container}>
-      <StudentHeader />
-
-      <View style={styles.layoutBody}>
-        {/* SIDEBAR NAVIGATION (Desktop) */}
-        <View style={styles.sidebar}>
-          <View style={styles.sidebarBrand}>
-            <Text style={styles.sidebarBrandTitle}>Portal Navigation</Text>
-            <View style={[styles.statusBadgeSm, { backgroundColor: isEnrolled ? colors.statusSuccessBg : colors.brandLight }]}>
-              <Text style={[styles.statusBadgeSmText, { color: isEnrolled ? colors.statusSuccess : colors.brandPrimary }]}>
-                {status}
-              </Text>
-            </View>
-          </View>
-
-          {sidebarLinks.map((item) => {
-            const isActive = activeTab === item.id;
-            return (
-              <TouchableOpacity
-                key={item.id}
-                testID={`sidebar-${item.id.toLowerCase()}`}
-                style={[styles.sidebarItem, isActive && styles.sidebarItemActive]}
-                onPress={() => setActiveTab(item.id)}
-              >
-                <Text style={styles.sidebarIcon}>{item.icon}</Text>
-                <Text style={[styles.sidebarText, isActive && styles.sidebarTextActive]}>
-                  {item.label}
-                </Text>
-              </TouchableOpacity>
-            );
-          })}
-
-          {/* Locked Notice for Pre-Enrollment Applicants */}
-          {!isEnrolled && (
-            <View style={styles.sidebarLockCard}>
-              <Text style={styles.lockIcon}>🔒</Text>
-              <Text style={styles.lockTitle}>Post-Enrollment Portal</Text>
-              <Text style={styles.lockDesc}>
-                Attendance, Timetable, Homework, and Exams modules will activate upon admission acceptance and fee clearance.
-              </Text>
-            </View>
-          )}
-        </View>
-
-        {/* MAIN DASHBOARD CONTENT */}
-        <ScrollView style={styles.mainScroll} showsVerticalScrollIndicator={false}>
-          <View style={styles.contentCanvas}>
-            {/* READ-ONLY LOCKED NOTICE */}
-            {(lockNotice || (application && application.status !== 'DRAFT')) && (
+  const mainCanvas = (
+    <View style={styles.contentCanvas}>
+            {/* READ-ONLY LOCKED NOTICE (Applicant Dashboard only) */}
+            {activeTab === 'Dashboard' && !isEnrolled && (lockNotice || (application && application.status !== 'DRAFT')) && (
               <View style={styles.lockNoticeBanner}>
                 <Text style={styles.lockNoticeIcon}>🔒</Text>
                 <View style={{ flex: 1 }}>
@@ -130,57 +182,63 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
               </View>
             )}
 
-            {/* TOP NOTICE: SUBMITTED CONFIRMATION BANNER */}
-            <View style={styles.statusBanner}>
-              <View style={styles.statusLeft}>
-                <View style={styles.successDot}>
-                  <Text style={styles.successDotText}>✓</Text>
-                </View>
-                <View>
-                  <Text style={styles.statusTitle}>Official Application File: {appNo}</Text>
-                  <Text style={styles.statusSubtitle}>
-                    Status: <Text style={styles.statusHighlight}>{status}</Text> • Academic Session 2026–2027
-                  </Text>
-                </View>
-              </View>
-
-              <TouchableOpacity
-                testID="download-pdf-btn"
-                style={styles.downloadPdfBtn}
-                onPress={handleDownloadPdf}
-                activeOpacity={0.85}
-              >
-                <Text style={styles.downloadPdfText}>
-                  {pdfDownloading ? '⏳ Generating PDF...' : '📥 Download Application PDF'}
-                </Text>
-              </TouchableOpacity>
-            </View>
-
-            {/* LIVE APPLICATION STATUS TRACKER */}
-            <View style={styles.cardSection}>
-              <Text style={styles.cardSectionTitle}>Application Lifecycle Tracker</Text>
-              <View style={styles.trackerRow}>
-                {trackerSteps.map((step, idx) => (
-                  <View key={idx} style={styles.trackerNode}>
-                    <View
-                      style={[
-                        styles.trackerCircle,
-                        step.done && styles.trackerCircleDone,
-                        step.current && styles.trackerCircleCurrent
-                      ]}
-                    >
-                      <Text style={[styles.trackerCircleText, step.done && styles.trackerCircleTextDone]}>
-                        {step.done ? '✓' : idx + 1}
-                      </Text>
-                    </View>
-                    <Text style={[styles.trackerStepTitle, step.done && styles.trackerStepTitleDone]}>
-                      {step.title}
-                    </Text>
-                    <Text style={styles.trackerDate}>{step.date}</Text>
+            {/* TOP NOTICE: SUBMITTED / ENROLLED CONFIRMATION BANNER (Dashboard only) */}
+            {activeTab === 'Dashboard' && (
+              <View style={styles.statusBanner}>
+                <View style={styles.statusLeft}>
+                  <View style={styles.successDot}>
+                    <Text style={styles.successDotText}>✓</Text>
                   </View>
-                ))}
+                  <View>
+                    <Text style={styles.statusTitle}>
+                      {isEnrolled ? `Enrolled Student Record: ${appNo}` : `Official Application File: ${appNo}`}
+                    </Text>
+                    <Text style={styles.statusSubtitle}>
+                      Status: <Text style={styles.statusHighlight}>{status}</Text> • Academic Session 2026–2027
+                    </Text>
+                  </View>
+                </View>
+
+                <TouchableOpacity
+                  testID="download-pdf-btn"
+                  style={styles.downloadPdfBtn}
+                  onPress={handleDownloadPdf}
+                  activeOpacity={0.85}
+                >
+                  <Text style={styles.downloadPdfText}>
+                    {pdfDownloading ? '⏳ Generating PDF...' : '📥 Download Application PDF'}
+                  </Text>
+                </TouchableOpacity>
               </View>
-            </View>
+            )}
+
+            {/* LIVE APPLICATION STATUS TRACKER (Pre-Enrollment Dashboard only) */}
+            {activeTab === 'Dashboard' && !isEnrolled && (
+              <View style={styles.cardSection}>
+                <Text style={styles.cardSectionTitle}>Application Lifecycle Tracker</Text>
+                <View style={styles.trackerRow}>
+                  {trackerSteps.map((step, idx) => (
+                    <View key={idx} style={styles.trackerNode}>
+                      <View
+                        style={[
+                          styles.trackerCircle,
+                          step.done && styles.trackerCircleDone,
+                          step.current && styles.trackerCircleCurrent
+                        ]}
+                      >
+                        <Text style={[styles.trackerCircleText, step.done && styles.trackerCircleTextDone]}>
+                          {step.done ? '✓' : idx + 1}
+                        </Text>
+                      </View>
+                      <Text style={[styles.trackerStepTitle, step.done && styles.trackerStepTitleDone]}>
+                        {step.title}
+                      </Text>
+                      <Text style={styles.trackerDate}>{step.date}</Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
 
             {/* STUDENT PROFILE CARD */}
             {(activeTab === 'Dashboard' || activeTab === 'Profile') && (
@@ -369,43 +427,191 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
               )}
             </View>
 
-            {/* UPCOMING DEADLINES / NEXT STEPS */}
-            <View style={styles.deadlinesCard}>
-              <Text style={styles.cardSectionTitle}>Upcoming Admissions Milestones</Text>
-              <View style={styles.deadlinesGrid}>
-                <View style={styles.deadlineItem}>
-                  <View style={styles.deadlineIconBox}>
-                    <Text style={styles.deadlineIcon}>📅</Text>
-                  </View>
-                  <View>
-                    <Text style={styles.deadlineTitle}>Document Verification</Text>
-                    <Text style={styles.deadlineDate}>Scheduled: 15–20 Dec 2026</Text>
-                  </View>
-                </View>
+            {/* DEDICATED FULL-PAGE DOCUMENTS MODULE */}
+            {activeTab === 'Documents' && (
+              <DocumentsModule
+                studentName={studentName}
+                appNo={appNo}
+                classOrCourse={application?.classOrCourse || 'Grade 10'}
+                board={application?.board || 'CBSE'}
+                mode={application?.mode || 'Day Scholar'}
+                branchName={portalUser?.branch?.name || 'Skanda International Main Campus'}
+                application={application}
+                user={user}
+                portalData={portalData}
+                libraryBooks={libraryBooks}
+                myLibrary={myLibrary}
+                myGatePasses={myGatePasses}
+                onNavigateTab={handleSelectTab}
+                onDownloadApplicationPdf={handleDownloadPdf}
+              />
+            )}
 
-                <View style={styles.deadlineItem}>
-                  <View style={styles.deadlineIconBox}>
-                    <Text style={styles.deadlineIcon}>💳</Text>
-                  </View>
-                  <View>
-                    <Text style={styles.deadlineTitle}>Next Fee Payment</Text>
-                    <Text style={styles.deadlineDate}>Term 1 Due: 10 Jan 2027</Text>
-                  </View>
-                </View>
+            {/* UNLOCKED ENROLLED PORTAL FULL-PAGE MODULE VIEWS */}
+            {isEnrolled && !['Dashboard', 'Documents', 'Profile'].includes(activeTab) && (() => {
+              const modProps = {
+                studentName,
+                appNo,
+                classOrCourse: application?.classOrCourse || 'Grade 10',
+                board: application?.board || 'CBSE',
+                mode: application?.mode || 'Day Scholar',
+                branchName: portalUser?.branch?.name || 'Skanda International Main Campus',
+                application,
+                user,
+                portalData,
+                libraryBooks,
+                myLibrary,
+                myGatePasses,
+                onNavigateTab: handleSelectTab,
+                onDownloadApplicationPdf: handleDownloadPdf
+              };
+              switch (activeTab) {
+                case 'Attendance':
+                  return <AttendanceModule {...modProps} />;
+                case 'Timetable':
+                  return <TimetableModule {...modProps} />;
+                case 'Homework':
+                  return <HomeworkModule {...modProps} />;
+                case 'Exams':
+                  return <ExamsModule {...modProps} />;
+                case 'Fees':
+                  return <FeesModule {...modProps} />;
+                case 'Study':
+                  return <StudyMaterialModule {...modProps} />;
+                case 'Notices':
+                  return <NoticesModule {...modProps} />;
+                case 'Leave':
+                  return <LeaveStudentModule {...modProps} />;
+                case 'Messages':
+                  return <MessagesStudentModule {...modProps} />;
+                case 'PTM':
+                  return <PtmStudentModule {...modProps} />;
+                case 'Library':
+                  return <LibraryModule {...modProps} />;
+                case 'Transport':
+                  return <TransportModule {...modProps} />;
+                case 'Hostel':
+                  return <HostelModule {...modProps} />;
+                case 'Labs':
+                  return <LabsStudentModule {...modProps} />;
+                case 'Activities':
+                  return <ActivitiesStudentModule {...modProps} />;
+                case 'Placements':
+                  return <PlacementsStudentModule {...modProps} />;
+                default:
+                  return null;
+              }
+            })()}
 
-                <View style={styles.deadlineItem}>
-                  <View style={styles.deadlineIconBox}>
-                    <Text style={styles.deadlineIcon}>🏫</Text>
+            {/* ENROLLED DAILY OVERVIEW (replaces Upcoming Admissions Milestones when ENROLLED/ACCEPTED) */}
+            {activeTab === 'Dashboard' && isEnrolled && (
+              <EnrolledDashboardOverview
+                studentName={studentName}
+                appNo={appNo}
+                classOrCourse={application?.classOrCourse || 'Grade 10'}
+                board={application?.board || 'CBSE'}
+                mode={application?.mode || 'Day Scholar'}
+                branchName={portalUser?.branch?.name || 'Skanda International Main Campus'}
+                application={application}
+                user={user}
+                portalData={portalData}
+                libraryBooks={libraryBooks}
+                myLibrary={myLibrary}
+                myGatePasses={myGatePasses}
+                onNavigateTab={handleSelectTab}
+                onDownloadApplicationPdf={handleDownloadPdf}
+              />
+            )}
+
+            {/* UPCOMING DEADLINES / NEXT STEPS (Pre-Enrollment Applicants Only) */}
+            {activeTab === 'Dashboard' && !isEnrolled && (
+              <View style={styles.deadlinesCard}>
+                <Text style={styles.cardSectionTitle}>Upcoming Admissions Milestones</Text>
+                <View style={styles.deadlinesGrid}>
+                  <View style={styles.deadlineItem}>
+                    <View style={styles.deadlineIconBox}>
+                      <Text style={styles.deadlineIcon}>📅</Text>
+                    </View>
+                    <View>
+                      <Text style={styles.deadlineTitle}>Document Verification</Text>
+                      <Text style={styles.deadlineDate}>Scheduled: 15–20 Dec 2026</Text>
+                    </View>
                   </View>
-                  <View>
-                    <Text style={styles.deadlineTitle}>Student Orientation Day</Text>
-                    <Text style={styles.deadlineDate}>Campus Welcome: 25 May 2027</Text>
+
+                  <View style={styles.deadlineItem}>
+                    <View style={styles.deadlineIconBox}>
+                      <Text style={styles.deadlineIcon}>💳</Text>
+                    </View>
+                    <View>
+                      <Text style={styles.deadlineTitle}>Next Fee Payment</Text>
+                      <Text style={styles.deadlineDate}>Term 1 Due: 10 Jan 2027</Text>
+                    </View>
+                  </View>
+
+                  <View style={styles.deadlineItem}>
+                    <View style={styles.deadlineIconBox}>
+                      <Text style={styles.deadlineIcon}>🏫</Text>
+                    </View>
+                    <View>
+                      <Text style={styles.deadlineTitle}>Student Orientation Day</Text>
+                      <Text style={styles.deadlineDate}>Campus Welcome: 25 May 2027</Text>
+                    </View>
                   </View>
                 </View>
               </View>
+            )}
+    </View>
+  );
+
+  if (isEnrolled) {
+    return (
+      <PortalChrome
+        portalTitle={portalUser?.role === 'PARENT' ? 'Parent Portal' : 'Student Portal'}
+        sidebarItems={sidebarLinks}
+        activeTab={activeTab}
+        onSelectTab={handleSelectTab}
+      >
+        {mainCanvas}
+        <StudentFooter />
+      </PortalChrome>
+    );
+  }
+
+  return (
+    <View style={styles.container}>
+      <StudentHeader />
+      <View style={styles.layoutBody}>
+        <View style={styles.sidebar}>
+          <View style={styles.sidebarBrand}>
+            <Text style={styles.sidebarBrandTitle}>Portal Navigation</Text>
+            <View style={[styles.statusBadgeSm, { backgroundColor: colors.brandLight }]}>
+              <Text style={[styles.statusBadgeSmText, { color: colors.brandPrimary }]}>{status}</Text>
             </View>
           </View>
-
+          {sidebarLinks.map((item) => {
+            const isActive = activeTab === item.id;
+            return (
+              <TouchableOpacity
+                key={item.id}
+                testID={`sidebar-${item.id.toLowerCase()}`}
+                style={[styles.sidebarItem, isActive && styles.sidebarItemActive]}
+                onPress={() => handleSelectTab(item.id)}
+              >
+                <Text style={styles.sidebarIcon}>{item.icon}</Text>
+                <Text style={[styles.sidebarText, isActive && styles.sidebarTextActive]}>{item.label}</Text>
+              </TouchableOpacity>
+            );
+          })}
+          <View style={styles.sidebarLockCard}>
+            <Text style={styles.lockIcon}>🔒</Text>
+            <Text style={styles.lockTitle}>Post-Enrollment Portal</Text>
+            <Text style={styles.lockDesc}>
+              Attendance, Timetable, Homework, and Exams modules will activate upon admission acceptance and fee clearance.
+            </Text>
+          </View>
+        </View>
+        <ScrollView style={styles.mainScroll} showsVerticalScrollIndicator={false}>
+          {mainCanvas}
           <StudentFooter />
         </ScrollView>
       </View>

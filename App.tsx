@@ -1,5 +1,5 @@
 import React from 'react';
-import { StyleSheet, View, SafeAreaView, StatusBar, Platform } from 'react-native';
+import { StyleSheet, View, SafeAreaView, StatusBar, Platform, ActivityIndicator } from 'react-native';
 import { AuthProvider, useAuth } from './app/context/AuthContext';
 import { HomeScreen } from './app/screens/HomeScreen';
 import { GalleryScreen } from './app/screens/GalleryScreen';
@@ -10,12 +10,36 @@ import { SuperAdminScreen } from './app/screens/SuperAdminScreen';
 import { BranchAdminScreen } from './app/screens/BranchAdminScreen';
 import { RolePortalScreen } from './app/screens/RolePortalScreen';
 import { GateKioskScreen } from './app/screens/GateKioskScreen';
+import { TeacherPortalView } from './app/components/TeacherPortalView';
+import { PortalErrorBoundary } from './app/components/PortalErrorBoundary';
+import {
+  UnifiedLoginScreen,
+  ForgotPasswordScreen,
+  VerifyOtpResetScreen,
+  FirstLoginResetScreen
+} from './app/screens/AuthFlowScreens';
 import { colors } from './app/theme/theme';
 
 const MainNavigator: React.FC = () => {
-  const { currentRoute, application, user, portalUser } = useAuth();
+  const { currentRoute, application, user, portalUser, isAuthHydrated } = useAuth();
 
   const renderCurrentScreen = () => {
+    // Wait until auth hydration finishes before evaluating protected role guards
+    const isProtectedRoute =
+      currentRoute.startsWith('/student/') ||
+      currentRoute.startsWith('/teacher/') ||
+      currentRoute.startsWith('/admin/') ||
+      currentRoute.startsWith('/super-admin') ||
+      currentRoute === '/branch-admin' ||
+      currentRoute === '/portal' ||
+      currentRoute === '/first-login-reset';
+    if (!isAuthHydrated && isProtectedRoute) {
+      return (
+        <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF' }}>
+          <ActivityIndicator size="large" color="#1D4ED8" />
+        </View>
+      );
+    }
     // 1. Home Page
     if (currentRoute === '/' || currentRoute === '') {
       return <HomeScreen />;
@@ -24,6 +48,20 @@ const MainNavigator: React.FC = () => {
     // 1.5 Gallery Page
     if (currentRoute === '/gallery') {
       return <GalleryScreen />;
+    }
+
+    // 1.6 Unified Auth Routes (Wireframes pp. 3, 32-34)
+    if (currentRoute === '/login') {
+      return <UnifiedLoginScreen />;
+    }
+    if (currentRoute === '/forgot-password') {
+      return <ForgotPasswordScreen />;
+    }
+    if (currentRoute === '/verify-otp-reset') {
+      return <VerifyOtpResetScreen />;
+    }
+    if (currentRoute === '/first-login-reset') {
+      return <FirstLoginResetScreen />;
     }
 
     // 2. Apply Landing
@@ -44,47 +82,128 @@ const MainNavigator: React.FC = () => {
       return <AdmissionWizardScreen initialStep={stepNumber} />;
     }
 
-    // 4. Student Dashboard (/student/dashboard)
-    if (currentRoute === '/student/dashboard') {
-      // Allow dashboard access if submitted, accepted, under review, or enrolled (anything not DRAFT)
-      if (application && application.status !== 'DRAFT') {
-        return <StudentDashboardScreen />;
+    // 4. Student Portal & Dashboard (/student/*)
+    if (currentRoute.startsWith('/student/')) {
+      if ((application && application.status !== 'DRAFT') || portalUser?.role === 'STUDENT' || portalUser?.role === 'PARENT') {
+        const slug = currentRoute.replace('/student/', '').toLowerCase();
+        const slugMap: Record<string, string> = {
+          dashboard: 'Dashboard',
+          attendance: 'Attendance',
+          timetable: 'Timetable',
+          homework: 'Homework',
+          exams: 'Exams',
+          fees: 'Fees',
+          'study-material': 'Study',
+          notices: 'Notices',
+          leave: 'Leave',
+          messages: 'Messages',
+          ptm: 'PTM',
+          library: 'Library',
+          transport: 'Transport',
+          hostel: 'Hostel',
+          labs: 'Labs',
+          activities: 'Activities',
+          documents: 'Documents',
+          placements: 'Placements',
+          profile: 'Profile'
+        };
+        return <StudentDashboardScreen initialTab={slugMap[slug] || 'Dashboard'} />;
       }
       // If draft or unauthenticated, redirect to wizard step
       const step = application?.currentStep || 1;
       return <AdmissionWizardScreen initialStep={step} />;
     }
 
-    // 5. Phase 2 Super Admin Portal (/super-admin)
-    if (currentRoute === '/super-admin') {
+    // 5. Phase 2 Super Admin Portal (/super-admin & /super-admin/*)
+    if (currentRoute === '/super-admin' || currentRoute.startsWith('/super-admin/')) {
       if (portalUser?.role === 'SUPER_ADMIN') {
-        return <SuperAdminScreen />;
+        const slug = currentRoute.replace('/super-admin/', '').replace('/super-admin', '').toLowerCase();
+        const superMap: Record<string, any> = {
+          dashboard: 'Dashboard',
+          branches: 'Branches',
+          admins: 'AdminAccounts',
+          settings: 'GlobalSettings',
+          'audit-logs': 'AuditLogs'
+        };
+        return <SuperAdminScreen initialTab={superMap[slug] || 'Dashboard'} />;
       }
-      return <HomeScreen />;
+      return <UnifiedLoginScreen />;
     }
 
-    // 6. Phase 2 Branch Admin / Principal / Sub-Admin Portal (/branch-admin)
-    if (currentRoute === '/branch-admin') {
+    // 6. Phase 2 Branch Admin / Principal / Sub-Admin Portal (/branch-admin & /admin/*)
+    if (currentRoute === '/branch-admin' || currentRoute.startsWith('/admin/')) {
       if (
         portalUser &&
         ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'ADMISSION_OFFICER', 'EXAM_CONTROLLER', 'LIBRARIAN', 'TRANSPORT_MANAGER', 'DRIVER', 'HOSTEL_WARDEN', 'LAB_ASSISTANT', 'ACTIVITY_COORDINATOR', 'PLACEMENT_OFFICER'].includes(
           portalUser.role
         )
       ) {
-        return <BranchAdminScreen />;
+        const slug = currentRoute.replace('/admin/', '').replace('/branch-admin', '').toLowerCase();
+        const adminMap: Record<string, any> = {
+          dashboard: 'kpis',
+          admissions: 'admissions',
+          students: 'students',
+          teachers: 'teachers',
+          'academic-setup': 'academic',
+          timetable: 'timetable',
+          attendance: 'attendance',
+          exams: 'exams',
+          fees: 'fees',
+          notices: 'notices',
+          leave: 'leaves',
+          library: 'library',
+          transport: 'transport',
+          hostel: 'hostel',
+          gate: 'gate',
+          ptm: 'ptm',
+          placements: 'placement',
+          copilot: 'copilot',
+          reports: 'reports',
+          cms: 'cms',
+          users: 'users',
+          settings: 'settings'
+        };
+        if (slug === 'gate') return <GateKioskScreen />;
+        return <BranchAdminScreen initialTab={adminMap[slug]} />;
       }
-      return <HomeScreen />;
+      return <UnifiedLoginScreen />;
     }
 
-    // 7. Phase 2 Student / Parent / Teacher Portal (/portal)
+    // 7. Phase 2 Teacher Portal (/teacher/*)
+    if (currentRoute.startsWith('/teacher/')) {
+      if (portalUser?.role === 'TEACHER') {
+        const slug = currentRoute.replace('/teacher/', '').toLowerCase();
+        const teacherMap: Record<string, string> = {
+          dashboard: 'Dashboard',
+          classes: 'MyClasses',
+          attendance: 'Attendance',
+          timetable: 'Timetable',
+          homework: 'Homework',
+          'study-material': 'StudyMaterial',
+          marks: 'ExamsMarks',
+          students: 'Students',
+          leave: 'Leave',
+          messages: 'Messages',
+          ptm: 'PTM',
+          labs: 'Labs',
+          library: 'Library',
+          reports: 'Reports',
+          profile: 'Profile'
+        };
+        return <TeacherPortalView initialTab={teacherMap[slug] || 'Dashboard'} />;
+      }
+      return <UnifiedLoginScreen />;
+    }
+
+    // 8. Phase 2 Student / Parent / Teacher Portal (/portal)
     if (currentRoute === '/portal') {
       if (portalUser && ['STUDENT', 'PARENT', 'TEACHER'].includes(portalUser.role)) {
         return <RolePortalScreen />;
       }
-      return <HomeScreen />;
+      return <UnifiedLoginScreen />;
     }
 
-    // 8. Phase 2 Smart Gate & Visitor Kiosk (/kiosk/gate)
+    // 9. Phase 2 Smart Gate & Visitor Kiosk (/kiosk/gate)
     if (currentRoute === '/kiosk/gate') {
       return <GateKioskScreen />;
     }
@@ -96,13 +215,15 @@ const MainNavigator: React.FC = () => {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" backgroundColor={colors.brandDark} />
-      <View
-        key={currentRoute}
-        style={styles.appContainer}
-        {...(Platform.OS === 'web' ? ({ className: 'skanda-fade-up' } as any) : {})}
-      >
-        {renderCurrentScreen()}
-      </View>
+      <PortalErrorBoundary>
+        <View
+          key={currentRoute}
+          style={styles.appContainer}
+          {...(Platform.OS === 'web' ? ({ className: 'skanda-fade-up' } as any) : {})}
+        >
+          {renderCurrentScreen()}
+        </View>
+      </PortalErrorBoundary>
     </SafeAreaView>
   );
 };

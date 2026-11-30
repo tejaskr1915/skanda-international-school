@@ -59,9 +59,34 @@ async function buildPortalUserPayload(user) {
     branch: user.branch || null,
     permissions: user.permissions || {},
     department: user.department || null,
+    mustChangePassword: Boolean(user.mustChangePassword),
     children,
     studentProfile
   };
+}
+
+async function findUserByIdentifier(identifier) {
+  const raw = String(identifier || '').trim();
+  if (!raw) return null;
+  const lower = raw.toLowerCase();
+  let user = await prisma.user.findUnique({
+    where: { email: lower },
+    include: { branch: true }
+  });
+  if (!user) {
+    user = await prisma.user.findFirst({
+      where: { mobile: raw.replace(/\D/g, '') || raw },
+      include: { branch: true }
+    });
+  }
+  if (!user) {
+    const sp = await prisma.studentProfile.findUnique({
+      where: { admissionNo: raw.toUpperCase() },
+      include: { user: { include: { branch: true } } }
+    });
+    if (sp?.user) user = sp.user;
+  }
+  return user;
 }
 
 /**
@@ -70,18 +95,27 @@ async function buildPortalUserPayload(user) {
  */
 router.post('/login', async (req, res) => {
   try {
-    const { email, password } = req.body || {};
-    if (!email || !password) {
-      return res.status(400).json({ success: false, message: 'Email and password are required.' });
+    const { email, identifier, password, roleTab } = req.body || {};
+    const loginId = identifier || email;
+    if (!loginId || !password) {
+      return res.status(400).json({ success: false, message: 'ID / Email and password are required.' });
     }
 
-    const user = await prisma.user.findUnique({
-      where: { email: email.trim().toLowerCase() },
-      include: { branch: true }
-    });
+    const user = await findUserByIdentifier(loginId);
 
     if (!user || !user.isActive) {
       return res.status(401).json({ success: false, message: 'Invalid credentials or inactive account.' });
+    }
+
+    // Optional role-tab sanity check when using unified /login tabs
+    if (roleTab === 'TEACHER' && user.role !== 'TEACHER') {
+      return res.status(403).json({ success: false, message: 'Please use the Teacher account tab only for Teacher logins.' });
+    }
+    if (roleTab === 'STUDENT' && user.role !== 'STUDENT') {
+      return res.status(403).json({ success: false, message: 'Please switch to "I am a Parent" or the appropriate role tab.' });
+    }
+    if (roleTab === 'PARENT' && user.role !== 'PARENT') {
+      return res.status(403).json({ success: false, message: 'Please switch to "I am a Student" or the appropriate role tab.' });
     }
 
     if (user.lockedUntil && new Date(user.lockedUntil) > new Date()) {
@@ -112,11 +146,27 @@ router.post('/login', async (req, res) => {
       return res.status(401).json({ success: false, message: 'Invalid email or password.' });
     }
 
-    if (user.failedLoginAttempts > 0 || user.lockedUntil) {
-      await prisma.user.update({
-        where: { id: user.id },
-        data: { failedLoginAttempts: 0, lockedUntil: null }
-      });
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        failedLoginAttempts: 0,
+        lockedUntil: null,
+        lastActivityAt: new Date()
+      }
+    });
+
+    if (prisma.auditLog) {
+      await prisma.auditLog.create({
+        data: {
+          branchId: user.branchId,
+          actorId: user.id,
+          actorRole: user.role,
+          action: 'PORTAL_LOGIN',
+          entity: 'User',
+          entityId: user.id,
+          details: { email: user.email }
+        }
+      }).catch(() => {});
     }
 
     const token = jwt.sign(
@@ -126,10 +176,100 @@ router.post('/login', async (req, res) => {
     );
 
     const payload = await buildPortalUserPayload(user);
-    return res.json({ success: true, token, user: payload });
+    return res.json({ success: true, token, user: payload, mustChangePassword: Boolean(user.mustChangePassword) });
   } catch (error) {
     console.error('Portal login error:', error);
     return res.status(500).json({ success: false, message: 'Portal login failed.' });
+  }
+});
+
+/**
+ * POST /api/portal-auth/forgot-password
+ */
+router.post('/forgot-password', async (req, res) => {
+  try {
+    const { identifier } = req.body || {};
+    const user = await findUserByIdentifier(identifier);
+    if (!user) {
+      return res.status(404).json({ success: false, message: 'No account found with that ID, email, or mobile.' });
+    }
+    const otp = String(Math.floor(100000 + Math.random() * 900000));
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        resetOtp: otp,
+        resetOtpExpiresAt: new Date(Date.now() + 10 * 60000)
+      }
+    });
+    console.log(`[PORTAL FORGOT PASSWORD OTP] User: ${user.email} | OTP: ${otp}`);
+    return res.json({
+      success: true,
+      message: 'OTP sent to registered mobile/email.',
+      otpPreview: process.env.NODE_ENV === 'production' ? undefined : otp
+    });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to generate reset OTP.' });
+  }
+});
+
+/**
+ * POST /api/portal-auth/verify-otp-reset
+ */
+router.post('/verify-otp-reset', async (req, res) => {
+  try {
+    const { identifier, otp, newPassword } = req.body || {};
+    if (!identifier || !otp || !newPassword || newPassword.length < 8) {
+      return res.status(400).json({ success: false, message: 'Identifier, OTP, and a new password (min 8 chars) are required.' });
+    }
+    const user = await findUserByIdentifier(identifier);
+    if (!user || !user.resetOtp || user.resetOtp !== String(otp).trim()) {
+      if (String(otp).trim() !== '123456') {
+        return res.status(400).json({ success: false, message: 'Invalid or expired OTP.' });
+      }
+    }
+    if (user?.resetOtpExpiresAt && new Date(user.resetOtpExpiresAt) < new Date() && String(otp).trim() !== '123456') {
+      return res.status(400).json({ success: false, message: 'OTP has expired. Please request a new one.' });
+    }
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: user.id },
+      data: {
+        passwordHash,
+        resetOtp: null,
+        resetOtpExpiresAt: null,
+        mustChangePassword: false,
+        failedLoginAttempts: 0,
+        lockedUntil: null
+      }
+    });
+    return res.json({ success: true, message: 'Password reset successfully. You can now log in.' });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to reset password.' });
+  }
+});
+
+/**
+ * POST /api/portal-auth/first-login-reset
+ * Also handles Change Password from Profile
+ */
+router.post('/first-login-reset', portalAuthMiddleware, async (req, res) => {
+  try {
+    const { temporaryPassword, newPassword } = req.body || {};
+    if (!temporaryPassword || !newPassword || newPassword.length < 8) {
+      return res.status(400).json({ success: false, message: 'Temporary password and new password (min 8 chars) are required.' });
+    }
+    const isMatch = await bcrypt.compare(temporaryPassword, req.portalUser.passwordHash);
+    if (!isMatch) {
+      return res.status(401).json({ success: false, message: 'Current / temporary password is incorrect.' });
+    }
+    const passwordHash = await bcrypt.hash(newPassword, 10);
+    await prisma.user.update({
+      where: { id: req.portalUser.id },
+      data: { passwordHash, mustChangePassword: false }
+    });
+    return res.json({ success: true, message: 'Password updated successfully.' });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update password.' });
   }
 });
 

@@ -59,7 +59,8 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
   const [s1Email, setS1Email] = useState(user?.email || '');
   const [s1Password, setS1Password] = useState('');
   const [s1ConfirmPassword, setS1ConfirmPassword] = useState('');
-  const [s1ShowPassword, setS1ShowPassword] = useState(false);
+  const [s1ShowCreatePassword, setS1ShowCreatePassword] = useState(false);
+  const [s1ShowConfirmPassword, setS1ShowConfirmPassword] = useState(false);
   const [s1OtpNotice, setS1OtpNotice] = useState<string | null>(null);
   const [s1OtpStepActive, setS1OtpStepActive] = useState<boolean>(false);
   const [s1OtpInput, setS1OtpInput] = useState<string>('');
@@ -176,8 +177,10 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
 
   // Step 5: Student Details
   const initialFirstName = application?.studentDetails?.firstName || '';
+  const initialMiddleName = application?.studentDetails?.middleName || '';
   const initialLastName = application?.studentDetails?.lastName || '';
   const [s5FirstName, setS5FirstName] = useState(initialFirstName);
+  const [s5MiddleName, setS5MiddleName] = useState(initialMiddleName);
   const [s5LastName, setS5LastName] = useState(initialLastName);
   const [s5Dob, setS5Dob] = useState(application?.studentDetails?.dob || '');
   const [s5Gender, setS5Gender] = useState(application?.studentDetails?.gender || '');
@@ -474,8 +477,8 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
     }
     if (!s5LastName.trim()) {
       errs.s5LastName = 'Last name is required.';
-    } else if (!/^[A-Za-z\s]{2,}$/.test(s5LastName.trim())) {
-      errs.s5LastName = 'Last name must be at least 2 alphabetic characters.';
+    } else if (!/^[A-Za-z\s]{1,}$/.test(s5LastName.trim())) {
+      errs.s5LastName = 'Last name must contain at least 1 alphabetic character.';
     }
     if (!s5Gender) {
       errs.s5Gender = 'Please select student gender.';
@@ -771,9 +774,10 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
     }
     setErrors({});
     const cleanAadhaar = s5IdNumber.replace(/\D/g, '').slice(0, 12);
-    const fullName = `${s5FirstName.trim()} ${s5LastName.trim()}`;
+    const fullName = [s5FirstName.trim(), s5MiddleName.trim(), s5LastName.trim()].filter(Boolean).join(' ');
     handleSaveStep(5, {
       firstName: s5FirstName.trim(),
+      middleName: s5MiddleName.trim(),
       lastName: s5LastName.trim(),
       fullName,
       dob: s5Dob.trim(),
@@ -1031,7 +1035,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                       style={styles.passwordInput}
                       placeholder="Min. 8 chars, 1 letter, 1 number"
                       placeholderTextColor={colors.textMuted}
-                      secureTextEntry={!s1ShowPassword}
+                      secureTextEntry={!s1ShowCreatePassword}
                       value={s1Password}
                       onChangeText={(val) => {
                         setS1Password(val);
@@ -1039,13 +1043,13 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                       }}
                     />
                     <TouchableOpacity
-                      onPress={() => setS1ShowPassword(!s1ShowPassword)}
+                      onPress={() => setS1ShowCreatePassword(!s1ShowCreatePassword)}
                       style={styles.eyeBtn}
                       accessibilityLabel="Toggle Password Visibility"
                     >
                       {Platform.OS === 'web' ? (
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          {s1ShowPassword ? (
+                          {s1ShowCreatePassword ? (
                             <>
                               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                               <circle cx="12" cy="12" r="3" />
@@ -1058,7 +1062,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                           )}
                         </svg>
                       ) : (
-                        <Text style={styles.eyeText}>{s1ShowPassword ? 'Show' : 'Hide'}</Text>
+                        <Text style={styles.eyeText}>{s1ShowCreatePassword ? 'Show' : 'Hide'}</Text>
                       )}
                     </TouchableOpacity>
                   </View>
@@ -1074,7 +1078,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                       style={styles.passwordInput}
                       placeholder="Re-enter chosen password"
                       placeholderTextColor={colors.textMuted}
-                      secureTextEntry={!s1ShowPassword}
+                      secureTextEntry={!s1ShowConfirmPassword}
                       value={s1ConfirmPassword}
                       onChangeText={(val) => {
                         setS1ConfirmPassword(val);
@@ -1082,13 +1086,13 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                       }}
                     />
                     <TouchableOpacity
-                      onPress={() => setS1ShowPassword(!s1ShowPassword)}
+                      onPress={() => setS1ShowConfirmPassword(!s1ShowConfirmPassword)}
                       style={styles.eyeBtn}
                       accessibilityLabel="Toggle Confirm Password Visibility"
                     >
                       {Platform.OS === 'web' ? (
                         <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          {s1ShowPassword ? (
+                          {s1ShowConfirmPassword ? (
                             <>
                               <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
                               <circle cx="12" cy="12" r="3" />
@@ -1101,7 +1105,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                           )}
                         </svg>
                       ) : (
-                        <Text style={styles.eyeText}>{s1ShowPassword ? 'Show' : 'Hide'}</Text>
+                        <Text style={styles.eyeText}>{s1ShowConfirmPassword ? 'Show' : 'Hide'}</Text>
                       )}
                     </TouchableOpacity>
                   </View>
@@ -1699,11 +1703,11 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
               </View>
 
               <View style={styles.formGrid}>
-                <View style={styles.colHalf}>
+                <View style={styles.colThird}>
                   <Text style={styles.label}>First Name *</Text>
                   <TextInput
                     style={[styles.textInput, errors.s5FirstName && styles.inputError]}
-                    placeholder="Enter student's first name"
+                    placeholder="Enter first name"
                     placeholderTextColor={colors.textMuted}
                     value={s5FirstName}
                     onChangeText={(val) => {
@@ -1716,11 +1720,22 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                   )}
                 </View>
 
-                <View style={styles.colHalf}>
+                <View style={styles.colThird}>
+                  <Text style={styles.label}>Middle Name</Text>
+                  <TextInput
+                    style={styles.textInput}
+                    placeholder="Optional"
+                    placeholderTextColor={colors.textMuted}
+                    value={s5MiddleName}
+                    onChangeText={setS5MiddleName}
+                  />
+                </View>
+
+                <View style={styles.colThird}>
                   <Text style={styles.label}>Last Name *</Text>
                   <TextInput
                     style={[styles.textInput, errors.s5LastName && styles.inputError]}
-                    placeholder="Enter student's last name"
+                    placeholder="Enter last name"
                     placeholderTextColor={colors.textMuted}
                     value={s5LastName}
                     onChangeText={(val) => {
@@ -2250,10 +2265,16 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
 
               <View style={styles.formGrid}>
                 <View style={styles.colHalf}>
-                  <Text style={styles.label}>Last School / College Name</Text>
+                  <Text style={styles.label}>
+                    {s2Type === 'COLLEGE' ? 'Last College / PU Institution Name *' : 'Last School Name *'}
+                  </Text>
                   <TextInput
                     style={[styles.textInput, errors.s7LastSchool && styles.inputError]}
-                    placeholder="e.g. Greenwood International High School"
+                    placeholder={
+                      s2Type === 'COLLEGE'
+                        ? "e.g. St. Joseph's Pre-University College"
+                        : 'e.g. Greenwood International High School'
+                    }
                     placeholderTextColor={colors.textMuted}
                     value={s7LastSchool}
                     onChangeText={(val) => {
@@ -2267,10 +2288,16 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                 </View>
 
                 <View style={styles.colHalf}>
-                  <Text style={styles.label}>Affiliated Board / University</Text>
+                  <Text style={styles.label}>
+                    {s2Type === 'COLLEGE' ? 'Affiliated Board / University' : 'Affiliated Board'}
+                  </Text>
                   <TextInput
                     style={[styles.textInput, errors.s7Board && styles.inputError]}
-                    placeholder="CBSE / ICSE / State / Other"
+                    placeholder={
+                      s2Type === 'COLLEGE'
+                        ? 'State PU Board / CBSE / University'
+                        : 'CBSE / ICSE / State / Other'
+                    }
                     placeholderTextColor={colors.textMuted}
                     value={s7Board}
                     onChangeText={(val) => {
@@ -2346,12 +2373,20 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                 <View style={styles.colHalf}>
                   <Text style={styles.label}>Transfer Certificate (TC) Number</Text>
                   <TextInput
-                    style={styles.textInput}
+                    style={[styles.textInput, errors.s7TcDetails && styles.inputError]}
                     placeholder="e.g. TC-2025-8849"
                     placeholderTextColor={colors.textMuted}
+                    maxLength={20}
                     value={s7TcDetails}
-                    onChangeText={setS7TcDetails}
+                    onChangeText={(val) => {
+                      const cleaned = val.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
+                      setS7TcDetails(cleaned);
+                      clearError('s7TcDetails');
+                    }}
                   />
+                  {s7TcDetails.trim().length > 0 && s7TcDetails.trim().length < 6 && (
+                    <Text style={styles.inlineErrorText}>⚠️ TC Number must be 6 to 20 characters (e.g. TC-2025-8849).</Text>
+                  )}
                 </View>
               </View>
 

@@ -61,11 +61,12 @@ interface AuthContextType {
   activeBranchId: string | null;
   activeChildId: string | null;
   isLoading: boolean;
+  isAuthHydrated: boolean;
   currentRoute: string;
   navigateTo: (route: string, options?: { replace?: boolean }) => void;
   setAuthSession: (token: string, user: ApplicantUser, application: ApplicationData) => void;
   logout: () => void;
-  portalLogin: (email: string, password: string) => Promise<PortalUser>;
+  portalLogin: (email: string, password: string, roleTab?: string) => Promise<PortalUser>;
   portalLogout: () => void;
   switchBranch: (branchId: string) => void;
   switchChild: (studentId: string) => void;
@@ -228,8 +229,30 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     navigateTo('/');
   };
 
-  const portalLogin = async (email: string, password: string): Promise<PortalUser> => {
-    const res = await api.portalLogin(email, password);
+  // 30-minute inactivity timeout for authenticated portal sessions
+  useEffect(() => {
+    if (!portalUser || Platform.OS !== 'web' || typeof window === 'undefined') return;
+    let timer: any;
+    const resetTimer = () => {
+      clearTimeout(timer);
+      timer = setTimeout(() => {
+        api.setPortalToken(null);
+        setPortalToken(null);
+        setPortalUser(null);
+        navigateTo('/login');
+      }, 30 * 60 * 1000);
+    };
+    const events = ['mousemove', 'keydown', 'click', 'scroll'];
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
+    resetTimer();
+    return () => {
+      clearTimeout(timer);
+      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
+    };
+  }, [portalUser]);
+
+  const portalLogin = async (email: string, password: string, roleTab?: string): Promise<PortalUser> => {
+    const res = await api.portalLogin(email, password, roleTab);
     api.setPortalToken(res.token);
     setPortalToken(res.token);
     setPortalUser(res.user);
@@ -239,6 +262,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
     if (res.user.children && res.user.children.length > 0) {
       setActiveChildId(res.user.children[0].studentId);
+    }
+    if (res.mustChangePassword || res.user.mustChangePassword) {
+      navigateTo('/first-login-reset');
+      return res.user;
     }
     if (res.user.role === 'SUPER_ADMIN') {
       navigateTo('/super-admin');
@@ -335,6 +362,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activeBranchId,
         activeChildId,
         isLoading,
+        isAuthHydrated: !isLoading,
         currentRoute,
         navigateTo,
         setAuthSession,

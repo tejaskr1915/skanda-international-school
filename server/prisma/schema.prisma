@@ -215,6 +215,10 @@ model User {
   permissions  Json?     // Granular module-level CRUD permissions for Scoped Sub-Admins
   department          String?   @db.VarChar(100)
   isActive            Boolean   @default(true)
+  mustChangePassword  Boolean   @default(false)
+  resetOtp            String?   @db.VarChar(10)
+  resetOtpExpiresAt   DateTime?
+  lastActivityAt      DateTime?
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?
   createdAt           DateTime  @default(now())
@@ -1160,4 +1164,38 @@ model PlacementApplication {
   @@unique([driveId, studentId])
   @@index([branchId, studentId])
   @@map("placement_applications")
+}
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Char(36)
+  branchId  String?  @db.Char(36)
+  userId    String   @db.Char(36)
+  title     String   @db.VarChar(255)
+  message   String   @db.Text
+  category  String   @default("GENERAL") @db.VarChar(48)
+  targetTab String?  @db.VarChar(64)
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model MessageThread {
+  id             String   @id @default(uuid()) @db.Char(36)
+  branchId       String   @db.Char(36)
+  academicYearId String?  @db.Char(36)
+  senderId       String   @db.Char(36)
+  senderName     String   @db.VarChar(160)
+  senderRole     String   @db.VarChar(40)
+  recipientId    String?  @db.Char(36)
+  recipientName  String   @db.VarChar(160)
+  subject        String   @db.VarChar(255)
+  body           String   @db.Text
+  replies        Json?
+  createdAt      DateTime @default(now())
+
+  @@index([branchId, senderId])
+  @@index([branchId, recipientId])
+  @@map("message_threads")
 }

@@ -206,11 +206,48 @@ class ApiService {
     return data;
   }
 
-  async portalLogin(email: string, password: string) {
+  async portalLogin(email: string, password: string, roleTab?: string) {
     return this.portalRequest('/portal-auth/login', {
       method: 'POST',
-      body: JSON.stringify({ email, password })
+      body: JSON.stringify({ email, identifier: email, password, roleTab })
     });
+  }
+
+  async forgotPortalPassword(identifier: string) {
+    return this.portalRequest('/portal-auth/forgot-password', {
+      method: 'POST',
+      body: JSON.stringify({ identifier })
+    });
+  }
+
+  async verifyOtpResetPassword(identifier: string, otp: string, newPassword: string) {
+    return this.portalRequest('/portal-auth/verify-otp-reset', {
+      method: 'POST',
+      body: JSON.stringify({ identifier, otp, newPassword })
+    });
+  }
+
+  async firstLoginResetPassword(temporaryPassword: string, newPassword: string) {
+    return this.portalRequest('/portal-auth/first-login-reset', {
+      method: 'POST',
+      body: JSON.stringify({ temporaryPassword, newPassword })
+    });
+  }
+
+  async getNotifications() {
+    return this.portalRequest('/notifications');
+  }
+  async markNotificationRead(id: string) {
+    return this.portalRequest(`/notifications/${id}/read`, { method: 'PATCH' });
+  }
+  async getMessages() {
+    return this.portalRequest('/messages');
+  }
+  async sendMessage(payload: { recipientId?: string; recipientName?: string; subject: string; body: string }) {
+    return this.portalRequest('/messages', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async replyMessage(id: string, body: string) {
+    return this.portalRequest(`/messages/${id}/reply`, { method: 'POST', body: JSON.stringify({ body }) });
   }
 
   async getPortalMe() {

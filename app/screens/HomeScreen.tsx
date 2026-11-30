@@ -71,6 +71,47 @@ export const HomeScreen: React.FC = () => {
   const [statusModalVisible, setStatusModalVisible] = useState(false);
   const [infoModalType, setInfoModalType] = useState<'studentLife' | 'achievements' | 'careers' | null>(null);
   const [careerAppliedRole, setCareerAppliedRole] = useState<string | null>(null);
+  const [selectedNewsItem, setSelectedNewsItem] = useState<any>(null);
+  const [newsCalendarAdded, setNewsCalendarAdded] = useState(false);
+
+  const NEWS_ITEMS = [
+    {
+      id: 'news-1',
+      image: IMAGES.news.achievement,
+      date: '12 Nov 2026',
+      category: 'Academic Achievements',
+      title: 'Class of 2026 records 98% distinction rate in national board exams',
+      snippet: 'SIS students demonstrated extraordinary academic mastery with over 45 students scoring 99+ percentile in STEM and Humanities.',
+      fullBody:
+        'Students across Skanda International School campuses achieved a 98% distinction rate in the 2026 national board examinations. Over 45 scholars placed in the 99+ percentile across Physics, Mathematics, Computer Science, and Humanities, earning direct merit offers from premier engineering and liberal arts universities.',
+      venue: 'Main Auditorium, Kanakapura Road Campus',
+      schedule: 'Felicitation Ceremony • 20 Nov 2026, 10:00 AM'
+    },
+    {
+      id: 'news-2',
+      image: IMAGES.news.robotics,
+      date: '08 Nov 2026',
+      category: 'Innovation & Science',
+      title: 'Inter-campus science & robotics expo draws 3,000 visitors',
+      snippet: 'Students showcased 200+ working prototypes including AI-powered agriculture sensors, smart solar grids, and biomimetic robotics.',
+      fullBody:
+        'The annual Skanda STEM & Robotics Expo brought together 200+ student teams from Grade 5 through B.Tech CSE. Highlights included autonomous rover navigation, solar micro-grid telemetry dashboards, and low-cost water quality IoT probes evaluated by industry mentors.',
+      venue: 'STEM Innovation Arena, Bengaluru',
+      schedule: 'Annual Expo • 08–09 Nov 2026, 9:30 AM – 4:30 PM'
+    },
+    {
+      id: 'news-3',
+      image: IMAGES.news.scholarship,
+      date: '28 Oct 2026',
+      category: 'Admissions Alert',
+      title: 'Merit and sports scholarship applications open for 2026–2027',
+      snippet: 'Financial grants and merit concessions available for exceptional academic and state/national level sports achievers.',
+      fullBody:
+        'Applications are now open for the Skanda Merit & Athletics Scholarship Programme for the 2026–2027 academic session. Eligible students entering Grade 6–12 and Undergraduate Degree programmes can receive up to 50% tuition waiver based on board scores or state/national sports medals.',
+      venue: 'Admissions & Scholarship Desk (All Campuses)',
+      schedule: 'Deadline • 31 Mar 2026'
+    }
+  ];
 
   // Hero Carousel State
   const [activeSlide, setActiveSlide] = useState(0);
@@ -911,53 +952,33 @@ export const HomeScreen: React.FC = () => {
           </View>
 
           <View style={styles.newsGrid}>
-            <View style={styles.newsCard}>
-              <Image
-                source={IMAGES.news.achievement}
-                defaultSource={IMAGES.fallback}
-                style={styles.newsImage}
-                resizeMode="cover"
-              />
-              <View style={styles.newsContent}>
-                <Text style={styles.newsDate}>12 Nov 2026 • Academic Achievements</Text>
-                <Text style={styles.newsTitle}>Class of 2026 records 98% distinction rate in national board exams</Text>
-                <Text style={styles.newsSnippet}>
-                  SIS students demonstrated extraordinary academic mastery with over 45 students scoring 99+ percentile in STEM and Humanities.
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.newsCard}>
-              <Image
-                source={IMAGES.news.robotics}
-                defaultSource={IMAGES.fallback}
-                style={styles.newsImage}
-                resizeMode="cover"
-              />
-              <View style={styles.newsContent}>
-                <Text style={styles.newsDate}>08 Nov 2026 • Innovation & Science</Text>
-                <Text style={styles.newsTitle}>Inter-campus science & robotics expo draws 3,000 visitors</Text>
-                <Text style={styles.newsSnippet}>
-                  Students showcased 200+ working prototypes including AI-powered agriculture sensors, smart solar grids, and biomimetic robotics.
-                </Text>
-              </View>
-            </View>
-
-            <View style={styles.newsCard}>
-              <Image
-                source={IMAGES.news.scholarship}
-                defaultSource={IMAGES.fallback}
-                style={styles.newsImage}
-                resizeMode="cover"
-              />
-              <View style={styles.newsContent}>
-                <Text style={styles.newsDate}>28 Oct 2026 • Admissions Alert</Text>
-                <Text style={styles.newsTitle}>Merit and sports scholarship applications open for 2026–2027</Text>
-                <Text style={styles.newsSnippet}>
-                  Financial grants and merit concessions available for exceptional academic and state/national level sports achievers.
-                </Text>
-              </View>
-            </View>
+            {NEWS_ITEMS.map((item) => (
+              <AnimatedHoverCard
+                key={item.id}
+                style={styles.newsCard}
+                onPress={() => {
+                  setNewsCalendarAdded(false);
+                  setSelectedNewsItem(item);
+                }}
+              >
+                <Image
+                  source={item.image}
+                  defaultSource={IMAGES.fallback}
+                  style={styles.newsImage}
+                  resizeMode="cover"
+                />
+                <View style={styles.newsContent}>
+                  <Text style={styles.newsDate}>
+                    {item.date} • {item.category}
+                  </Text>
+                  <Text style={styles.newsTitle}>{item.title}</Text>
+                  <Text style={styles.newsSnippet}>{item.snippet}</Text>
+                  <Text style={{ color: colors.brandPrimary, fontWeight: '700', fontSize: 13, marginTop: 10 }}>
+                    Read Full Article ➜
+                  </Text>
+                </View>
+              </AnimatedHoverCard>
+            ))}
           </View>
         </View>
 
@@ -1205,6 +1226,106 @@ export const HomeScreen: React.FC = () => {
                 </View>
               )}
             </ScrollView>
+          </View>
+        </View>
+      </Modal>
+      {/* NEWS & EVENTS DETAIL MODAL */}
+      <Modal
+        visible={Boolean(selectedNewsItem)}
+        transparent
+        animationType="fade"
+        onRequestClose={() => setSelectedNewsItem(null)}
+      >
+        <View style={styles.infoModalOverlay}>
+          <View
+            style={[
+              styles.infoModalCard,
+              Platform.OS === 'web'
+                ? ({ maxHeight: '85vh', overflow: 'hidden', display: 'flex', flexDirection: 'column' } as any)
+                : { maxHeight: '85%', overflow: 'hidden', flexDirection: 'column' }
+            ]}
+          >
+            {selectedNewsItem && (
+              <>
+                <ScrollView
+                  style={{ flex: 1, ...(Platform.OS === 'web' ? ({ overflowY: 'auto' } as any) : {}) }}
+                  contentContainerStyle={{ padding: 24 }}
+                  showsVerticalScrollIndicator={true}
+                >
+                  <Image
+                    source={selectedNewsItem.image}
+                    defaultSource={IMAGES.fallback}
+                    style={{ width: '100%', height: 210, borderRadius: borderRadius.lg, marginBottom: spacing.md }}
+                    resizeMode="cover"
+                  />
+                  <View style={[styles.infoModalHeader, { borderRadius: borderRadius.md, marginBottom: spacing.md }]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: colors.brandPrimary, marginBottom: 4 }}>
+                        {selectedNewsItem.date} • {selectedNewsItem.category}
+                      </Text>
+                      <Text style={styles.infoModalTitle}>{selectedNewsItem.title}</Text>
+                    </View>
+                    <TouchableOpacity
+                      style={styles.infoModalCloseBtn}
+                      accessibilityLabel="Close News Modal"
+                      onPress={() => setSelectedNewsItem(null)}
+                    >
+                      <Text style={styles.infoModalCloseText}>✕</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <Text style={{ fontSize: 14, lineHeight: 22, color: colors.textSecondary, marginBottom: spacing.md }}>
+                    {selectedNewsItem.fullBody}
+                  </Text>
+
+                  <View style={styles.infoItemCard}>
+                    <Text style={styles.infoItemTitle}>📍 Venue & Schedule</Text>
+                    <Text style={styles.infoItemDesc}>{selectedNewsItem.venue}</Text>
+                    <Text style={styles.infoItemDesc}>{selectedNewsItem.schedule}</Text>
+                  </View>
+
+                  {newsCalendarAdded && (
+                    <View style={[styles.careerSuccessBanner, { marginTop: 12 }]}>
+                      <Text style={styles.careerSuccessText}>✅ Event added to your campus calendar reminders!</Text>
+                    </View>
+                  )}
+                </ScrollView>
+
+                <View
+                  style={{
+                    borderTopWidth: 1,
+                    borderTopColor: colors.borderDefault,
+                    backgroundColor: '#FFFFFF',
+                    paddingHorizontal: 24,
+                    paddingVertical: 14,
+                    flexDirection: 'row',
+                    gap: 10,
+                    alignItems: 'center'
+                  }}
+                >
+                  <AnimatedButton
+                    style={styles.infoModalPrimaryBtn}
+                    onPress={() => setNewsCalendarAdded(true)}
+                  >
+                    <Text style={styles.infoModalPrimaryBtnText}>
+                      {newsCalendarAdded ? '✅ Added to Calendar' : '📅 Add to Calendar'}
+                    </Text>
+                  </AnimatedButton>
+                  <TouchableOpacity
+                    style={{
+                      borderWidth: 1,
+                      borderColor: colors.borderDefault,
+                      paddingHorizontal: 18,
+                      paddingVertical: 11,
+                      borderRadius: borderRadius.md
+                    }}
+                    onPress={() => setSelectedNewsItem(null)}
+                  >
+                    <Text style={{ fontWeight: '700', color: colors.textPrimary }}>Close</Text>
+                  </TouchableOpacity>
+                </View>
+              </>
+            )}
           </View>
         </View>
       </Modal>
