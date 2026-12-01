@@ -23,6 +23,8 @@ const academicsExtendedRoutes = require('./routes/academicsExtendedRoutes');
 const financeDocRoutes = require('./routes/financeDocRoutes');
 const placementRoutes = require('./routes/placementRoutes');
 const { notificationsRouter, messagesRouter } = require('./routes/notificationsAndMessagesRoutes');
+const prisma = require('./db');
+const { portalAuthMiddleware, requireRole } = require('./middleware/rbac');
 
 const app = express();
 const PORT = process.env.PORT || 5000;
@@ -92,6 +94,12 @@ app.use('/api/academic', applicationRoutes); // alias for academic metadata
 app.use('/api/portal-auth', portalAuthRoutes);
 app.use('/api/super-admin', superAdminRoutes);
 app.use('/api/branch-admin', branchAdminRoutes);
+app.delete(
+  '/api/admin/admissions/:id',
+  portalAuthMiddleware,
+  requireRole('ADMIN', 'SUPER_ADMIN', 'ADMISSION_OFFICER'),
+  branchAdminRoutes.deleteApplicationHandler
+);
 app.use('/api/portal', rolePortalRoutes);
 app.use('/api/library', libraryRoutes);
 app.use('/api/transport', transportRoutes);
@@ -108,6 +116,64 @@ app.use('/api/finance-docs', financeDocRoutes);
 app.use('/api/placement', placementRoutes);
 app.use('/api/notifications', notificationsRouter);
 app.use('/api/messages', messagesRouter);
+
+// Public live branches endpoint (no auth required)
+app.get('/api/public/branches', async (req, res) => {
+  try {
+    const branches = await prisma.branch.findMany({
+      where: { isActive: true },
+      orderBy: { createdAt: 'asc' },
+      include: {
+        syllabi: { where: { isEnabled: true } },
+        gradesOrCourses: true
+      }
+    });
+    return res.json({ success: true, branches });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to load public campuses.' });
+  }
+});
+
+// Public branch-specific configuration endpoint (no auth required)
+app.get('/api/public/branches/:branchId/config', async (req, res) => {
+  try {
+    const branch = await prisma.branch.findUnique({
+      where: { id: req.params.branchId },
+      include: {
+        syllabi: { where: { isEnabled: true } },
+        gradesOrCourses: true,
+        subjects: true,
+        feeStructures: true
+      }
+    });
+    if (!branch || !branch.isActive) {
+      return res.status(404).json({ success: false, message: 'Campus branch not found or inactive.' });
+    }
+    return res.json({
+      success: true,
+      branch,
+      syllabi: branch.syllabi,
+      gradesOrCourses: branch.gradesOrCourses,
+      subjects: branch.subjects,
+      feeStructures: branch.feeStructures
+    });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to load branch configuration.' });
+  }
+});
+
+// Public verified & published alumni endpoint (no auth required)
+app.get('/api/public/alumni', async (req, res) => {
+  try {
+    const alumni = await prisma.alumniProfile.findMany({
+      where: { status: 'VERIFIED', isPublished: true },
+      orderBy: { createdAt: 'desc' }
+    });
+    return res.json({ success: true, alumni });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to load alumni.' });
+  }
+});
 
 // Health check
 app.get('/api/health', (req, res) => {

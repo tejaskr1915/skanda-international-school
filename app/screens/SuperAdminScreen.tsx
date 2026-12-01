@@ -103,6 +103,28 @@ export const SuperAdminScreen: React.FC<{
   const [editField3, setEditField3] = useState('');
   const [editActive, setEditActive] = useState(true);
   const [editError, setEditError] = useState('');
+  const [editBranchForm, setEditBranchForm] = useState<any>({
+    code: '',
+    name: '',
+    institutionMode: 'BOTH',
+    affiliationNo: '',
+    activeAcademicYear: '2026-2027',
+    admissionStatus: 'Open',
+    principalName: '',
+    phone: '',
+    email: '',
+    address: '',
+    city: '',
+    state: 'Karnataka',
+    pincode: '',
+    campusTimings: '8:30 AM - 3:30 PM',
+    fromStd: 'Nursery',
+    toStd: 'Grade 10',
+    defaultSections: 'A, B, C',
+    mediumOfInstruction: 'English',
+    facilities: [] as string[],
+    isActive: true
+  });
   const [deleteTarget, setDeleteTarget] = useState<{ type: 'branch' | 'syllabus' | 'grade' | 'subject' | 'fee' | 'user'; id: string; label: string } | null>(null);
 
   const handleConfirmDelete = async () => {
@@ -133,6 +155,28 @@ export const SuperAdminScreen: React.FC<{
       setEditField2(item.code || '');
       setEditField3(item.city || '');
       setEditActive(item.isActive !== false);
+      setEditBranchForm({
+        code: item.code || '',
+        name: item.name || '',
+        institutionMode: item.institutionMode || 'BOTH',
+        affiliationNo: item.affiliationNo || '',
+        activeAcademicYear: item.activeAcademicYear || '2026-2027',
+        admissionStatus: item.admissionStatus || 'Open',
+        principalName: item.principalName || '',
+        phone: item.phone || '',
+        email: item.email || '',
+        address: item.address || '',
+        city: item.city || '',
+        state: item.state || 'Karnataka',
+        pincode: item.pincode || '',
+        campusTimings: item.campusTimings || '8:30 AM - 3:30 PM',
+        fromStd: item.fromStd || 'Nursery',
+        toStd: item.toStd || 'Grade 10',
+        defaultSections: item.defaultSections || 'A, B, C',
+        mediumOfInstruction: item.mediumOfInstruction || 'English',
+        facilities: Array.isArray(item.facilities) ? item.facilities : [],
+        isActive: item.isActive !== false
+      });
     } else if (type === 'syllabus') {
       setEditField1(item.name || '');
       setEditField2(item.institutionType || 'SCHOOL');
@@ -162,7 +206,25 @@ export const SuperAdminScreen: React.FC<{
     try {
       const { type, item } = editTarget;
       if (type === 'branch') {
-        await api.updateBranch(item.id, { name: editField1, code: editField2, city: editField3, isActive: editActive });
+        await api.updateBranch(item.id, {
+          code: editBranchForm.code,
+          name: editBranchForm.name,
+          institutionMode: editBranchForm.institutionMode,
+          affiliationNo: editBranchForm.affiliationNo,
+          activeAcademicYear: editBranchForm.activeAcademicYear,
+          admissionStatus: editBranchForm.admissionStatus,
+          principalName: editBranchForm.principalName,
+          phone: editBranchForm.phone,
+          email: editBranchForm.email,
+          address: editBranchForm.address,
+          city: editBranchForm.city,
+          state: editBranchForm.state,
+          pincode: editBranchForm.pincode,
+          campusTimings: editBranchForm.campusTimings,
+          mediumOfInstruction: editBranchForm.mediumOfInstruction,
+          facilities: editBranchForm.facilities,
+          isActive: editBranchForm.isActive
+        });
       } else if (type === 'syllabus') {
         await api.updateSyllabus(item.id, { name: editField1, institutionType: editField2, isEnabled: editActive });
       } else if (type === 'grade') {
@@ -564,8 +626,16 @@ export const SuperAdminScreen: React.FC<{
                   </View>
                 </View>
                 <Text style={styles.cardMeta}>
-                  City: {branchConfig.branch.city} • Mode: {branchConfig.branch.institutionMode} • Active Session: 2026-2027
+                  City: {branchConfig.branch.city}{branchConfig.branch.state ? `, ${branchConfig.branch.state}` : ''} {branchConfig.branch.pincode || ''} • Mode: {branchConfig.branch.institutionMode} • Active Session: {branchConfig.branch.activeAcademicYear || '2026-2027'}
                 </Text>
+                <Text style={[styles.cardMeta, { marginTop: 4 }]}>
+                  Principal: {branchConfig.branch.principalName || 'Not Set'} • Timings: {branchConfig.branch.campusTimings || '8:30 AM - 3:30 PM'} • Medium: {branchConfig.branch.mediumOfInstruction || 'English'} • Status: {branchConfig.branch.admissionStatus || 'Open'}
+                </Text>
+                {(branchConfig.branch.affiliationNo || branchConfig.branch.phone || branchConfig.branch.email) && (
+                  <Text style={[styles.cardMeta, { marginTop: 2 }]}>
+                    Affiliation: {branchConfig.branch.affiliationNo || 'N/A'} • Phone: {branchConfig.branch.phone || 'N/A'} • Email: {branchConfig.branch.email || 'N/A'}
+                  </Text>
+                )}
                 <View style={styles.modeRow}>
                   {(['SCHOOL', 'COLLEGE', 'BOTH'] as const).map((m) => (
                     <TouchableOpacity
@@ -594,26 +664,30 @@ export const SuperAdminScreen: React.FC<{
               </AnimatedHoverCard>
 
               {/* Syllabi / Departments & Grades / Courses */}
-              <View style={styles.gridRow}>
-                <View style={styles.halfCard}>
-                  <Text style={styles.cardTitle}>📚 Enabled Syllabi / Departments</Text>
-                  {branchConfig.syllabi.map((s: any) => (
-                    <View key={s.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <Text style={styles.listItem}>
-                        • {s.name} ({s.institutionType}) {!s.isEnabled ? '• Disabled' : ''}
-                      </Text>
-                      <View style={{ flexDirection: 'row', gap: 6 }}>
-                        <TouchableOpacity onPress={() => openEditModal('syllabus', s)}>
-                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          onPress={() => setDeleteTarget({ type: 'syllabus', id: s.id, label: s.name })}
-                        >
-                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  ))}
+              <View style={[styles.gridRow, { alignItems: 'stretch' }]}>
+                <View style={[styles.halfCard, { justifyContent: 'space-between' }]}>
+                  <View>
+                    <Text style={styles.cardTitle}>📚 Enabled Syllabi / Departments</Text>
+                    <ScrollView nestedScrollEnabled style={{ maxHeight: 280, marginBottom: 8 }}>
+                      {branchConfig.syllabi.map((s: any) => (
+                        <View key={s.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                          <Text style={styles.listItem}>
+                            • {s.name} ({s.institutionType}) {!s.isEnabled ? '• Disabled' : ''}
+                          </Text>
+                          <View style={{ flexDirection: 'row', gap: 6 }}>
+                            <TouchableOpacity onPress={() => openEditModal('syllabus', s)}>
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              onPress={() => setDeleteTarget({ type: 'syllabus', id: s.id, label: s.name })}
+                            >
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ))}
+                    </ScrollView>
+                  </View>
                   <View style={styles.inlineForm}>
                     <TextInput
                       style={styles.input}
@@ -635,23 +709,27 @@ export const SuperAdminScreen: React.FC<{
                   </View>
                 </View>
 
-                <View style={styles.halfCard}>
-                  <Text style={styles.cardTitle}>🎓 Dynamic Classes / Courses</Text>
-                  {branchConfig.gradesOrCourses.map((g: any) => (
-                    <View key={g.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <Text style={styles.listItem}>
-                        • {g.name} (Capacity: {g.seatCapacity})
-                      </Text>
-                      <View style={{ flexDirection: 'row', gap: 6 }}>
-                        <TouchableOpacity onPress={() => openEditModal('grade', g)}>
-                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={() => setDeleteTarget({ type: 'grade', id: g.id, label: g.name })}>
-                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  ))}
+                <View style={[styles.halfCard, { justifyContent: 'space-between' }]}>
+                  <View>
+                    <Text style={styles.cardTitle}>🎓 Dynamic Classes / Courses</Text>
+                    <ScrollView nestedScrollEnabled style={{ maxHeight: 280, marginBottom: 8 }}>
+                      {branchConfig.gradesOrCourses.map((g: any) => (
+                        <View key={g.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                          <Text style={styles.listItem}>
+                            • {g.name} (Capacity: {g.seatCapacity})
+                          </Text>
+                          <View style={{ flexDirection: 'row', gap: 6 }}>
+                            <TouchableOpacity onPress={() => openEditModal('grade', g)}>
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={() => setDeleteTarget({ type: 'grade', id: g.id, label: g.name })}>
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ))}
+                    </ScrollView>
+                  </View>
                   <View style={styles.inlineForm}>
                     <TextInput
                       style={styles.input}
@@ -675,24 +753,28 @@ export const SuperAdminScreen: React.FC<{
               </View>
 
               {/* Subjects & Fee Structures */}
-              <View style={styles.gridRow}>
-                <View style={styles.halfCard}>
-                  <Text style={styles.cardTitle}>📖 Compulsory & Elective Subjects</Text>
-                  {branchConfig.subjects.map((sub: any) => (
-                    <View key={sub.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <Text style={styles.listItem}>
-                        • {sub.gradeOrCourse}: {sub.name} ({sub.isCompulsory ? 'Compulsory' : 'Elective'})
-                      </Text>
-                      <View style={{ flexDirection: 'row', gap: 6 }}>
-                        <TouchableOpacity onPress={() => openEditModal('subject', sub)}>
-                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={() => setDeleteTarget({ type: 'subject', id: sub.id, label: sub.name })}>
-                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  ))}
+              <View style={[styles.gridRow, { alignItems: 'stretch' }]}>
+                <View style={[styles.halfCard, { justifyContent: 'space-between' }]}>
+                  <View>
+                    <Text style={styles.cardTitle}>📖 Compulsory & Elective Subjects</Text>
+                    <ScrollView nestedScrollEnabled style={{ maxHeight: 280, marginBottom: 8 }}>
+                      {branchConfig.subjects.map((sub: any) => (
+                        <View key={sub.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                          <Text style={styles.listItem}>
+                            • {sub.gradeOrCourse}: {sub.name} ({sub.category || (sub.isCompulsory ? 'Compulsory' : 'Elective')})
+                          </Text>
+                          <View style={{ flexDirection: 'row', gap: 6 }}>
+                            <TouchableOpacity onPress={() => openEditModal('subject', sub)}>
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={() => setDeleteTarget({ type: 'subject', id: sub.id, label: sub.name })}>
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ))}
+                    </ScrollView>
+                  </View>
                   <View style={styles.inlineForm}>
                     <TextInput
                       style={styles.input}
@@ -718,23 +800,27 @@ export const SuperAdminScreen: React.FC<{
                   </View>
                 </View>
 
-                <View style={styles.halfCard}>
-                  <Text style={styles.cardTitle}>💳 Branch Fee Structures</Text>
-                  {branchConfig.feeStructures.map((f: any) => (
-                    <View key={f.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                      <Text style={styles.listItem}>
-                        • {f.gradeOrCourse}: Tuition ₹{f.tuitionFee} | Transport ₹{f.transportFee}
-                      </Text>
-                      <View style={{ flexDirection: 'row', gap: 6 }}>
-                        <TouchableOpacity onPress={() => openEditModal('fee', f)}>
-                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity onPress={() => setDeleteTarget({ type: 'fee', id: f.id, label: f.gradeOrCourse })}>
-                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
-                        </TouchableOpacity>
-                      </View>
-                    </View>
-                  ))}
+                <View style={[styles.halfCard, { justifyContent: 'space-between' }]}>
+                  <View>
+                    <Text style={styles.cardTitle}>💳 Branch Fee Structures</Text>
+                    <ScrollView nestedScrollEnabled style={{ maxHeight: 280, marginBottom: 8 }}>
+                      {branchConfig.feeStructures.map((f: any) => (
+                        <View key={f.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                          <Text style={styles.listItem}>
+                            • {f.gradeOrCourse}: Tuition ₹{f.tuitionFee} | Adm ₹{f.admissionFee ?? 15000} | Transport ₹{f.transportFee} | Library ₹{f.libraryFee ?? 2500}
+                          </Text>
+                          <View style={{ flexDirection: 'row', gap: 6 }}>
+                            <TouchableOpacity onPress={() => openEditModal('fee', f)}>
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity onPress={() => setDeleteTarget({ type: 'fee', id: f.id, label: f.gradeOrCourse })}>
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
+                            </TouchableOpacity>
+                          </View>
+                        </View>
+                      ))}
+                    </ScrollView>
+                  </View>
                   <View style={styles.inlineForm}>
                     <TextInput
                       style={styles.input}
@@ -764,6 +850,70 @@ export const SuperAdminScreen: React.FC<{
                       <Text style={styles.addBtnText}>Save</Text>
                     </AnimatedButton>
                   </View>
+                </View>
+              </View>
+
+              {/* Campus Facilities & Operational Timings CRUD */}
+              <View style={styles.card}>
+                <Text style={styles.cardTitle}>🏛️ Campus Facilities & Operational Details</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                  {(Array.isArray(branchConfig.branch.facilities) ? branchConfig.branch.facilities : []).map((fac: string) => (
+                    <View
+                      key={fac}
+                      style={{
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        gap: 6,
+                        backgroundColor: '#EFF6FF',
+                        borderColor: '#BFDBFE',
+                        borderWidth: 1,
+                        borderRadius: 999,
+                        paddingHorizontal: 12,
+                        paddingVertical: 6
+                      }}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✓ {fac}</Text>
+                      <TouchableOpacity
+                        onPress={async () => {
+                          const current: string[] = Array.isArray(branchConfig.branch.facilities) ? branchConfig.branch.facilities : [];
+                          const next = current.filter((x) => x !== fac);
+                          await api.updateBranch(selectedBranchId, { facilities: next });
+                          setNotice(`✅ Removed facility: ${fac}`);
+                          loadAll(selectedBranchId);
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#DC2626' }}>✕</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ))}
+                  {(!Array.isArray(branchConfig.branch.facilities) || branchConfig.branch.facilities.length === 0) && (
+                    <Text style={styles.listItem}>No facilities configured yet. Click any facility below to add.</Text>
+                  )}
+                </View>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  {[
+                    'Transport / Bus Fleet',
+                    'Hostel Accommodation',
+                    'Library',
+                    'Science & Computer Labs',
+                    'Sports & Extracurriculars',
+                    'Smart Classrooms'
+                  ]
+                    .filter((opt) => !(Array.isArray(branchConfig.branch.facilities) ? branchConfig.branch.facilities : []).includes(opt))
+                    .map((opt) => (
+                      <TouchableOpacity
+                        key={opt}
+                        style={styles.modeChip}
+                        onPress={async () => {
+                          const current: string[] = Array.isArray(branchConfig.branch.facilities) ? branchConfig.branch.facilities : [];
+                          await api.updateBranch(selectedBranchId, { facilities: [...current, opt] });
+                          setNotice(`✅ Added facility: ${opt}`);
+                          loadAll(selectedBranchId);
+                        }}
+                      >
+                        <Text style={styles.modeChipText}>+ {opt}</Text>
+                      </TouchableOpacity>
+                    ))}
                 </View>
               </View>
             </View>
@@ -879,41 +1029,43 @@ export const SuperAdminScreen: React.FC<{
 
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>👥 Provisioned Branch Admins & Sub-Admins</Text>
-                {staffUsers.map((u) => (
-                  <View key={u.id} style={styles.staffRow}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.staffName}>{u.fullName}</Text>
-                      <Text style={styles.cardMeta}>
-                        {u.email} {u.mobile ? `• 📱 ${u.mobile}` : ''} • Role:{' '}
-                        <Text style={{ fontWeight: '700', color: '#1D4ED8' }}>{u.role}</Text>
-                      </Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                      <View style={[styles.permBadge, { backgroundColor: '#F1F5F9' }]}>
-                        <Text style={[styles.permBadgeText, { color: '#0F172A' }]}>
-                          🏫 {u.branch?.code || 'ALL'}
+                <ScrollView nestedScrollEnabled style={{ maxHeight: 320 }}>
+                  {staffUsers.map((u) => (
+                    <View key={u.id} style={styles.staffRow}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.staffName}>{u.fullName}</Text>
+                        <Text style={styles.cardMeta}>
+                          {u.email} {u.mobile ? `• 📱 ${u.mobile}` : ''} • Role:{' '}
+                          <Text style={{ fontWeight: '700', color: '#1D4ED8' }}>{u.role}</Text>
                         </Text>
                       </View>
-                      <View style={styles.permBadge}>
-                        <Text style={styles.permBadgeText}>
-                          {Object.keys(u.permissions || {}).join(', ') || 'Role Default'}
-                        </Text>
+                      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                        <View style={[styles.permBadge, { backgroundColor: '#F1F5F9' }]}>
+                          <Text style={[styles.permBadgeText, { color: '#0F172A' }]}>
+                            🏫 {u.branch?.code || 'ALL'}
+                          </Text>
+                        </View>
+                        <View style={styles.permBadge}>
+                          <Text style={styles.permBadgeText}>
+                            {Object.keys(u.permissions || {}).join(', ') || 'Role Default'}
+                          </Text>
+                        </View>
+                        <TouchableOpacity
+                          style={[styles.modeChip, { borderColor: '#1D4ED8' }]}
+                          onPress={() => openEditModal('user', u)}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.modeChip, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                          onPress={() => setDeleteTarget({ type: 'user', id: u.id, label: u.fullName })}
+                        >
+                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
+                        </TouchableOpacity>
                       </View>
-                      <TouchableOpacity
-                        style={[styles.modeChip, { borderColor: '#1D4ED8' }]}
-                        onPress={() => openEditModal('user', u)}
-                      >
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.modeChip, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
-                        onPress={() => setDeleteTarget({ type: 'user', id: u.id, label: u.fullName })}
-                      >
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
-                      </TouchableOpacity>
                     </View>
-                  </View>
-                ))}
+                  ))}
+                </ScrollView>
               </View>
             </View>
           )}
@@ -935,7 +1087,7 @@ export const SuperAdminScreen: React.FC<{
       {/* Unified Edit Modal */}
       <Modal visible={Boolean(editTarget)} transparent animationType="fade" onRequestClose={() => setEditTarget(null)}>
         <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
+          <View style={[styles.modalCard, editTarget?.type === 'branch' && { maxWidth: 660, maxHeight: '85%' }]}>
             <Text style={styles.cardTitle}>
               ✏️ Edit {editTarget?.type?.toUpperCase()}
             </Text>
@@ -944,22 +1096,161 @@ export const SuperAdminScreen: React.FC<{
                 <Text style={{ color: '#B91C1C', fontSize: 13, fontWeight: '700' }}>⚠️ {editError}</Text>
               </View>
             )}
-            <TextInput style={styles.input} placeholder="Name / Title" value={editField1} onChangeText={setEditField1} />
-            <TextInput style={[styles.input, { marginTop: 10 }]} placeholder="Code / Capacity / Fee / Role" value={editField2} onChangeText={setEditField2} />
-            {(editTarget?.type === 'branch' || editTarget?.type === 'fee') && (
-              <TextInput style={[styles.input, { marginTop: 10 }]} placeholder="City / Transport Fee" value={editField3} onChangeText={setEditField3} />
+
+            {editTarget?.type === 'branch' ? (
+              <ScrollView style={{ maxHeight: 480 }} contentContainerStyle={{ gap: 10, paddingBottom: 10 }}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8' }}>1. Campus Identity</Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>Branch Code *</Text>
+                    <TextInput style={styles.input} value={editBranchForm.code} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, code: v })} placeholder="Branch Code" />
+                  </View>
+                  <View style={{ flex: 2 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>Branch Name *</Text>
+                    <TextInput style={styles.input} value={editBranchForm.name} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, name: v })} placeholder="Branch Name" />
+                  </View>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>Affiliation / UDISE / AISHE No.</Text>
+                    <TextInput style={styles.input} value={editBranchForm.affiliationNo} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, affiliationNo: v })} placeholder="Affiliation No." />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>Active Academic Session</Text>
+                    <TextInput style={styles.input} value={editBranchForm.activeAcademicYear} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, activeAcademicYear: v })} placeholder="2026-2027" />
+                  </View>
+                </View>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569' }}>Institution Mode</Text>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  {(['SCHOOL', 'COLLEGE', 'BOTH'] as const).map((m) => (
+                    <TouchableOpacity
+                      key={m}
+                      style={[styles.modeChip, editBranchForm.institutionMode === m && styles.modeChipActive]}
+                      onPress={() => setEditBranchForm({ ...editBranchForm, institutionMode: m })}
+                    >
+                      <Text style={[styles.modeChipText, editBranchForm.institutionMode === m && styles.modeChipTextActive]}>{m}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569' }}>Admission Status</Text>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  {(['Open', 'Limited Seats', 'Waitlist', 'Inactive'] as const).map((st) => (
+                    <TouchableOpacity
+                      key={st}
+                      style={[styles.modeChip, editBranchForm.admissionStatus === st && styles.modeChipActive]}
+                      onPress={() => setEditBranchForm({ ...editBranchForm, admissionStatus: st, isActive: st !== 'Inactive' })}
+                    >
+                      <Text style={[styles.modeChipText, editBranchForm.admissionStatus === st && styles.modeChipTextActive]}>{st}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginTop: 6 }}>2. Leadership & Contact</Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>Principal / Campus Head</Text>
+                    <TextInput style={styles.input} value={editBranchForm.principalName} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, principalName: v })} placeholder="Principal Name" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>Official Phone</Text>
+                    <TextInput style={styles.input} value={editBranchForm.phone} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, phone: v })} placeholder="Phone" />
+                  </View>
+                </View>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>Admissions Email</Text>
+                <TextInput style={styles.input} value={editBranchForm.email} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, email: v })} placeholder="admissions@skanda.edu.in" autoCapitalize="none" />
+
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginTop: 6 }}>3. Location & Timings</Text>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>Full Campus Address</Text>
+                <TextInput style={styles.input} value={editBranchForm.address} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, address: v })} placeholder="Full Address" />
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>City *</Text>
+                    <TextInput style={styles.input} value={editBranchForm.city} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, city: v })} placeholder="City" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>State</Text>
+                    <TextInput style={styles.input} value={editBranchForm.state} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, state: v })} placeholder="State" />
+                  </View>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>Pincode</Text>
+                    <TextInput style={styles.input} value={editBranchForm.pincode} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, pincode: v })} placeholder="Pincode" />
+                  </View>
+                </View>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>Campus Timings</Text>
+                <TextInput style={styles.input} value={editBranchForm.campusTimings} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, campusTimings: v })} placeholder="8:30 AM - 3:30 PM" />
+
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginTop: 6 }}>4. Academic Scope & Medium</Text>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {editBranchForm.institutionMode !== 'COLLEGE' && (
+                    <>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>From Standard</Text>
+                        <TextInput style={styles.input} value={editBranchForm.fromStd} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, fromStd: v })} placeholder="Nursery" />
+                      </View>
+                      <View style={{ flex: 1 }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>To Standard</Text>
+                        <TextInput style={styles.input} value={editBranchForm.toStd} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, toStd: v })} placeholder="Grade 12" />
+                      </View>
+                    </>
+                  )}
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>Default Sections</Text>
+                    <TextInput style={styles.input} value={editBranchForm.defaultSections} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, defaultSections: v })} placeholder="A, B, C" />
+                  </View>
+                </View>
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 3 }}>Medium of Instruction</Text>
+                <TextInput style={styles.input} value={editBranchForm.mediumOfInstruction} onChangeText={(v) => setEditBranchForm({ ...editBranchForm, mediumOfInstruction: v })} placeholder="English" />
+
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginTop: 6 }}>5. Campus Facilities</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {[
+                    'Transport / Bus Fleet',
+                    'Hostel Accommodation',
+                    'Library',
+                    'Science & Computer Labs',
+                    'Sports & Extracurriculars',
+                    'Smart Classrooms'
+                  ].map((fac) => {
+                    const active = (editBranchForm.facilities || []).includes(fac);
+                    return (
+                      <TouchableOpacity
+                        key={fac}
+                        style={[styles.modeChip, active && styles.modeChipActive]}
+                        onPress={() => {
+                          const cur: string[] = editBranchForm.facilities || [];
+                          setEditBranchForm({
+                            ...editBranchForm,
+                            facilities: active ? cur.filter((x) => x !== fac) : [...cur, fac]
+                          });
+                        }}
+                      >
+                        <Text style={[styles.modeChipText, active && styles.modeChipTextActive]}>{active ? '✓ ' : '+ '}{fac}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </ScrollView>
+            ) : (
+              <>
+                <TextInput style={styles.input} placeholder="Name / Title" value={editField1} onChangeText={setEditField1} />
+                <TextInput style={[styles.input, { marginTop: 10 }]} placeholder="Code / Capacity / Fee / Role" value={editField2} onChangeText={setEditField2} />
+                {editTarget?.type === 'fee' && (
+                  <TextInput style={[styles.input, { marginTop: 10 }]} placeholder="Transport Fee" value={editField3} onChangeText={setEditField3} />
+                )}
+                {editTarget?.type !== 'fee' && (
+                  <TouchableOpacity
+                    style={[styles.modeChip, { marginTop: 10, alignSelf: 'flex-start' }, editActive && styles.modeChipActive]}
+                    onPress={() => setEditActive((v) => !v)}
+                  >
+                    <Text style={[styles.modeChipText, editActive && styles.modeChipTextActive]}>
+                      {editActive ? '✓ Enabled / Active' : 'Disabled / Suspended'}
+                    </Text>
+                  </TouchableOpacity>
+                )}
+              </>
             )}
-            {editTarget?.type !== 'fee' && (
-              <TouchableOpacity
-                style={[styles.modeChip, { marginTop: 10, alignSelf: 'flex-start' }, editActive && styles.modeChipActive]}
-                onPress={() => setEditActive((v) => !v)}
-              >
-                <Text style={[styles.modeChipText, editActive && styles.modeChipTextActive]}>
-                  {editActive ? '✓ Enabled / Active' : 'Disabled / Suspended'}
-                </Text>
-              </TouchableOpacity>
-            )}
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16, borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 12 }}>
               <AnimatedButton style={styles.newBranchBtn} onPress={handleSaveEdit}>
                 <Text style={styles.newBranchBtnText}>Save Changes</Text>
               </AnimatedButton>

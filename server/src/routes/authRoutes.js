@@ -5,12 +5,22 @@ const jwt = require('jsonwebtoken');
 const prisma = require('../db');
 const { JWT_SECRET } = require('../middleware/auth');
 
-// Helper to generate next application number
+// Helper to generate next unique application number (collision-safe after deletions)
 async function generateApplicationNumber() {
   const currentYear = '2026';
-  const count = await prisma.application.count();
-  const nextNum = (count + 1).toString().padStart(4, '0');
-  return `SIS-${currentYear}-${nextNum}`;
+  const existing = await prisma.application.findMany({
+    select: { applicationNo: true }
+  });
+  let maxSeq = 0;
+  const prefix = `SIS-${currentYear}-`;
+  for (const row of existing) {
+    if (row.applicationNo && row.applicationNo.startsWith(prefix)) {
+      const n = parseInt(row.applicationNo.slice(prefix.length), 10);
+      if (!isNaN(n) && n > maxSeq) maxSeq = n;
+    }
+  }
+  const nextNum = (maxSeq + 1).toString().padStart(4, '0');
+  return `${prefix}${nextNum}`;
 }
 
 // Generate 6-digit OTP
@@ -245,6 +255,7 @@ router.post('/verify-otp', async (req, res) => {
         data: {
           applicationNo,
           applicantUserId: user.id,
+          branchId: req.body?.branchId || null,
           academicYear: '2026-2027',
           status: 'DRAFT',
           currentStep: 1,
@@ -317,6 +328,7 @@ router.post('/login-password', async (req, res) => {
         data: {
           applicationNo,
           applicantUserId: user.id,
+          branchId: req.body?.branchId || null,
           academicYear: '2026-2027',
           status: 'DRAFT',
           currentStep: 1,

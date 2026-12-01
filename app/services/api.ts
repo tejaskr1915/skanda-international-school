@@ -177,6 +177,12 @@ class ApiService {
   async getAcademicMetadata() {
     return this.request('/academic/academic-metadata');
   }
+  async getPublicBranches() {
+    return this.request('/public/branches');
+  }
+  async getPublicBranchConfig(branchId: string) {
+    return this.request(`/public/branches/${branchId}/config`);
+  }
 
   async getAcademicSubjects(classOrCourse: string, board?: string, department?: string, institutionType?: string) {
     const params: Record<string, string> = {};
@@ -396,6 +402,34 @@ class ApiService {
   async updateBranchCms(id: string, payload: any) {
     return this.portalRequest(`/branch-admin/cms/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
   }
+  async getBranchStudents() {
+    return this.portalRequest('/branch-admin/students');
+  }
+  async createBranchStudent(payload: any) {
+    return this.portalRequest('/branch-admin/students', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async createBranchExam(payload: any) {
+    return this.portalRequest('/branch-admin/exams', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async getAvailableTeachers(day: string, periodNo: number) {
+    return this.portalRequest(`/branch-admin/timetable/available-teachers?day=${encodeURIComponent(day)}&periodNo=${periodNo}`);
+  }
+  async getBranchTimetable(classOrCourse?: string, section?: string) {
+    const q = new URLSearchParams({ ...(classOrCourse ? { classOrCourse } : {}), ...(section ? { section } : {}) }).toString();
+    return this.portalRequest(`/branch-admin/timetable${q ? `?${q}` : ''}`);
+  }
+  async saveBranchTimetable(payload: any) {
+    return this.portalRequest('/branch-admin/timetable', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async updateAlumni(id: string, payload: any) {
+    return this.portalRequest(`/placement/alumni/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async deleteAlumni(id: string) {
+    return this.portalRequest(`/placement/alumni/${id}`, { method: 'DELETE' });
+  }
+  async getPublicAlumni() {
+    return this.request('/public/alumni');
+  }
   async updateBranchApplication(id: string, payload: any) {
     return this.portalRequest(`/branch-admin/applications/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
   }
@@ -415,7 +449,7 @@ class ApiService {
     return this.portalRequest('/portal/student/profile', { method: 'PUT', body: JSON.stringify(payload) });
   }
   async deleteBranchApplication(id: string) {
-    return this.portalRequest(`/branch-admin/applications/${id}`, { method: 'DELETE' });
+    return this.portalRequest(`/admin/admissions/${id}`, { method: 'DELETE' });
   }
   async deleteBranchExam(id: string) {
     return this.portalRequest(`/branch-admin/exams/${id}`, { method: 'DELETE' });

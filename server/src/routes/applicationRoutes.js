@@ -195,6 +195,9 @@ router.put('/step/:stepNumber', authMiddleware, async (req, res) => {
 
     const payload = req.body || {};
     const updateData = {};
+    if (payload.branchId) {
+      updateData.branchId = payload.branchId;
+    }
 
     // -----------------------------------------
     // STEP 2: Programme

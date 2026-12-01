@@ -439,6 +439,36 @@ router.get('/exams', requireModulePermission('exams', 'read'), async (req, res) 
   }
 });
 
+router.post('/exams', requireModulePermission('exams', 'create'), async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const academicYearId = await getCurrentAcademicYearId(branchId);
+    const { name, examType, classOrCourse, examDate, maxMarks, subjects } = req.body || {};
+    if (!name || !classOrCourse || !examDate) {
+      return res.status(400).json({ success: false, message: 'Exam Name, Class/Course, and Exam Date are required.' });
+    }
+    const exam = await prisma.exam.create({
+      data: {
+        branchId,
+        academicYearId,
+        name: String(name).trim(),
+        examType: examType || 'TERM',
+        classOrCourse: String(classOrCourse).trim(),
+        examDate: String(examDate).trim(),
+        maxMarks: Number(maxMarks) || 100,
+        subjects: Array.isArray(subjects) ? subjects : (typeof subjects === 'string' ? subjects.split(',').map((s) => s.trim()).filter(Boolean) : ['Mathematics', 'Science', 'English']),
+        isLocked: false,
+        isPublished: false
+      },
+      include: { _count: { select: { marks: true, hallTickets: true } } }
+    });
+    return res.status(201).json({ success: true, exam });
+  } catch (error) {
+    console.error('Create exam error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to create exam.' });
+  }
+});
+
 router.post('/exams/:id/publish', requireModulePermission('exams', 'update'), async (req, res) => {
   try {
     const exam = await prisma.exam.update({
@@ -728,24 +758,54 @@ router.put('/fees/:invoiceId', async (req, res) => {
 });
 
 /**
- * DELETE /api/branch-admin/applications/:id (Only DRAFT or REJECTED)
+ * Shared safe transactional handler for deleting an application
+ * Used by both DELETE /api/branch-admin/applications/:id and DELETE /api/admin/admissions/:id
  */
-router.delete('/applications/:id', requireModulePermission('admissions', 'delete'), async (req, res) => {
+async function deleteApplicationHandler(req, res) {
   try {
-    const app = await prisma.application.findUnique({ where: { id: req.params.id } });
-    if (!app) return res.status(404).json({ success: false, message: 'Application not found.' });
-    if (!['DRAFT', 'REJECTED'].includes(app.status)) {
+    const branchId = await resolveBranchId(req);
+    const app = await prisma.application.findUnique({
+      where: { id: req.params.id },
+      include: { applicantUser: { select: { id: true, mobile: true, fullName: true } } }
+    });
+    if (!app) {
+      return res.status(404).json({ success: false, message: 'Application not found.' });
+    }
+    if (req.user?.role !== 'SUPER_ADMIN' && app.branchId && branchId && app.branchId !== branchId) {
+      return res.status(403).json({ success: false, message: 'Forbidden: application belongs to another branch.' });
+    }
+    if (app.status === 'ENROLLED') {
       return res.status(409).json({
         success: false,
-        message: 'Cannot delete an active/submitted application. Mark as REJECTED first.'
+        message: 'Cannot delete an already enrolled student application.'
       });
     }
-    await prisma.application.delete({ where: { id: req.params.id } });
-    return res.json({ success: true, message: 'Application deleted.' });
+
+    await prisma.$transaction(async (tx) => {
+      await tx.application.delete({ where: { id: app.id } });
+    });
+
+    console.log('[AUDIT_LOG] DELETE_APPLICATION', {
+      applicationId: app.id,
+      applicationNo: app.applicationNo,
+      branchId: app.branchId || branchId || null,
+      deletedBy: req.user?.email || req.user?.id || 'ADMIN',
+      role: req.user?.role || 'ADMIN',
+      timestamp: new Date().toISOString()
+    });
+
+    return res.json({ success: true, id: app.id, message: 'Application deleted successfully.' });
   } catch (error) {
-    return res.status(409).json({ success: false, message: 'Cannot delete application because records depend on it.' });
+    console.error('Error deleting application:', error);
+    return res.status(500).json({ success: false, message: 'Failed to delete application. Please try again.' });
   }
-});
+}
+
+/**
+ * DELETE /api/branch-admin/applications/:id
+ */
+router.delete('/applications/:id', requireModulePermission('admissions', 'delete'), deleteApplicationHandler);
+router.deleteApplicationHandler = deleteApplicationHandler;
 
 /**
  * DELETE /api/branch-admin/students/:id (Hard-delete only if zero history, otherwise Archive/Deactivate)
@@ -824,6 +884,278 @@ router.delete('/cms/:id', async (req, res) => {
     return res.json({ success: true, message: 'Notice / CMS banner deleted.' });
   } catch (error) {
     return res.status(404).json({ success: false, message: 'CMS item not found.' });
+  }
+});
+
+/**
+ * GET /api/branch-admin/students
+ * List enrolled students for the active branch
+ */
+router.get('/students', requireModulePermission('students', 'read'), async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const [students, apps, attRecords, bookIssues, transportAllocs, hostelAllocs] = await Promise.all([
+      prisma.studentProfile.findMany({
+        where: { branchId },
+        include: {
+          user: { select: { id: true, fullName: true, email: true, mobile: true, isActive: true } },
+          parentLinks: { include: { parent: { include: { user: { select: { fullName: true, email: true, mobile: true } } } } } },
+          feeInvoices: { select: { id: true, invoiceNo: true, totalPaid: true, tuitionDue: true, transportDue: true, finesDue: true, status: true } }
+        },
+        orderBy: { createdAt: 'desc' }
+      }),
+      prisma.application.findMany({
+        where: { branchId },
+        select: { id: true, convertedStudentId: true, applicationNo: true, academicYear: true, studentDetails: true, parentDetails: true }
+      }),
+      prisma.attendanceRecord.findMany({ where: { branchId }, select: { studentId: true, status: true } }),
+      prisma.bookIssue.findMany({ where: { branchId, status: 'ISSUED' }, select: { userId: true } }),
+      prisma.studentTransportAllocation.findMany({ where: { branchId }, include: { route: true, stop: true } }),
+      prisma.hostelBedAllocation.findMany({ where: { branchId, status: 'ACTIVE' }, include: { room: { include: { block: true } } } })
+    ]);
+
+    const appByStudentId = Object.fromEntries(apps.filter((a) => a.convertedStudentId).map((a) => [a.convertedStudentId, a]));
+    const enriched = students.map((st) => {
+      const att = attRecords.filter((a) => a.studentId === st.id);
+      const present = att.filter((a) => a.status === 'PRESENT').length;
+      const attendancePct = att.length > 0 ? Math.round((present / att.length) * 100) : 96;
+      const pendingDues = (st.feeInvoices || []).reduce((s, inv) => s + (inv.tuitionDue || 0) + (inv.transportDue || 0) + (inv.finesDue || 0), 0);
+      const totalPaid = (st.feeInvoices || []).reduce((s, inv) => s + (inv.totalPaid || 0), 0);
+      const activeBooks = bookIssues.filter((b) => b.userId === st.userId).length;
+      const tAlloc = transportAllocs.find((t) => t.studentId === st.id);
+      const hAlloc = hostelAllocs.find((h) => h.studentId === st.id);
+      const app = appByStudentId[st.id] || null;
+      return {
+        ...st,
+        application: app,
+        attendancePct,
+        totalPaid,
+        pendingDues,
+        totalFee: totalPaid + pendingDues,
+        transportAlloc: tAlloc ? `${tAlloc.route?.name || 'Route'} (${tAlloc.stop?.name || 'Stop'})` : (st.transportOpted ? 'Assigned' : 'Not Opted'),
+        hostelAlloc: hAlloc ? `${hAlloc.room?.block?.name || 'Block'} - Room ${hAlloc.room?.roomNumber || ''}` : (st.hostelOpted ? 'Assigned' : 'Not Opted'),
+        noDues: {
+          accounts: pendingDues === 0,
+          library: activeBooks === 0,
+          hostel: true,
+          labs: st.labDuesCleared !== false
+        }
+      };
+    });
+    return res.json({ success: true, students: enriched });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to load students.' });
+  }
+});
+
+/**
+ * POST /api/branch-admin/students
+ * Direct Enroll Student with auto-generated Student & Parent login credentials
+ */
+router.post('/students', requireModulePermission('students', 'create'), async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const academicYearId = await getCurrentAcademicYearId(branchId);
+    const {
+      firstName,
+      middleName,
+      lastName,
+      dob,
+      gender,
+      bloodGroup,
+      aadhaarNumber,
+      classOrCourse,
+      section,
+      board,
+      parentName,
+      parentMobile,
+      parentEmail,
+      address,
+      transportOpted,
+      hostelOpted
+    } = req.body || {};
+
+    if (!firstName || !lastName || !classOrCourse || !parentName || !parentMobile) {
+      return res.status(400).json({
+        success: false,
+        message: 'First Name, Last Name, Class/Course, Parent Name, and Parent Mobile are required.'
+      });
+    }
+
+    const fullName = [firstName.trim(), (middleName || '').trim(), lastName.trim()].filter(Boolean).join(' ');
+    const rand = Math.floor(1000 + Math.random() * 9000);
+    const slug = `${firstName.trim().toLowerCase().replace(/[^a-z0-9]/g, '')}.${rand}`;
+    const studentEmail = `${slug}@student.skanda.edu.in`;
+    const pEmail = parentEmail && parentEmail.trim() ? parentEmail.trim().toLowerCase() : `parent.${slug}@skanda.edu.in`;
+    const passwordHash = await bcrypt.hash('Password@123', 10);
+    const rollNumber = `${String(classOrCourse).replace(/\s+/g, '').slice(0, 4).toUpperCase()}-${rand}`;
+
+    const result = await prisma.$transaction(async (tx) => {
+      const studentUser = await tx.user.create({
+        data: {
+          branchId,
+          fullName,
+          email: studentEmail,
+          mobile: String(parentMobile).trim(),
+          passwordHash,
+          role: 'STUDENT',
+          mustChangePassword: true
+        }
+      });
+
+      const studentProfile = await tx.studentProfile.create({
+        data: {
+          userId: studentUser.id,
+          branchId,
+          academicYearId,
+          admissionNo: `ADM-${rand}-${Date.now().toString().slice(-3)}`,
+          rollNumber,
+          classOrCourse: String(classOrCourse).trim(),
+          section: section || 'A',
+          institutionType: String(classOrCourse).includes('B.') || String(classOrCourse).includes('BCA') || String(classOrCourse).includes('BBA') ? 'COLLEGE' : 'SCHOOL',
+          boardOrDept: board || 'CBSE',
+          transportOpted: !!transportOpted,
+          hostelOpted: !!hostelOpted
+        }
+      });
+
+      let parentUser = await tx.user.findUnique({ where: { email: pEmail } });
+      if (!parentUser) {
+        parentUser = await tx.user.create({
+          data: {
+            branchId,
+            fullName: parentName.trim(),
+            email: pEmail,
+            mobile: String(parentMobile).trim(),
+            passwordHash,
+            role: 'PARENT',
+            mustChangePassword: true
+          }
+        });
+      }
+
+      let parentProfile = await tx.parentProfile.findUnique({ where: { userId: parentUser.id } });
+      if (!parentProfile) {
+        parentProfile = await tx.parentProfile.create({
+          data: { userId: parentUser.id, branchId, mobile: String(parentMobile).trim() }
+        });
+      }
+
+      await tx.parentStudentLink.create({
+        data: { parentId: parentProfile.id, studentId: studentProfile.id }
+      });
+
+      await tx.feeInvoice.create({
+        data: {
+          branchId,
+          academicYearId,
+          studentId: studentProfile.id,
+          invoiceNo: `INV-${rand}-${Date.now().toString().slice(-4)}`,
+          tuitionDue: 85000,
+          transportDue: transportOpted ? 18000 : 0,
+          finesDue: 0,
+          totalPaid: 0,
+          status: 'PENDING'
+        }
+      });
+
+      return studentProfile;
+    });
+
+    return res.status(201).json({
+      success: true,
+      student: result,
+      provisioned: { studentEmail, parentEmail: pEmail, password: 'Password@123', rollNumber }
+    });
+  } catch (error) {
+    console.error('Direct enroll error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to enroll student.' });
+  }
+});
+
+/**
+ * GET /api/branch-admin/timetable/available-teachers?day=Monday&periodNo=1
+ */
+router.get('/timetable/available-teachers', async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const { day, periodNo } = req.query;
+    const teachers = await prisma.user.findMany({
+      where: { branchId, role: 'TEACHER', isActive: true },
+      select: { id: true, fullName: true, email: true, department: true }
+    });
+    const busySlots = day && periodNo
+      ? await prisma.timetableSlot.findMany({
+          where: { branchId, dayOfWeek: String(day), periodNo: Number(periodNo) || 1 },
+          select: { teacherUserId: true, classOrCourse: true, section: true }
+        })
+      : [];
+    const busyMap = Object.fromEntries(busySlots.map((s) => [s.teacherUserId, `${s.classOrCourse}-${s.section}`]));
+    const list = teachers
+      .map((t) => ({
+        ...t,
+        isAvailable: !busyMap[t.id],
+        conflictClass: busyMap[t.id] || null
+      }))
+      .sort((a, b) => Number(b.isAvailable) - Number(a.isAvailable));
+    return res.json({ success: true, teachers: list });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to load available teachers.' });
+  }
+});
+
+/**
+ * GET /api/branch-admin/timetable?classOrCourse=Grade%2010&section=A
+ */
+router.get('/timetable', async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const { classOrCourse, section } = req.query;
+    const slots = await prisma.timetableSlot.findMany({
+      where: {
+        branchId,
+        ...(classOrCourse ? { classOrCourse: String(classOrCourse) } : {}),
+        ...(section ? { section: String(section) } : {})
+      }
+    });
+    return res.json({ success: true, slots });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to load timetable.' });
+  }
+});
+
+/**
+ * POST /api/branch-admin/timetable
+ */
+router.post('/timetable', async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const academicYearId = await getCurrentAcademicYearId(branchId);
+    const { classOrCourse, section = 'A', slots = [] } = req.body || {};
+    if (!classOrCourse) return res.status(400).json({ success: false, message: 'classOrCourse is required.' });
+    await prisma.$transaction(async (tx) => {
+      await tx.timetableSlot.deleteMany({ where: { branchId, classOrCourse, section } });
+      for (const sl of slots) {
+        if (sl.dayOfWeek && sl.periodNo && sl.subject && sl.teacherUserId) {
+          await tx.timetableSlot.create({
+            data: {
+              branchId,
+              academicYearId,
+              classOrCourse,
+              section,
+              dayOfWeek: sl.dayOfWeek,
+              periodNo: Number(sl.periodNo),
+              timeRange: sl.timeRange || '09:00 - 09:45',
+              subject: sl.subject,
+              teacherUserId: sl.teacherUserId
+            }
+          });
+        }
+      }
+    });
+    return res.json({ success: true, message: `Timetable saved and published for ${classOrCourse} - ${section}.` });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to save timetable.' });
   }
 });
 

@@ -13,6 +13,7 @@ import {
   useWindowDimensions
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
+import api from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { PublicHeader } from '../components/PublicHeader';
 import { PublicFooter } from '../components/PublicFooter';
@@ -137,65 +138,80 @@ export const HomeScreen: React.FC = () => {
   const [activePin, setActivePin] = useState<number>(0);
   const [showMapInfoCard, setShowMapInfoCard] = useState<boolean>(true);
   const [mapZoom, setMapZoom] = useState<number>(1);
+  const [liveBranches, setLiveBranches] = useState<any[]>([]);
+  const [branchesLoaded, setBranchesLoaded] = useState(false);
+  const [publicAlumni, setPublicAlumni] = useState<any[]>([]);
 
-  const campuses = [
-    {
-      id: 0,
-      name: 'Skanda International Public School',
-      location: 'Bengaluru — Kanakapura Rd',
-      address: 'Kanakapura Main Road, South Bengaluru, Karnataka 560062',
-      city: 'Bengaluru',
-      state: 'Karnataka',
-      board: 'CBSE, Grades 1–12',
-      seats: 'Admissions Open (34 Seats)',
-      image: 'https://images.unsplash.com/photo-1580582932707-520aed937b7b?auto=format&fit=crop&w=600&q=80',
-      imageSource: IMAGES.campuses.kanakapura,
-      x: 68,
-      y: 56
-    },
-    {
-      id: 1,
-      name: 'Skanda World School (ICSE Campus)',
-      location: 'Bengaluru — Whitefield',
-      address: 'ITPL Main Rd, Whitefield, Bengaluru, Karnataka 560066',
-      city: 'Bengaluru',
-      state: 'Karnataka',
-      board: 'ICSE / ISC, Grades 1–12',
-      seats: 'Limited Seats (8 Seats)',
-      image: 'https://images.unsplash.com/photo-1541829070764-84a7d30dd3f3?auto=format&fit=crop&w=600&q=80',
-      imageSource: IMAGES.campuses.whitefield,
-      x: 78,
-      y: 46
-    },
-    {
-      id: 2,
-      name: 'Skanda Institute of Technology',
-      location: 'Mysuru — Hunsur Rd',
-      address: 'Hunsur Highway, Jayalakshmipuram, Mysuru, Karnataka 570012',
-      city: 'Mysuru',
-      state: 'Karnataka',
-      board: 'B.Tech / M.Tech AICTE',
-      seats: 'Merit Applications Open',
-      image: 'https://images.unsplash.com/photo-1562774053-701939374585?auto=format&fit=crop&w=600&q=80',
-      imageSource: IMAGES.campuses.mysuru,
-      x: 48,
-      y: 74
-    },
-    {
-      id: 3,
-      name: 'Skanda College of Commerce & Management',
-      location: 'Mangaluru — Hampankatta',
-      address: 'K.S. Rao Road, Hampankatta, Mangaluru, Karnataka 575001',
-      city: 'Mangaluru',
-      state: 'Karnataka',
-      board: 'B.Com / BBA / MBA',
-      seats: 'Scholarship Available',
-      image: 'https://images.unsplash.com/photo-1525921429624-479b6a26d84d?auto=format&fit=crop&w=600&q=80',
-      imageSource: IMAGES.campuses.mangaluru,
-      x: 18,
-      y: 62
-    }
+  useEffect(() => {
+    let mounted = true;
+    api
+      .getPublicBranches()
+      .then((res) => {
+        if (mounted && Array.isArray(res?.branches)) {
+          setLiveBranches(res.branches);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (mounted) setBranchesLoaded(true);
+      });
+    api
+      .getPublicAlumni()
+      .then((res) => {
+        if (mounted && Array.isArray(res?.alumni)) {
+          setPublicAlumni(res.alumni);
+        }
+      })
+      .catch(() => {});
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  const PIN_COORDS = [
+    { x: 68, y: 56, img: IMAGES.campuses.kanakapura },
+    { x: 78, y: 46, img: IMAGES.campuses.whitefield },
+    { x: 48, y: 74, img: IMAGES.campuses.mysuru },
+    { x: 18, y: 62, img: IMAGES.campuses.mangaluru }
   ];
+
+  const campuses = liveBranches.map((b, idx) => {
+    const pin = PIN_COORDS[idx % PIN_COORDS.length];
+    const totalSeats = (b.gradesOrCourses || []).reduce((sum: number, g: any) => sum + (g.seatCapacity || 0), 0);
+    const boardsList = (b.syllabi || []).map((s: any) => s.name).join(', ') || b.institutionMode;
+    const classesList = (b.gradesOrCourses || []).map((g: any) => g.name).join(', ') || 'All Programmes';
+    return {
+      id: idx,
+      branchId: b.id,
+      code: b.code,
+      name: b.name,
+      location: `${b.city}${b.address ? ` — ${b.address}` : ''}`,
+      address: b.address || b.city,
+      city: b.city || 'Bengaluru',
+      state: b.address?.includes('Maharashtra') ? 'Maharashtra' : b.address?.includes('Tamil') ? 'Tamil Nadu' : 'Karnataka',
+      institutionMode: b.institutionMode || 'BOTH',
+      board: boardsList,
+      classesList,
+      seats: totalSeats > 0 ? `Admissions Open (${totalSeats} Seats)` : 'Admissions Open',
+      image: '',
+      imageSource: pin.img,
+      x: pin.x,
+      y: pin.y
+    };
+  });
+
+  const uniqueStates = Array.from(new Set(campuses.map((c) => c.state)));
+  const uniqueCities = Array.from(new Set(campuses.map((c) => c.city)));
+  const uniqueProgrammes = Array.from(
+    new Set(campuses.flatMap((c) => c.board.split(',').map((s: string) => s.trim()).filter(Boolean)))
+  );
+
+  const handleApplyForCampus = (branchId?: string) => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && branchId) {
+      window.localStorage.setItem('skanda_preselected_branch_id', branchId);
+    }
+    navigateTo(branchId ? `/apply?branchId=${encodeURIComponent(branchId)}` : '/apply');
+  };
 
   // Active selected campus for the floating map info card
   const activeCampus = campuses.find((c) => c.id === activePin) || campuses[0];
@@ -204,10 +220,8 @@ export const HomeScreen: React.FC = () => {
   const filteredCampuses = campuses.filter((campus) => {
     if (selectedState !== 'All States' && campus.state !== selectedState) return false;
     if (selectedCity !== 'All Cities' && campus.city !== selectedCity) return false;
-    if (selectedProgram !== 'All Programmes') {
-      if (selectedProgram === 'CBSE' && !campus.board.includes('CBSE')) return false;
-      if (selectedProgram === 'ICSE' && !campus.board.includes('ICSE')) return false;
-      if (selectedProgram === 'College' && !campus.board.includes('Tech') && !campus.board.includes('Com')) return false;
+    if (selectedProgram !== 'All Programmes' && !campus.board.toLowerCase().includes(selectedProgram.toLowerCase())) {
+      return false;
     }
     if (searchQuery.trim()) {
       const q = searchQuery.toLowerCase();
@@ -222,7 +236,7 @@ export const HomeScreen: React.FC = () => {
 
   return (
     <View style={styles.container}>
-      <PublicHeader onOpenLogin={() => setLoginModalVisible(true)} />
+      <PublicHeader onOpenLogin={() => setLoginModalVisible(true)} showAlumni={publicAlumni.length > 0} />
 
       <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* HERO BANNER SECTION (Fixed-Height 4-Slide Auto-Rotating Royal Blue Carousel) */}
@@ -410,6 +424,85 @@ export const HomeScreen: React.FC = () => {
             </Text>
           </View>
 
+          {/* 0 BRANCHES EMPTY STATE */}
+          {branchesLoaded && campuses.length === 0 && (
+            <View style={[styles.emptyStateBox, { maxWidth: 680, alignSelf: 'center', width: '100%', paddingVertical: 40 }]}>
+              <Text style={styles.emptyStateIcon}>🏫</Text>
+              <Text style={styles.emptyStateTitle}>No active campuses available for admissions at the moment.</Text>
+              <Text style={styles.emptyStateText}>
+                Please check back soon or contact our central admissions office for upcoming academic sessions.
+              </Text>
+            </View>
+          )}
+
+          {/* SINGLE BRANCH MODE: Hide Filters & Map, Render Full-Width Featured Campus Card */}
+          {campuses.length === 1 && (() => {
+            const single = campuses[0];
+            return (
+              <View style={{ maxWidth: 820, alignSelf: 'center', width: '100%' }}>
+                <View style={{
+                  backgroundColor: '#FFFFFF',
+                  borderRadius: 20,
+                  borderWidth: 1,
+                  borderColor: '#DBEAFE',
+                  overflow: 'hidden',
+                  shadowColor: '#1D4ED8',
+                  shadowOffset: { width: 0, height: 8 },
+                  shadowOpacity: 0.08,
+                  shadowRadius: 20,
+                  flexDirection: isMobile ? 'column' : 'row',
+                  alignItems: isMobile ? 'stretch' : 'center',
+                }}>
+                  <Image
+                    source={single.imageSource}
+                    defaultSource={IMAGES.fallback}
+                    style={{
+                      width: isMobile ? '100%' : 300,
+                      height: isMobile ? 210 : 250,
+                      backgroundColor: '#EFF6FF',
+                    }}
+                    resizeMode="cover"
+                  />
+                  <View style={{ flex: 1, padding: 24, gap: 10 }}>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}>
+                      <View style={{ backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 3 }}>
+                        <Text style={{ color: '#1D4ED8', fontSize: 11, fontWeight: '700' }}>{single.institutionMode}</Text>
+                      </View>
+                      <View style={styles.seatsBadge}>
+                        <Text style={styles.seatsText}>● {single.seats}</Text>
+                      </View>
+                    </View>
+                    <Text style={{ fontSize: 22, fontWeight: '800', color: '#0F172A' }}>{single.name}</Text>
+                    <Text style={{ fontSize: 14, color: '#475569', lineHeight: 20 }}>
+                      📍 {single.address || single.location}
+                    </Text>
+                    <View style={{ gap: 4, marginTop: 2 }}>
+                      <Text style={{ fontSize: 13, color: '#1E293B', fontWeight: '600' }}>
+                        Boards / Departments: <Text style={{ fontWeight: '400', color: '#475569' }}>{single.board}</Text>
+                      </Text>
+                      <Text style={{ fontSize: 13, color: '#1E293B', fontWeight: '600' }}>
+                        Classes / Courses: <Text style={{ fontWeight: '400', color: '#475569' }}>{single.classesList}</Text>
+                      </Text>
+                    </View>
+                    <View style={{ marginTop: 8, flexDirection: 'row', alignItems: 'center' }}>
+                      <TouchableOpacity
+                        style={[styles.viewDetailBtn, styles.viewDetailBtnActive, { paddingHorizontal: 22, paddingVertical: 12 }]}
+                        onPress={() => handleApplyForCampus(single.branchId)}
+                      >
+                        <Text style={[styles.viewDetailText, styles.viewDetailTextActive, { fontSize: 14 }]}>
+                          Apply ➜
+                        </Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                </View>
+              </View>
+            );
+          })()}
+
+          {/* MULTI-BRANCH MODE: Search/Filters + Geo-Locator Map + Available Campus Cards */}
+          {campuses.length > 1 && (
+            <>
           {/* UPGRADED FILTER & SEARCH BAR WITH LIVE SUGGESTIONS */}
           <View style={styles.campusFilterContainer}>
             {/* Real-Time Text Search Input with Suggestions Dropdown */}
@@ -559,9 +652,9 @@ export const HomeScreen: React.FC = () => {
                     }}
                   >
                     <option value="All States">All States (India)</option>
-                    <option value="Karnataka">Karnataka</option>
-                    <option value="Maharashtra">Maharashtra</option>
-                    <option value="Tamil Nadu">Tamil Nadu</option>
+                    {uniqueStates.map((st: string) => (
+                      <option key={st} value={st}>{st}</option>
+                    ))}
                   </select>
                 ) : (
                   <TouchableOpacity style={styles.nativeSelectBtn}>
@@ -585,11 +678,9 @@ export const HomeScreen: React.FC = () => {
                     }}
                   >
                     <option value="All Cities">All Cities</option>
-                    <option value="Bengaluru">Bengaluru</option>
-                    <option value="Mysuru">Mysuru</option>
-                    <option value="Mangaluru">Mangaluru</option>
-                    <option value="Pune">Pune</option>
-                    <option value="Chennai">Chennai</option>
+                    {uniqueCities.map((ct: string) => (
+                      <option key={ct} value={ct}>{ct}</option>
+                    ))}
                   </select>
                 ) : (
                   <TouchableOpacity style={styles.nativeSelectBtn}>
@@ -613,9 +704,9 @@ export const HomeScreen: React.FC = () => {
                     }}
                   >
                     <option value="All Programmes">All Programmes</option>
-                    <option value="CBSE">CBSE (Grades 1–12)</option>
-                    <option value="ICSE">ICSE / ISC (Grades 1–12)</option>
-                    <option value="College">Collegiate (B.Tech / B.Com / MBA)</option>
+                    {uniqueProgrammes.map((prog: string) => (
+                      <option key={prog} value={prog}>{prog}</option>
+                    ))}
                   </select>
                 ) : (
                   <TouchableOpacity style={styles.nativeSelectBtn}>
@@ -848,7 +939,12 @@ export const HomeScreen: React.FC = () => {
                         resizeMode="cover"
                       />
                       <View style={{ flex: 1 }}>
-                        <Text style={styles.campusName}>{campus.name}</Text>
+                        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                          <Text style={styles.campusName}>{campus.name}</Text>
+                          <View style={{ backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderWidth: 1, borderRadius: 999, paddingHorizontal: 8, paddingVertical: 2 }}>
+                            <Text style={{ color: '#1D4ED8', fontSize: 10, fontWeight: '700' }}>{campus.institutionMode}</Text>
+                          </View>
+                        </View>
                         <Text style={styles.campusLoc}>
                           {campus.location} • {campus.board}
                         </Text>
@@ -858,7 +954,7 @@ export const HomeScreen: React.FC = () => {
                       </View>
                       <TouchableOpacity
                         style={[styles.viewDetailBtn, isSelected && styles.viewDetailBtnActive]}
-                        onPress={() => navigateTo('/apply')}
+                        onPress={() => handleApplyForCampus(campus.branchId)}
                       >
                         <Text style={[styles.viewDetailText, isSelected && styles.viewDetailTextActive]}>
                           Apply ➜
@@ -878,6 +974,8 @@ export const HomeScreen: React.FC = () => {
               )}
             </View>
           </View>
+            </>
+          )}
         </View>
 
         {/* 4 QUICK-LINK CARDS */}
@@ -1073,6 +1171,81 @@ export const HomeScreen: React.FC = () => {
           </View>
         </View>
 
+        {/* CONDITIONAL DISTINGUISHED ALUMNI SECTION (Only when published alumni exist) */}
+        {publicAlumni.length > 0 && (
+          <View
+            nativeID="alumni"
+            {...(Platform.OS === 'web' ? ({ id: 'alumni' } as any) : {})}
+            style={{
+              paddingVertical: 48,
+              paddingHorizontal: 20,
+              backgroundColor: '#F8FAFC',
+              borderTopWidth: 1,
+              borderTopColor: '#E2E8F0'
+            }}
+          >
+            <View style={{ maxWidth: 1160, width: '100%', alignSelf: 'center' }}>
+              <View style={{ marginBottom: 24, alignItems: 'center' }}>
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', letterSpacing: 1.2, textTransform: 'uppercase', marginBottom: 6 }}>
+                  GLOBAL ALUMNI NETWORK
+                </Text>
+                <Text style={{ fontSize: 28, fontWeight: '900', color: '#0F172A', textAlign: 'center' }}>
+                  Distinguished Alumni
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, justifyContent: 'center' }}>
+                {publicAlumni.map((al) => {
+                  const initials = String(al.fullName || 'A')
+                    .split(' ')
+                    .map((p: string) => p[0])
+                    .join('')
+                    .slice(0, 2)
+                    .toUpperCase();
+                  return (
+                    <View
+                      key={al.id}
+                      style={{
+                        backgroundColor: '#FFFFFF',
+                        borderRadius: 16,
+                        borderWidth: 1,
+                        borderColor: '#DBEAFE',
+                        padding: 20,
+                        width: 340,
+                        maxWidth: '100%',
+                        gap: 10
+                      }}
+                    >
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 12 }}>
+                        {al.photoUrl ? (
+                          <Image source={{ uri: al.photoUrl }} style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: '#EFF6FF' }} />
+                        ) : (
+                          <View style={{ width: 52, height: 52, borderRadius: 26, backgroundColor: '#1D4ED8', alignItems: 'center', justifyContent: 'center' }}>
+                            <Text style={{ color: '#FFFFFF', fontSize: 16, fontWeight: '800' }}>{initials}</Text>
+                          </View>
+                        )}
+                        <View style={{ flex: 1 }}>
+                          <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A' }}>{al.fullName}</Text>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>
+                            Class of {al.graduationYear} • {al.department}
+                          </Text>
+                        </View>
+                      </View>
+                      <Text style={{ fontSize: 13, fontWeight: '700', color: '#1E293B' }}>
+                        {al.roleTitle} at {al.company}
+                      </Text>
+                      {!!al.story && (
+                        <Text style={{ fontSize: 12.5, color: '#475569', lineHeight: 18 }}>
+                          “{al.story}”
+                        </Text>
+                      )}
+                    </View>
+                  );
+                })}
+              </View>
+            </View>
+          </View>
+        )}
+
         {/* DEEP NAVY FOOTER */}
         <PublicFooter />
       </ScrollView>
@@ -1189,6 +1362,22 @@ export const HomeScreen: React.FC = () => {
                       Overall Champions in Karnataka State Inter-School Athletics (4x100m Relay) and Robotics Design Challenge 2026.
                     </Text>
                   </View>
+                  {publicAlumni.length > 0 && (
+                    <View style={{ marginTop: 8, gap: 8 }}>
+                      <Text style={[styles.infoItemTitle, { color: '#1D4ED8' }]}>🌟 Distinguished Alumni Showcase ({publicAlumni.length})</Text>
+                      {publicAlumni.map((al) => (
+                        <View key={al.id} style={[styles.infoItemCard, { flexDirection: 'row', alignItems: 'center', gap: 12 }]}>
+                          {al.photoUrl ? (
+                            <Image source={{ uri: al.photoUrl }} style={{ width: 48, height: 48, borderRadius: 24, backgroundColor: '#EFF6FF' }} />
+                          ) : null}
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.infoItemTitle}>{al.fullName} • Class of {al.graduationYear} ({al.department})</Text>
+                            <Text style={styles.infoItemDesc}>{al.roleTitle} at {al.company}{al.story ? ` — ${al.story}` : ''}</Text>
+                          </View>
+                        </View>
+                      ))}
+                    </View>
+                  )}
                 </View>
               )}
 

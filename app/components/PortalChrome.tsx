@@ -53,14 +53,11 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
     logout,
     activeChildId,
     switchChild,
-    language,
-    setLanguage,
     navigateTo
   } = useAuth();
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
-  const [langOpen, setLangOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
   const [notifications, setNotifications] = useState<any[]>([
@@ -156,9 +153,9 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
           <TouchableOpacity style={styles.logoWrap} onPress={() => onSelectTab('Dashboard')}>
             <SchoolLogoBadge size={34} />
             {!isMobile && (
-              <View>
+              <View style={{ maxWidth: 180 }}>
                 <Text style={styles.logoTitle}>Skanda</Text>
-                <Text style={styles.logoSub}>{portalTitle}</Text>
+                <Text style={styles.logoSub} numberOfLines={1} ellipsizeMode="tail">{portalTitle}</Text>
               </View>
             )}
           </TouchableOpacity>
@@ -218,31 +215,6 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
           )}
 
           {topBarExtra}
-
-          {/* Language Dropdown */}
-          <View style={{ position: 'relative' }}>
-            <TouchableOpacity style={styles.iconPillBtn} onPress={() => setLangOpen((v) => !v)}>
-              <Text style={styles.iconPillText}>🌐 {isMobile ? '' : `${language} ▾`}</Text>
-            </TouchableOpacity>
-            {langOpen && (
-              <View style={styles.dropdownMenu}>
-                {['English', 'Hindi', 'Kannada'].map((lang) => (
-                  <TouchableOpacity
-                    key={lang}
-                    style={styles.dropdownItem}
-                    onPress={() => {
-                      setLanguage(lang);
-                      setLangOpen(false);
-                    }}
-                  >
-                    <Text style={[styles.dropdownText, language === lang && { color: colors.brandPrimary, fontWeight: '800' }]}>
-                      {lang}
-                    </Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-            )}
-          </View>
 
           {/* Notifications Bell */}
           <TouchableOpacity style={styles.bellBtn} onPress={() => setNotifOpen(true)}>
@@ -371,18 +343,21 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: colors.bgPage },
   topBar: {
-    height: 60,
+    minHeight: 60,
     backgroundColor: '#FFFFFF',
     borderBottomWidth: 1,
     borderBottomColor: colors.borderDefault,
     paddingHorizontal: spacing.md,
+    paddingVertical: 8,
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     justifyContent: 'space-between',
+    gap: 10,
     zIndex: 50
   },
-  topLeft: { flexDirection: 'row', alignItems: 'center', gap: 12, flex: 1 },
-  topRight: { flexDirection: 'row', alignItems: 'center', gap: 8 },
+  topLeft: { flexDirection: 'row', alignItems: 'center', gap: 10, flex: 1, minWidth: 220 },
+  topRight: { flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' },
   hamburgerBtn: {
     padding: 8,
     borderRadius: borderRadius.sm,
@@ -401,8 +376,10 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.md,
     paddingHorizontal: 10,
     height: 36,
-    width: 240,
-    marginLeft: 12,
+    flex: 1,
+    minWidth: 160,
+    maxWidth: 260,
+    marginLeft: 4,
     gap: 6
   },
   searchInput: { flex: 1, fontSize: 12, color: colors.textPrimary, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}) },

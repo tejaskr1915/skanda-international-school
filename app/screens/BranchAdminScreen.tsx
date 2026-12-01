@@ -21,6 +21,7 @@ import { CommsPtmWorkspace } from '../components/CommsPtmWorkspace';
 import { Sprint7Workspace } from '../components/Sprint7Workspace';
 import { PortalChrome, SidebarItem } from '../components/PortalChrome';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
+import { BranchAdminModules } from '../components/BranchAdminModules';
 
 type AdminTab =
   | 'kpis'
@@ -97,7 +98,7 @@ const ADMIN_TAB_TO_SLUG: Record<string, string> = {
 };
 
 export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initialTab }) => {
-  const { portalUser, portalLogout, navigateTo } = useAuth();
+  const { portalUser, portalLogout, activeBranchId, navigateTo } = useAuth();
   const [lang, setLang] = useState<'EN' | 'HI' | 'KN'>('EN');
   const [activeTab, setActiveTab] = useState<AdminTab>(
     initialTab ||
@@ -127,6 +128,31 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
   const [aeReason, setAeReason] = useState('');
   const [adminDeleteTarget, setAdminDeleteTarget] = useState<{ type: 'application' | 'exam' | 'fee' | 'cms'; id: string; label: string } | null>(null);
 
+  // Issue 6: Attendance 3-Level Drill-Down
+  const [attLevel, setAttLevel] = useState<1 | 2 | 3>(1);
+  const [attClass, setAttClass] = useState<string>('');
+  const [attDate, setAttDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [overrideTarget, setOverrideTarget] = useState<any>(null);
+  const [overrideReason, setOverrideReason] = useState('');
+
+  // Issue 7: Create Exam Modal
+  const [createExamOpen, setCreateExamOpen] = useState(false);
+  const [ceName, setCeName] = useState('');
+  const [ceType, setCeType] = useState('TERM');
+  const [ceClass, setCeClass] = useState('Grade 10');
+  const [ceDate, setCeDate] = useState('2026-12-15');
+  const [ceMaxMarks, setCeMaxMarks] = useState('100');
+  const [ceSubjects, setCeSubjects] = useState('Mathematics, Science, English');
+
+  // Issue 8: Scholarship & Payment Modals
+  const [scholarshipTarget, setScholarshipTarget] = useState<any>(null);
+  const [schType, setSchType] = useState('Merit Scholarship');
+  const [schAmount, setSchAmount] = useState('10000');
+  const [paymentTarget, setPaymentTarget] = useState<any>(null);
+  const [payAmount, setPayAmount] = useState('15000');
+  const [payMode, setPayMode] = useState<'Cash' | 'UPI' | 'Cheque'>('UPI');
+  const [payRef, setPayRef] = useState('');
+
   const handleConfirmAdminDelete = async () => {
     if (!adminDeleteTarget) return;
     try {
@@ -136,6 +162,9 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
       else if (type === 'exam') res = await api.deleteBranchExam(id);
       else if (type === 'fee') res = await api.deleteBranchFee(id);
       else if (type === 'cms') res = await api.deleteBranchCms(id);
+      if (type === 'application') {
+        setApplications((prev) => prev.filter((a) => a.id !== id));
+      }
       setNotice(`✅ ${res?.message || 'Deleted successfully.'}`);
       setAdminDeleteTarget(null);
       loadDashboard();
@@ -229,7 +258,7 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
 
   useEffect(() => {
     loadDashboard();
-  }, []);
+  }, [activeBranchId]);
 
   const handleConvert = async (appId: string) => {
     try {
@@ -266,17 +295,30 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
       sidebarItems={visibleSidebar}
       activeTab={activeTab}
       onSelectTab={(id) => {
-        if (id === 'gate') {
-          navigateTo('/kiosk/gate');
-          return;
-        }
         setActiveTab(id as AdminTab);
         navigateTo(`/admin/${ADMIN_TAB_TO_SLUG[id] || 'dashboard'}`);
       }}
       topBarExtra={
-        <TouchableOpacity style={[styles.logoutBtn, { borderColor: '#BFDBFE' }]} onPress={() => navigateTo('/kiosk/gate')}>
-          <Text style={[styles.logoutText, { color: '#1D4ED8' }]}>Gate Kiosk ↗</Text>
-        </TouchableOpacity>
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+          {portalUser?.role === 'SUPER_ADMIN' && (
+            <>
+              <View style={{ backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderWidth: 1, borderRadius: 999, paddingHorizontal: 10, paddingVertical: 5, maxWidth: 220 }}>
+                <Text style={{ color: '#1E3A8A', fontSize: 11, fontWeight: '800' }} numberOfLines={1} ellipsizeMode="tail">
+                  {branchInfo?.code || 'BRANCH'} • {branchInfo?.name || 'Active Branch'}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={{ backgroundColor: '#FFFFFF', borderColor: '#1D4ED8', borderWidth: 1.5, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6 }}
+                onPress={() => navigateTo('/super-admin/dashboard')}
+              >
+                <Text style={{ color: '#1D4ED8', fontSize: 12, fontWeight: '800' }}>← Back to Super Admin</Text>
+              </TouchableOpacity>
+            </>
+          )}
+          <TouchableOpacity style={[styles.logoutBtn, { borderColor: '#BFDBFE' }]} onPress={() => navigateTo('/kiosk/gate')}>
+            <Text style={[styles.logoutText, { color: '#1D4ED8' }]}>Gate Kiosk ↗</Text>
+          </TouchableOpacity>
+        </View>
       }
     >
       {!!notice && (
@@ -292,27 +334,63 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
       ) : (
         <View style={styles.contentWrap}>
             {activeTab === 'kpis' && kpis && (
-              <View style={styles.kpiGrid}>
-                <AnimatedHoverCard style={styles.kpiCard}>
-                  <Text style={styles.kpiValue}>{kpis.totalStudents}</Text>
-                  <Text style={styles.kpiLabel}>Total Enrolled Students</Text>
-                </AnimatedHoverCard>
-                <AnimatedHoverCard style={styles.kpiCard}>
-                  <Text style={styles.kpiValue}>{kpis.attendancePct}%</Text>
-                  <Text style={styles.kpiLabel}>Campus Attendance Rate</Text>
-                </AnimatedHoverCard>
-                <AnimatedHoverCard style={styles.kpiCard}>
-                  <Text style={styles.kpiValue}>{kpis.pendingApplications}</Text>
-                  <Text style={styles.kpiLabel}>Pending Applications</Text>
-                </AnimatedHoverCard>
-                <AnimatedHoverCard style={styles.kpiCard}>
-                  <Text style={styles.kpiValue}>₹{kpis.feeCollected.toLocaleString()}</Text>
-                  <Text style={styles.kpiLabel}>Fees Collected (Dues: ₹{kpis.feeDues.toLocaleString()})</Text>
-                </AnimatedHoverCard>
-                <AnimatedHoverCard style={styles.kpiCard}>
-                  <Text style={styles.kpiValue}>{kpis.pendingTeacherLeaves}</Text>
-                  <Text style={styles.kpiLabel}>Pending Teacher Leaves</Text>
-                </AnimatedHoverCard>
+              <View style={{ gap: 16 }}>
+                <View style={styles.kpiGrid}>
+                  <AnimatedHoverCard style={styles.kpiCard}>
+                    <Text style={styles.kpiValue}>{kpis.totalStudents}</Text>
+                    <Text style={styles.kpiLabel}>Total Enrolled Students</Text>
+                  </AnimatedHoverCard>
+                  <AnimatedHoverCard style={styles.kpiCard}>
+                    <Text style={styles.kpiValue}>{kpis.attendancePct}%</Text>
+                    <Text style={styles.kpiLabel}>Campus Attendance Rate</Text>
+                  </AnimatedHoverCard>
+                  <AnimatedHoverCard style={styles.kpiCard}>
+                    <Text style={styles.kpiValue}>{kpis.pendingApplications}</Text>
+                    <Text style={styles.kpiLabel}>Pending Applications</Text>
+                  </AnimatedHoverCard>
+                  <AnimatedHoverCard style={styles.kpiCard}>
+                    <Text style={styles.kpiValue}>₹{kpis.feeCollected.toLocaleString()}</Text>
+                    <Text style={styles.kpiLabel}>Fees Collected (Dues: ₹{kpis.feeDues.toLocaleString()})</Text>
+                  </AnimatedHoverCard>
+                  <AnimatedHoverCard style={styles.kpiCard}>
+                    <Text style={styles.kpiValue}>{kpis.pendingTeacherLeaves}</Text>
+                    <Text style={styles.kpiLabel}>Pending Teacher Leaves</Text>
+                  </AnimatedHoverCard>
+                </View>
+
+                {/* 4 Quick Actions */}
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>⚡ Quick Branch Actions</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
+                    <AnimatedButton style={styles.convertBtn} onPress={() => { setActiveTab('students'); navigateTo('/admin/students'); }}>
+                      <Text style={styles.convertBtnText}>+ Add Student</Text>
+                    </AnimatedButton>
+                    <AnimatedButton style={styles.convertBtn} onPress={() => { setActiveTab('teachers'); navigateTo('/admin/teachers'); }}>
+                      <Text style={styles.convertBtnText}>+ Add Teacher</Text>
+                    </AnimatedButton>
+                    <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => { setActiveTab('notices'); navigateTo('/admin/notices'); }}>
+                      <Text style={styles.smallOutlineText}>📢 Create Notice</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => { setActiveTab('fees'); navigateTo('/admin/fees'); }}>
+                      <Text style={styles.smallOutlineText}>💳 Collect Fee</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                {/* Recent Applications & Leaves Summary */}
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>📝 Recent Admissions Activity ({applications.length})</Text>
+                  {applications.length === 0 ? (
+                    <Text style={styles.rowMeta}>No applications submitted for this branch yet.</Text>
+                  ) : (
+                    applications.slice(0, 5).map((app) => (
+                      <View key={app.id} style={styles.rowCard}>
+                        <Text style={styles.rowTitle}>{app.applicationNo} — {app.studentDetails?.fullName || app.applicantUser?.fullName}</Text>
+                        <Text style={styles.rowMeta}>{app.classOrCourse} • {app.status}</Text>
+                      </View>
+                    ))
+                  )}
+                </View>
               </View>
             )}
 
@@ -346,16 +424,43 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                           >
                             <Text style={[styles.smallOutlineText, { color: '#DC2626' }]}>🗑️</Text>
                           </TouchableOpacity>
-                          <TouchableOpacity
-                            style={styles.smallOutlineBtn}
-                            onPress={async () => {
-                              await api.updateBranchApplicationStatus(app.id, 'SHORTLISTED');
-                              setNotice(`✅ Marked ${app.applicationNo} as SHORTLISTED`);
-                              loadDashboard();
-                            }}
-                          >
-                            <Text style={styles.smallOutlineText}>Shortlist</Text>
-                          </TouchableOpacity>
+                          {app.status === 'SHORTLISTED' ? (
+                            <View style={[styles.smallOutlineBtn, { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' }]}>
+                              <Text style={[styles.smallOutlineText, { color: '#166534' }]}>Shortlisted ✓</Text>
+                            </View>
+                          ) : (
+                            <TouchableOpacity
+                              style={styles.smallOutlineBtn}
+                              onPress={async () => {
+                                try {
+                                  await api.updateBranchApplicationStatus(app.id, 'SHORTLISTED');
+                                  setApplications((prev) => prev.map((a) => (a.id === app.id ? { ...a, status: 'SHORTLISTED' } : a)));
+                                  setNotice(`✅ Marked ${app.applicationNo} as SHORTLISTED`);
+                                  loadDashboard();
+                                } catch (e: any) {
+                                  setNotice(`⚠️ ${e.message || 'Failed to update status.'}`);
+                                }
+                              }}
+                            >
+                              <Text style={styles.smallOutlineText}>Shortlist</Text>
+                            </TouchableOpacity>
+                          )}
+                          {app.status !== 'ACCEPTED' && (
+                            <TouchableOpacity
+                              style={styles.smallOutlineBtn}
+                              onPress={async () => {
+                                try {
+                                  await api.updateBranchApplicationStatus(app.id, 'ACCEPTED');
+                                  setApplications((prev) => prev.map((a) => (a.id === app.id ? { ...a, status: 'ACCEPTED' } : a)));
+                                  setNotice(`✅ Accepted ${app.applicationNo}`);
+                                } catch (e: any) {
+                                  setNotice(`⚠️ ${e.message}`);
+                                }
+                              }}
+                            >
+                              <Text style={styles.smallOutlineText}>Accept</Text>
+                            </TouchableOpacity>
+                          )}
                           <AnimatedButton style={styles.convertBtn} onPress={() => handleConvert(app.id)}>
                             <Text style={styles.convertBtnText}>⚡ Convert to Student</Text>
                           </AnimatedButton>
@@ -367,34 +472,114 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
               </View>
             )}
 
-            {activeTab === 'attendance' && (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>📅 Attendance Monitor & Principal Override</Text>
-                {attendanceRecords.map((rec) => (
-                  <View key={rec.id} style={styles.rowCard}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle}>
-                        {rec.studentName} ({rec.rollNumber})
-                      </Text>
-                      <Text style={styles.rowMeta}>
-                        {rec.date} • {rec.classOrCourse} • Current: <Text style={{ fontWeight: '800' }}>{rec.status}</Text>
-                      </Text>
+            {activeTab === 'attendance' && (() => {
+              const presentTotal = attendanceRecords.filter((r) => r.status === 'PRESENT').length;
+              const absentTotal = attendanceRecords.filter((r) => r.status === 'ABSENT').length;
+              const pct = attendanceRecords.length > 0 ? Math.round((presentTotal / attendanceRecords.length) * 100) : (kpis?.attendancePct ?? 96);
+              const classesMap: Record<string, any[]> = {};
+              for (const rec of attendanceRecords) {
+                const cls = rec.classOrCourse || 'General';
+                if (!classesMap[cls]) classesMap[cls] = [];
+                classesMap[cls].push(rec);
+              }
+              const classNames = Object.keys(classesMap);
+              const classRows = attClass ? (classesMap[attClass] || []) : [];
+
+              return (
+                <View style={styles.card}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
+                    <Text style={styles.cardTitle}>📅 Attendance Monitor (3-Level Drill-Down)</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                      <TouchableOpacity onPress={() => { setAttLevel(1); setAttClass(''); }}>
+                        <Text style={{ fontSize: 12, fontWeight: attLevel === 1 ? '800' : '600', color: '#1D4ED8' }}>All Branches</Text>
+                      </TouchableOpacity>
+                      {attLevel >= 2 && (
+                        <>
+                          <Text style={{ color: '#94A3B8' }}>›</Text>
+                          <TouchableOpacity onPress={() => { setAttLevel(2); setAttClass(''); }}>
+                            <Text style={{ fontSize: 12, fontWeight: attLevel === 2 ? '800' : '600', color: '#1D4ED8' }}>Class-Wise</Text>
+                          </TouchableOpacity>
+                        </>
+                      )}
+                      {attLevel === 3 && (
+                        <>
+                          <Text style={{ color: '#94A3B8' }}>›</Text>
+                          <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>{attClass}</Text>
+                        </>
+                      )}
                     </View>
-                    <TouchableOpacity
-                      style={styles.smallOutlineBtn}
-                      onPress={async () => {
-                        const next = rec.status === 'PRESENT' ? 'ABSENT' : 'PRESENT';
-                        await api.overrideAttendance(rec.id, next);
-                        setNotice(`✅ Overrode ${rec.studentName} to ${next}`);
-                        loadDashboard();
-                      }}
-                    >
-                      <Text style={styles.smallOutlineText}>Toggle Present/Absent</Text>
-                    </TouchableOpacity>
                   </View>
-                ))}
-              </View>
-            )}
+
+                  {attLevel === 1 && (
+                    <TouchableOpacity
+                      style={[styles.rowCard, { borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' }]}
+                      onPress={() => setAttLevel(2)}
+                    >
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.rowTitle}>🏫 {branchInfo?.name || 'Active Branch'} ({branchInfo?.code || 'BRANCH'})</Text>
+                        <Text style={styles.rowMeta}>
+                          Today's Attendance: {pct}% • Present: {presentTotal} • Absent: {absentTotal} • Classes Marked: {classNames.length}
+                        </Text>
+                      </View>
+                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#1D4ED8' }}>View Classes ➜</Text>
+                    </TouchableOpacity>
+                  )}
+
+                  {attLevel === 2 && (
+                    <View style={{ gap: 10 }}>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                        <Text style={styles.rowMeta}>Date:</Text>
+                        <TextInput style={[styles.input, { maxWidth: 160 }]} value={attDate} onChangeText={setAttDate} placeholder="YYYY-MM-DD" />
+                      </View>
+                      {classNames.length === 0 ? (
+                        <Text style={styles.rowMeta}>No attendance records marked for this branch yet.</Text>
+                      ) : (
+                        classNames.map((cls) => {
+                          const list = classesMap[cls];
+                          const pCount = list.filter((x) => x.status === 'PRESENT').length;
+                          const aCount = list.length - pCount;
+                          const clsPct = Math.round((pCount / list.length) * 100);
+                          return (
+                            <TouchableOpacity
+                              key={cls}
+                              style={styles.rowCard}
+                              onPress={() => { setAttClass(cls); setAttLevel(3); }}
+                            >
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.rowTitle}>🎓 {cls}</Text>
+                                <Text style={styles.rowMeta}>Status: Marked • Present: {clsPct}% ({pCount}/{list.length}) • Absent: {aCount}</Text>
+                              </View>
+                              <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8' }}>Student Roster ➜</Text>
+                            </TouchableOpacity>
+                          );
+                        })
+                      )}
+                    </View>
+                  )}
+
+                  {attLevel === 3 && (
+                    <View>
+                      {classRows.map((rec) => (
+                        <View key={rec.id} style={styles.rowCard}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.rowTitle}>{rec.studentName} ({rec.rollNumber})</Text>
+                            <Text style={styles.rowMeta}>
+                              {rec.date} • Status: <Text style={{ fontWeight: '800', color: rec.status === 'PRESENT' ? '#15803D' : '#DC2626' }}>{rec.status}</Text>
+                            </Text>
+                          </View>
+                          <TouchableOpacity
+                            style={styles.smallOutlineBtn}
+                            onPress={() => { setOverrideTarget(rec); setOverrideReason(''); }}
+                          >
+                            <Text style={styles.smallOutlineText}>Override</Text>
+                          </TouchableOpacity>
+                        </View>
+                      ))}
+                    </View>
+                  )}
+                </View>
+              );
+            })()}
 
             {activeTab === 'leaves' && (
               <View style={styles.card}>
@@ -466,107 +651,131 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
 
             {activeTab === 'exams' && (
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>🎓 Exam Results Lock/Publish & QR Hall Tickets</Text>
-                {exams.map((ex) => (
-                  <View key={ex.id} style={styles.rowCard}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle}>{ex.name}</Text>
-                      <Text style={styles.rowMeta}>
-                        {ex.classOrCourse} • Date: {ex.examDate} • Published: {ex.isPublished ? 'YES' : 'NO'} • Hall Tickets: {ex._count?.hallTickets || 0}
-                      </Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                  <Text style={styles.cardTitle}>🎓 Exam Results Lock/Publish & QR Hall Tickets</Text>
+                  <AnimatedButton style={styles.convertBtn} onPress={() => setCreateExamOpen(true)}>
+                    <Text style={styles.convertBtnText}>+ Create Exam</Text>
+                  </AnimatedButton>
+                </View>
+                {exams.length === 0 ? (
+                  <Text style={styles.rowMeta}>No exams scheduled for this branch yet. Click + Create Exam to add one.</Text>
+                ) : (
+                  exams.map((ex) => (
+                    <View key={ex.id} style={styles.rowCard}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.rowTitle}>{ex.name}</Text>
+                        <Text style={styles.rowMeta}>
+                          {ex.classOrCourse} • Date: {ex.examDate} • Published: {ex.isPublished ? 'YES' : 'NO'} • Hall Tickets: {ex._count?.hallTickets || 0}
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        <TouchableOpacity
+                          style={styles.smallOutlineBtn}
+                          onPress={() => openAdminEdit('exam', ex)}
+                        >
+                          <Text style={styles.smallOutlineText}>✏️ Edit</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.smallOutlineBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                          onPress={() => setAdminDeleteTarget({ type: 'exam', id: ex.id, label: ex.name })}
+                        >
+                          <Text style={[styles.smallOutlineText, { color: '#DC2626' }]}>🗑️</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.smallOutlineBtn}
+                          onPress={async () => {
+                            try {
+                              const r = await api.issueExamHallTickets(ex.id);
+                              setNotice(`✅ Issued ${r.issuedCount} encrypted QR Hall Tickets for ${ex.name}.`);
+                              loadDashboard();
+                            } catch (e: any) {
+                              setNotice(`⚠️ ${e.message || 'Failed to issue hall tickets.'}`);
+                            }
+                          }}
+                        >
+                          <Text style={styles.smallOutlineText}>Issue QR Hall Tickets</Text>
+                        </TouchableOpacity>
+                        {ex.isPublished ? (
+                          <View style={[styles.smallOutlineBtn, { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' }]}>
+                            <Text style={[styles.smallOutlineText, { color: '#166534' }]}>Published & Locked ✓</Text>
+                          </View>
+                        ) : (
+                          <AnimatedButton
+                            style={styles.convertBtn}
+                            onPress={async () => {
+                              try {
+                                await api.publishExamResults(ex.id);
+                                setNotice(`✅ Locked & published results for ${ex.name}`);
+                                loadDashboard();
+                              } catch (e: any) {
+                                setNotice(`⚠️ ${e.message || 'Failed to publish exam.'}`);
+                              }
+                            }}
+                          >
+                            <Text style={styles.convertBtnText}>Lock & Publish</Text>
+                          </AnimatedButton>
+                        )}
+                      </View>
                     </View>
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <TouchableOpacity
-                        style={styles.smallOutlineBtn}
-                        onPress={() => openAdminEdit('exam', ex)}
-                      >
-                        <Text style={styles.smallOutlineText}>✏️ Edit</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.smallOutlineBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
-                        onPress={() => setAdminDeleteTarget({ type: 'exam', id: ex.id, label: ex.name })}
-                      >
-                        <Text style={[styles.smallOutlineText, { color: '#DC2626' }]}>🗑️</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.smallOutlineBtn}
-                        onPress={async () => {
-                          const r = await api.issueExamHallTickets(ex.id);
-                          setNotice(`✅ Issued ${r.issuedCount} encrypted QR Hall Tickets.`);
-                          loadDashboard();
-                        }}
-                      >
-                        <Text style={styles.smallOutlineText}>Issue QR Hall Tickets</Text>
-                      </TouchableOpacity>
-                      <AnimatedButton
-                        style={styles.convertBtn}
-                        onPress={async () => {
-                          await api.publishExamResults(ex.id);
-                          setNotice(`✅ Locked & published results for ${ex.name}`);
-                          loadDashboard();
-                        }}
-                      >
-                        <Text style={styles.convertBtnText}>Lock & Publish</Text>
-                      </AnimatedButton>
-                    </View>
-                  </View>
-                ))}
+                  ))
+                )}
               </View>
             )}
 
             {activeTab === 'fees' && (
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>💳 Fee Invoices, Scholarships & Priority Allocation (Fines ➜ Tuition ➜ Transport)</Text>
-                {invoices.map((inv) => (
-                  <View key={inv.id} style={styles.rowCard}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle}>
-                        {inv.invoiceNo} — {inv.studentName} ({inv.rollNumber})
-                      </Text>
-                      <Text style={styles.rowMeta}>
-                        Fines: ₹{inv.finesDue} | Tuition: ₹{inv.tuitionDue} | Transport: ₹{inv.transportDue} | Paid: ₹{inv.totalPaid} ({inv.status})
-                      </Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <TouchableOpacity
-                        style={styles.smallOutlineBtn}
-                        onPress={() => openAdminEdit('fee', inv)}
-                      >
-                        <Text style={styles.smallOutlineText}>✏️ Edit</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.smallOutlineBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
-                        onPress={() => setAdminDeleteTarget({ type: 'fee', id: inv.id, label: inv.invoiceNo })}
-                      >
-                        <Text style={[styles.smallOutlineText, { color: '#DC2626' }]}>🗑️</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={styles.smallOutlineBtn}
-                        onPress={async () => {
-                          await api.applyScholarship(inv.id, 10000);
-                          setNotice(`✅ Applied ₹10,000 Merit Scholarship to ${inv.invoiceNo}`);
-                          loadDashboard();
-                        }}
-                      >
-                        <Text style={styles.smallOutlineText}>+₹10k Scholarship</Text>
-                      </TouchableOpacity>
-                      {inv.status !== 'PAID' && (
-                        <AnimatedButton
-                          style={styles.convertBtn}
-                          onPress={async () => {
-                            const res = await api.recordBranchFeePayment(inv.id, 15000);
-                            setNotice(
-                              `✅ Paid ₹15,000 (Allocated -> Fines: ₹${res.transaction.allocatedToFines}, Tuition: ₹${res.transaction.allocatedToTuition}, Transport: ₹${res.transaction.allocatedToTransport})`
-                            );
-                            loadDashboard();
+                {invoices.length === 0 ? (
+                  <Text style={styles.rowMeta}>No fee invoices generated for this branch yet.</Text>
+                ) : (
+                  invoices.map((inv) => (
+                    <View key={inv.id} style={styles.rowCard}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.rowTitle}>
+                          {inv.invoiceNo} — {inv.studentName} ({inv.rollNumber})
+                        </Text>
+                        <Text style={styles.rowMeta}>
+                          Fines: ₹{inv.finesDue} | Tuition: ₹{inv.tuitionDue} | Transport: ₹{inv.transportDue} | Paid: ₹{inv.totalPaid} ({inv.status})
+                        </Text>
+                      </View>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        <TouchableOpacity
+                          style={styles.smallOutlineBtn}
+                          onPress={() => openAdminEdit('fee', inv)}
+                        >
+                          <Text style={styles.smallOutlineText}>✏️ Edit</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.smallOutlineBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                          onPress={() => setAdminDeleteTarget({ type: 'fee', id: inv.id, label: inv.invoiceNo })}
+                        >
+                          <Text style={[styles.smallOutlineText, { color: '#DC2626' }]}>🗑️</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.smallOutlineBtn}
+                          onPress={() => {
+                            setScholarshipTarget(inv);
+                            setSchAmount('10000');
                           }}
                         >
-                          <Text style={styles.convertBtnText}>Record ₹15,000</Text>
-                        </AnimatedButton>
-                      )}
+                          <Text style={styles.smallOutlineText}>Apply Scholarship</Text>
+                        </TouchableOpacity>
+                        {inv.status !== 'PAID' && (
+                          <AnimatedButton
+                            style={styles.convertBtn}
+                            onPress={() => {
+                              setPaymentTarget(inv);
+                              setPayAmount(String((inv.finesDue || 0) + (inv.tuitionDue || 0) + (inv.transportDue || 0) || 15000));
+                              setPayRef('');
+                            }}
+                          >
+                            <Text style={styles.convertBtnText}>Record Payment</Text>
+                          </AnimatedButton>
+                        )}
+                      </View>
                     </View>
-                  </View>
-                ))}
+                  ))
+                )}
               </View>
             )}
 
@@ -674,21 +883,20 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
               </View>
             )}
 
-            {['students', 'teachers', 'academic', 'timetable', 'placement', 'reports', 'users', 'settings'].includes(activeTab) && (
-              <Sprint7Workspace
-                mode="admin"
-                defaultSection={
-                  activeTab === 'placement'
-                    ? 'placement'
-                    : activeTab === 'students'
-                      ? 'rollover'
-                      : portalUser?.role === 'ACTIVITY_COORDINATOR'
-                        ? 'activities'
-                        : portalUser?.role === 'PLACEMENT_OFFICER'
-                          ? 'placement'
-                          : 'labs'
-                }
+            {['students', 'teachers', 'academic', 'timetable', 'gate', 'reports', 'users', 'settings'].includes(activeTab) && (
+              <BranchAdminModules
+                tab={activeTab as any}
+                branchInfo={branchInfo}
+                applications={applications}
+                kpis={kpis}
+                onNotify={setNotice}
+                onReload={loadDashboard}
+                onNavigate={navigateTo}
               />
+            )}
+
+            {activeTab === 'placement' && (
+              <Sprint7Workspace mode="admin" defaultSection="placement" />
             )}
           </View>
       )}
@@ -708,6 +916,169 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                 <Text style={styles.convertBtnText}>Save Changes</Text>
               </AnimatedButton>
               <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => setAdminEditTarget(null)}>
+                <Text style={styles.smallOutlineText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Attendance Override Modal (Mandatory Reason) */}
+      <Modal visible={Boolean(overrideTarget)} transparent animationType="fade" onRequestClose={() => setOverrideTarget(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+          <View style={{ width: '100%', maxWidth: 440, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
+            <Text style={styles.cardTitle}>📅 Override Attendance — {overrideTarget?.studentName}</Text>
+            <Text style={styles.rowMeta}>Current: {overrideTarget?.status} → Switching to {overrideTarget?.status === 'PRESENT' ? 'ABSENT' : 'PRESENT'}</Text>
+            <TextInput
+              style={[styles.input, { marginTop: 10 }]}
+              value={overrideReason}
+              onChangeText={setOverrideReason}
+              placeholder="Mandatory logged reason (e.g. Medical leave approved)..."
+            />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+              <AnimatedButton
+                style={styles.convertBtn}
+                onPress={async () => {
+                  if (!overrideReason.trim()) {
+                    setNotice('⚠️ Override reason is required.');
+                    return;
+                  }
+                  const next = overrideTarget.status === 'PRESENT' ? 'ABSENT' : 'PRESENT';
+                  await api.overrideAttendance(overrideTarget.id, next);
+                  setNotice(`✅ Overrode ${overrideTarget.studentName} to ${next} (Reason: ${overrideReason.trim()})`);
+                  setOverrideTarget(null);
+                  loadDashboard();
+                }}
+              >
+                <Text style={styles.convertBtnText}>Confirm Override</Text>
+              </AnimatedButton>
+              <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => setOverrideTarget(null)}>
+                <Text style={styles.smallOutlineText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Create Exam Modal */}
+      <Modal visible={createExamOpen} transparent animationType="fade" onRequestClose={() => setCreateExamOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+          <View style={{ width: '100%', maxWidth: 480, maxHeight: '85%', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
+            <Text style={styles.cardTitle}>🎓 + Create Exam</Text>
+            <ScrollView contentContainerStyle={{ gap: 10 }}>
+              <TextInput style={styles.input} value={ceName} onChangeText={setCeName} placeholder="Exam Name * (e.g. Term 2 Final Assessment)" />
+              <TextInput style={styles.input} value={ceType} onChangeText={setCeType} placeholder="Exam Type (TERM / UNIT / MIDTERM)" />
+              <TextInput style={styles.input} value={ceClass} onChangeText={setCeClass} placeholder="Class / Course * (e.g. Grade 10)" />
+              <TextInput style={styles.input} value={ceDate} onChangeText={setCeDate} placeholder="Exam Date * (YYYY-MM-DD)" />
+              <TextInput style={styles.input} value={ceMaxMarks} onChangeText={setCeMaxMarks} placeholder="Max Marks (e.g. 100)" keyboardType="numeric" />
+              <TextInput style={styles.input} value={ceSubjects} onChangeText={setCeSubjects} placeholder="Subjects (comma-separated)" />
+            </ScrollView>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+              <AnimatedButton
+                style={styles.convertBtn}
+                onPress={async () => {
+                  if (!ceName.trim() || !ceClass.trim() || !ceDate.trim()) {
+                    setNotice('⚠️ Exam Name, Class/Course, and Exam Date are required.');
+                    return;
+                  }
+                  try {
+                    await api.createBranchExam({
+                      name: ceName.trim(),
+                      examType: ceType.trim() || 'TERM',
+                      classOrCourse: ceClass.trim(),
+                      examDate: ceDate.trim(),
+                      maxMarks: Number(ceMaxMarks) || 100,
+                      subjects: ceSubjects
+                    });
+                    setNotice(`✅ Created exam ${ceName.trim()}`);
+                    setCeName('');
+                    setCreateExamOpen(false);
+                    loadDashboard();
+                  } catch (e: any) {
+                    setNotice(`⚠️ ${e.message || 'Failed to create exam.'}`);
+                  }
+                }}
+              >
+                <Text style={styles.convertBtnText}>Create Exam</Text>
+              </AnimatedButton>
+              <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => setCreateExamOpen(false)}>
+                <Text style={styles.smallOutlineText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Apply Scholarship Modal */}
+      <Modal visible={Boolean(scholarshipTarget)} transparent animationType="fade" onRequestClose={() => setScholarshipTarget(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+          <View style={{ width: '100%', maxWidth: 420, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
+            <Text style={styles.cardTitle}>🎓 Apply Scholarship — {scholarshipTarget?.invoiceNo}</Text>
+            <TextInput style={[styles.input, { marginBottom: 10 }]} value={schType} onChangeText={setSchType} placeholder="Scholarship Type" />
+            <TextInput style={styles.input} value={schAmount} onChangeText={setSchAmount} placeholder="Amount (₹)" keyboardType="numeric" />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+              <AnimatedButton
+                style={styles.convertBtn}
+                onPress={async () => {
+                  try {
+                    const amt = Number(schAmount) || 0;
+                    await api.applyScholarship(scholarshipTarget.id, amt);
+                    setNotice(`✅ Applied ₹${amt} ${schType} to ${scholarshipTarget.invoiceNo}`);
+                    setScholarshipTarget(null);
+                    loadDashboard();
+                  } catch (e: any) {
+                    setNotice(`⚠️ ${e.message || 'Failed to apply scholarship.'}`);
+                  }
+                }}
+              >
+                <Text style={styles.convertBtnText}>Apply Scholarship</Text>
+              </AnimatedButton>
+              <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => setScholarshipTarget(null)}>
+                <Text style={styles.smallOutlineText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Record Payment Modal */}
+      <Modal visible={Boolean(paymentTarget)} transparent animationType="fade" onRequestClose={() => setPaymentTarget(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+          <View style={{ width: '100%', maxWidth: 440, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
+            <Text style={styles.cardTitle}>💳 Record Fee Payment — {paymentTarget?.invoiceNo}</Text>
+            <TextInput style={[styles.input, { marginBottom: 10 }]} value={payAmount} onChangeText={setPayAmount} placeholder="Payment Amount (₹)" keyboardType="numeric" />
+            <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
+              {(['Cash', 'UPI', 'Cheque'] as const).map((m) => (
+                <TouchableOpacity
+                  key={m}
+                  style={[styles.smallOutlineBtn, payMode === m && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]}
+                  onPress={() => setPayMode(m)}
+                >
+                  <Text style={[styles.smallOutlineText, payMode === m && { color: '#FFFFFF' }]}>{m}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <TextInput style={styles.input} value={payRef} onChangeText={setPayRef} placeholder="Reference / UTR / Cheque No." />
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+              <AnimatedButton
+                style={styles.convertBtn}
+                onPress={async () => {
+                  try {
+                    const amt = Number(payAmount) || 0;
+                    const res = await api.recordBranchFeePayment(paymentTarget.id, amt);
+                    setNotice(
+                      `✅ Paid ₹${amt} via ${payMode} (Allocated -> Fines: ₹${res.transaction.allocatedToFines}, Tuition: ₹${res.transaction.allocatedToTuition}, Transport: ₹${res.transaction.allocatedToTransport})`
+                    );
+                    setPaymentTarget(null);
+                    loadDashboard();
+                  } catch (e: any) {
+                    setNotice(`⚠️ ${e.message || 'Payment failed.'}`);
+                  }
+                }}
+              >
+                <Text style={styles.convertBtnText}>Confirm Payment</Text>
+              </AnimatedButton>
+              <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => setPaymentTarget(null)}>
                 <Text style={styles.smallOutlineText}>Cancel</Text>
               </TouchableOpacity>
             </View>

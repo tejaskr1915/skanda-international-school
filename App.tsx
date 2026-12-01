@@ -24,6 +24,7 @@ const MainNavigator: React.FC = () => {
   const { currentRoute, application, user, portalUser, isAuthHydrated } = useAuth();
 
   const renderCurrentScreen = () => {
+    const routePath = (currentRoute || '/').split('?')[0];
     // Wait until auth hydration finishes before evaluating protected role guards
     const isProtectedRoute =
       currentRoute.startsWith('/student/') ||
@@ -65,7 +66,7 @@ const MainNavigator: React.FC = () => {
     }
 
     // 2. Apply Landing
-    if (currentRoute === '/apply') {
+    if (routePath === '/apply') {
       if (user && application && application.status !== 'DRAFT') {
         return <StudentDashboardScreen lockNotice="Your application has already been submitted and locked for review" />;
       }
@@ -73,11 +74,11 @@ const MainNavigator: React.FC = () => {
     }
 
     // 3. Multi-Step Wizard (/apply/step/1 through /apply/step/9)
-    if (currentRoute.startsWith('/apply/step/')) {
+    if (routePath.startsWith('/apply/step/')) {
       if (user && application && application.status !== 'DRAFT') {
         return <StudentDashboardScreen lockNotice="Your application has already been submitted and locked for review" />;
       }
-      const stepParam = parseInt(currentRoute.replace('/apply/step/', ''), 10);
+      const stepParam = parseInt(routePath.replace('/apply/step/', ''), 10);
       const stepNumber = !isNaN(stepParam) && stepParam >= 1 && stepParam <= 9 ? stepParam : 1;
       return <AdmissionWizardScreen initialStep={stepNumber} />;
     }
@@ -163,7 +164,6 @@ const MainNavigator: React.FC = () => {
           users: 'users',
           settings: 'settings'
         };
-        if (slug === 'gate') return <GateKioskScreen />;
         return <BranchAdminScreen initialTab={adminMap[slug]} />;
       }
       return <UnifiedLoginScreen />;

@@ -8,9 +8,10 @@ import { SchoolLogoBadge } from './SchoolLogoBadge';
 interface PublicHeaderProps {
   onOpenLogin: () => void;
   activeRoute?: string;
+  showAlumni?: boolean;
 }
 
-export const PublicHeader: React.FC<PublicHeaderProps> = ({ onOpenLogin, activeRoute }) => {
+export const PublicHeader: React.FC<PublicHeaderProps> = ({ onOpenLogin, activeRoute, showAlumni = false }) => {
   const { navigateTo, user, application, logout, currentRoute } = useAuth();
   const { width } = useWindowDimensions();
   const isMobile = width < 768;
@@ -35,7 +36,8 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ onOpenLogin, activeR
     { label: 'News', target: 'news' },
     { label: 'Gallery', target: 'gallery' },
     { label: 'About', target: 'about' },
-    { label: 'Contact', target: 'contact' }
+    { label: 'Contact', target: 'contact' },
+    ...(showAlumni ? [{ label: 'Alumni', target: 'alumni' }] : [])
   ];
 
   // Highlight active section when scrolled into view on Web Home Page

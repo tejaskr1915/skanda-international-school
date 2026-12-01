@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator } from 'react-native';
+import { View, Text, StyleSheet, TextInput, TouchableOpacity, ActivityIndicator, Modal, ScrollView } from 'react-native';
 import api from '../services/api';
 import { borderRadius, spacing, shadows } from '../theme/theme';
 import { AnimatedHoverCard, AnimatedButton } from './AnimatedUI';
@@ -36,6 +36,25 @@ export const Sprint7Workspace: React.FC<Sprint7WorkspaceProps> = ({ mode, defaul
   const [actName, setActName] = useState('');
   const [actVenue, setActVenue] = useState('');
   const [actSlot, setActSlot] = useState('');
+
+  // Alumni & Placement Drive Modals
+  const [alumniModalOpen, setAlumniModalOpen] = useState(false);
+  const [editingAlumniId, setEditingAlumniId] = useState<string | null>(null);
+  const [alName, setAlName] = useState('');
+  const [alYear, setAlYear] = useState('2024');
+  const [alDept, setAlDept] = useState('B.Tech CSE');
+  const [alCompany, setAlCompany] = useState('');
+  const [alRole, setAlRole] = useState('');
+  const [alPhoto, setAlPhoto] = useState('');
+  const [alStory, setAlStory] = useState('');
+  const [alPublish, setAlPublish] = useState(true);
+
+  const [driveModalOpen, setDriveModalOpen] = useState(false);
+  const [drCompany, setDrCompany] = useState('');
+  const [drRole, setDrRole] = useState('');
+  const [drPkg, setDrPkg] = useState('8.5');
+  const [drCgpa, setDrCgpa] = useState('7.0');
+  const [drDate, setDrDate] = useState('2027-01-20');
 
   const loadAll = async () => {
     setLoading(true);
@@ -382,30 +401,83 @@ export const Sprint7Workspace: React.FC<Sprint7WorkspaceProps> = ({ mode, defaul
         <View style={styles.sectionStack}>
           {mode === 'admin' && (
             <AnimatedHoverCard style={styles.card}>
-              <Text style={styles.cardTitle}>Alumni Verification Queue ({alumni.length})</Text>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+                <Text style={styles.cardTitle}>Alumni Verification Queue & Stories ({alumni.length})</Text>
+                <AnimatedButton
+                  style={styles.primaryBtn}
+                  onPress={() => {
+                    setEditingAlumniId(null);
+                    setAlName(''); setAlCompany(''); setAlRole(''); setAlPhoto(''); setAlStory(''); setAlPublish(true);
+                    setAlumniModalOpen(true);
+                  }}
+                >
+                  <Text style={styles.primaryBtnText}>+ Add Alumni Profile / Story</Text>
+                </AnimatedButton>
+              </View>
               {alumni.map((al) => (
                 <View key={al.id} style={styles.listRow}>
-                  <Text style={styles.itemTitle}>
-                    {al.fullName} ({al.graduationYear} • {al.company}) — {al.status}
-                  </Text>
-                  {al.status === 'PENDING' && (
-                    <AnimatedButton
-                      style={styles.primaryBtn}
+                  <View style={{ flex: 1 }}>
+                    <Text style={styles.itemTitle}>
+                      {al.fullName} ({al.graduationYear} • {al.company}) — {al.status}
+                    </Text>
+                    <Text style={styles.itemSub}>
+                      {al.roleTitle} • {al.department} {al.isPublished ? '• 🌐 Published' : ''}
+                    </Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                    <TouchableOpacity
+                      style={[styles.primaryBtn, { backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE' }]}
+                      onPress={() => {
+                        setEditingAlumniId(al.id);
+                        setAlName(al.fullName || '');
+                        setAlYear(String(al.graduationYear || 2024));
+                        setAlDept(al.department || '');
+                        setAlCompany(al.company || '');
+                        setAlRole(al.roleTitle || '');
+                        setAlPhoto(al.photoUrl || '');
+                        setAlStory(al.story || '');
+                        setAlPublish(al.isPublished !== false);
+                        setAlumniModalOpen(true);
+                      }}
+                    >
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#1D4ED8' }}>✏️ Edit</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.primaryBtn, { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA' }]}
                       onPress={async () => {
-                        await api.verifyAlumni(al.id);
+                        await api.deleteAlumni(al.id);
+                        setNotice(`✅ Deleted alumni profile ${al.fullName}`);
                         loadAll();
                       }}
                     >
-                      <Text style={styles.primaryBtnText}>Verify Alumni</Text>
-                    </AnimatedButton>
-                  )}
+                      <Text style={{ fontSize: 11, fontWeight: '800', color: '#DC2626' }}>🗑️</Text>
+                    </TouchableOpacity>
+                    {al.status === 'PENDING' && (
+                      <AnimatedButton
+                        style={styles.primaryBtn}
+                        onPress={async () => {
+                          await api.verifyAlumni(al.id);
+                          loadAll();
+                        }}
+                      >
+                        <Text style={styles.primaryBtnText}>Verify Alumni</Text>
+                      </AnimatedButton>
+                    )}
+                  </View>
                 </View>
               ))}
             </AnimatedHoverCard>
           )}
 
           <AnimatedHoverCard style={styles.card}>
-            <Text style={styles.cardTitle}>College Placement Drives & Referrals</Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 8 }}>
+              <Text style={styles.cardTitle}>College Placement Drives & Referrals</Text>
+              {mode === 'admin' && (
+                <AnimatedButton style={styles.primaryBtn} onPress={() => setDriveModalOpen(true)}>
+                  <Text style={styles.primaryBtnText}>+ Create Placement Drive</Text>
+                </AnimatedButton>
+              )}
+            </View>
             {drives.map((dr) => (
               <View key={dr.id} style={styles.listRow}>
                 <View style={{ flex: 1 }}>
@@ -437,6 +509,108 @@ export const Sprint7Workspace: React.FC<Sprint7WorkspaceProps> = ({ mode, defaul
           </AnimatedHoverCard>
         </View>
       )}
+
+      {/* Add / Edit Alumni Profile Modal */}
+      <Modal visible={alumniModalOpen} transparent animationType="fade" onRequestClose={() => setAlumniModalOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+          <View style={{ width: '100%', maxWidth: 500, maxHeight: '85%', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
+            <Text style={styles.cardTitle}>{editingAlumniId ? '✏️ Edit Alumni Profile' : '🎓 + Add Alumni Profile / Story'}</Text>
+            <ScrollView style={{ maxHeight: 400 }} contentContainerStyle={{ gap: 8, paddingVertical: 6 }}>
+              <TextInput style={styles.input} value={alName} onChangeText={setAlName} placeholder="Full Name *" />
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TextInput style={[styles.input, { flex: 1 }]} value={alYear} onChangeText={setAlYear} placeholder="Graduation Year *" keyboardType="numeric" />
+                <TextInput style={[styles.input, { flex: 1 }]} value={alDept} onChangeText={setAlDept} placeholder="Course / Batch *" />
+              </View>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TextInput style={[styles.input, { flex: 1 }]} value={alCompany} onChangeText={setAlCompany} placeholder="Current Company *" />
+                <TextInput style={[styles.input, { flex: 1 }]} value={alRole} onChangeText={setAlRole} placeholder="Designation *" />
+              </View>
+              <TextInput style={styles.input} value={alPhoto} onChangeText={setAlPhoto} placeholder="Profile Photo URL (optional)" />
+              <TextInput style={[styles.input, { minHeight: 68 }]} multiline value={alStory} onChangeText={setAlStory} placeholder="Achievement / Alumni Story..." />
+              <TouchableOpacity
+                style={[styles.primaryBtn, { alignSelf: 'flex-start', backgroundColor: alPublish ? '#1D4ED8' : '#E2E8F0' }]}
+                onPress={() => setAlPublish((v) => !v)}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '700', color: alPublish ? '#FFFFFF' : '#475569' }}>
+                  {alPublish ? '✓ Publish to Public Website' : 'Draft (Hidden from Website)'}
+                </Text>
+              </TouchableOpacity>
+            </ScrollView>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              <AnimatedButton
+                style={styles.primaryBtn}
+                onPress={async () => {
+                  if (!alName.trim() || !alCompany.trim()) {
+                    setNotice('⚠️ Full Name and Current Company are required.');
+                    return;
+                  }
+                  const payload = {
+                    fullName: alName.trim(),
+                    graduationYear: Number(alYear) || 2024,
+                    department: alDept.trim() || 'CSE',
+                    company: alCompany.trim(),
+                    roleTitle: alRole.trim() || 'Alumni',
+                    photoUrl: alPhoto.trim() || null,
+                    story: alStory.trim() || null,
+                    isPublished: alPublish
+                  };
+                  if (editingAlumniId) await api.updateAlumni(editingAlumniId, payload);
+                  else await api.createAlumni(payload);
+                  setNotice(`✅ ${editingAlumniId ? 'Updated' : 'Added'} alumni profile ${alName.trim()}`);
+                  setAlumniModalOpen(false);
+                  loadAll();
+                }}
+              >
+                <Text style={styles.primaryBtnText}>Save Alumni</Text>
+              </AnimatedButton>
+              <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: '#F1F5F9' }]} onPress={() => setAlumniModalOpen(false)}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Create Placement Drive Modal */}
+      <Modal visible={driveModalOpen} transparent animationType="fade" onRequestClose={() => setDriveModalOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+          <View style={{ width: '100%', maxWidth: 460, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20, gap: 8 }}>
+            <Text style={styles.cardTitle}>💼 + Create Placement Drive</Text>
+            <TextInput style={styles.input} value={drCompany} onChangeText={setDrCompany} placeholder="Company Name *" />
+            <TextInput style={styles.input} value={drRole} onChangeText={setDrRole} placeholder="Job Title *" />
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <TextInput style={[styles.input, { flex: 1 }]} value={drPkg} onChangeText={setDrPkg} placeholder="Package LPA" keyboardType="numeric" />
+              <TextInput style={[styles.input, { flex: 1 }]} value={drCgpa} onChangeText={setDrCgpa} placeholder="Min CGPA" keyboardType="numeric" />
+            </View>
+            <TextInput style={styles.input} value={drDate} onChangeText={setDrDate} placeholder="Drive Date (YYYY-MM-DD)" />
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
+              <AnimatedButton
+                style={styles.primaryBtn}
+                onPress={async () => {
+                  if (!drCompany.trim() || !drRole.trim()) return;
+                  await api.createPlacementDrive({
+                    companyName: drCompany.trim(),
+                    jobTitle: drRole.trim(),
+                    packageLpa: Number(drPkg) || 8,
+                    minCgpa: Number(drCgpa) || 7,
+                    maxBacklogs: 0,
+                    driveDate: drDate
+                  });
+                  setNotice(`✅ Created placement drive for ${drCompany.trim()}`);
+                  setDrCompany(''); setDrRole('');
+                  setDriveModalOpen(false);
+                  loadAll();
+                }}
+              >
+                <Text style={styles.primaryBtnText}>Create Drive</Text>
+              </AnimatedButton>
+              <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: '#F1F5F9' }]} onPress={() => setDriveModalOpen(false)}>
+                <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };

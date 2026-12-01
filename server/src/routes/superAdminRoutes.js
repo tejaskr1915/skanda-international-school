@@ -39,10 +39,17 @@ router.post('/branches/complete', async (req, res) => {
       name,
       city,
       state,
+      pincode,
       address,
       phone,
       email,
+      affiliationNo,
+      principalName,
+      campusTimings,
       academicSession,
+      admissionStatus,
+      mediumOfInstruction,
+      facilities = [],
       institutionMode,
       syllabi = [],
       gradesOrCourses = [],
@@ -75,10 +82,19 @@ router.post('/branches/complete', async (req, res) => {
           code: normalizedCode,
           name: name.trim(),
           city: city.trim(),
+          state: state ? String(state).trim() : null,
+          pincode: pincode ? String(pincode).trim() : null,
           institutionMode: ['SCHOOL', 'COLLEGE', 'BOTH'].includes(institutionMode) ? institutionMode : 'BOTH',
           address: fullAddress,
           phone: phone || '',
-          email: email || ''
+          email: email || '',
+          affiliationNo: affiliationNo ? String(affiliationNo).trim() : null,
+          principalName: principalName ? String(principalName).trim() : null,
+          campusTimings: campusTimings ? String(campusTimings).trim() : '8:30 AM - 3:30 PM',
+          activeAcademicYear: academicSession || '2026-2027',
+          admissionStatus: admissionStatus || 'Open',
+          mediumOfInstruction: mediumOfInstruction || 'English',
+          facilities: Array.isArray(facilities) ? facilities : []
         }
       });
 
@@ -107,7 +123,7 @@ router.post('/branches/complete', async (req, res) => {
               name: String(g.name).trim(),
               institutionType: g.institutionType || 'SCHOOL',
               seatCapacity: Number(g.seatCapacity) || 40,
-              isEnabled: true
+              sections: Array.isArray(g.sections) ? g.sections : ['A', 'B']
             }
           });
         }
@@ -120,8 +136,8 @@ router.post('/branches/complete', async (req, res) => {
               branchId: branch.id,
               gradeOrCourse: String(sub.gradeOrCourse).trim(),
               name: String(sub.name).trim(),
-              isCompulsory: sub.isCompulsory !== false,
-              stream: sub.stream || null
+              category: sub.category || (sub.isCompulsory === false ? 'Elective' : 'Compulsory'),
+              isCompulsory: sub.isCompulsory !== false && sub.category !== 'Elective'
             }
           });
         }
@@ -134,9 +150,12 @@ router.post('/branches/complete', async (req, res) => {
               branchId: branch.id,
               gradeOrCourse: String(f.gradeOrCourse).trim(),
               tuitionFee: Number(f.tuitionFee) || 85000,
+              admissionFee: Number(f.admissionFee) || 15000,
+              installmentCount: Number(f.installmentCount) || 3,
               transportFee: Number(f.transportFee) || 18000,
               hostelFee: Number(f.hostelFee) || 65000,
-              libraryFee: Number(f.libraryFee) || 2500
+              libraryFee: Number(f.libraryFee) || 2500,
+              examFee: Number(f.examFee) || 3500
             }
           });
         }
@@ -205,7 +224,25 @@ router.post('/branches', async (req, res) => {
  */
 router.put('/branches/:id', async (req, res) => {
   try {
-    const { code, name, city, institutionMode, address, phone, email, isActive } = req.body || {};
+    const {
+      code,
+      name,
+      city,
+      state,
+      pincode,
+      institutionMode,
+      address,
+      phone,
+      email,
+      affiliationNo,
+      principalName,
+      campusTimings,
+      activeAcademicYear,
+      admissionStatus,
+      mediumOfInstruction,
+      facilities,
+      isActive
+    } = req.body || {};
     if (code || name) {
       const allBranches = await prisma.branch.findMany({ where: { NOT: { id: req.params.id } } });
       const duplicate = allBranches.find(
@@ -223,12 +260,31 @@ router.put('/branches/:id', async (req, res) => {
         ...(code ? { code: code.trim().toUpperCase() } : {}),
         ...(name ? { name: name.trim() } : {}),
         ...(city ? { city: city.trim() } : {}),
+        ...(state !== undefined ? { state } : {}),
+        ...(pincode !== undefined ? { pincode } : {}),
         ...(institutionMode ? { institutionMode } : {}),
         ...(address !== undefined ? { address } : {}),
         ...(phone !== undefined ? { phone } : {}),
         ...(email !== undefined ? { email } : {}),
+        ...(affiliationNo !== undefined ? { affiliationNo } : {}),
+        ...(principalName !== undefined ? { principalName } : {}),
+        ...(campusTimings !== undefined ? { campusTimings } : {}),
+        ...(activeAcademicYear !== undefined ? { activeAcademicYear } : {}),
+        ...(admissionStatus !== undefined ? { admissionStatus } : {}),
+        ...(mediumOfInstruction !== undefined ? { mediumOfInstruction } : {}),
+        ...(facilities !== undefined ? { facilities } : {}),
         ...(isActive !== undefined ? { isActive: !!isActive } : {})
       }
+    });
+    recordAuditEvent({
+      actor: req.user?.fullName || 'Super Admin',
+      role: req.user?.role || 'SUPER_ADMIN',
+      branch: branch.code,
+      branchId: branch.id,
+      institutionType: branch.institutionMode || 'BOTH',
+      module: 'Branch Config',
+      action: `Updated branch ${branch.name} (${branch.code})`,
+      status: 'UPDATED'
     });
     return res.json({ success: true, branch });
   } catch (error) {
@@ -581,14 +637,13 @@ router.delete('/branches/:id', async (req, res) => {
  */
 router.put('/grades/:id', async (req, res) => {
   try {
-    const { name, institutionType, seatCapacity, isEnabled } = req.body || {};
+    const { name, institutionType, seatCapacity } = req.body || {};
     const grade = await prisma.branchGradeOrCourse.update({
       where: { id: req.params.id },
       data: {
         ...(name !== undefined ? { name: name.trim() } : {}),
         ...(institutionType !== undefined ? { institutionType } : {}),
-        ...(seatCapacity !== undefined ? { seatCapacity: Number(seatCapacity) } : {}),
-        ...(isEnabled !== undefined ? { isEnabled: !!isEnabled } : {})
+        ...(seatCapacity !== undefined ? { seatCapacity: Number(seatCapacity) } : {})
       }
     });
     return res.json({ success: true, grade });
@@ -602,14 +657,13 @@ router.put('/grades/:id', async (req, res) => {
  */
 router.put('/subjects/:id', async (req, res) => {
   try {
-    const { gradeOrCourse, name, isCompulsory, stream } = req.body || {};
+    const { gradeOrCourse, name, isCompulsory } = req.body || {};
     const subject = await prisma.branchSubject.update({
       where: { id: req.params.id },
       data: {
         ...(gradeOrCourse !== undefined ? { gradeOrCourse: gradeOrCourse.trim() } : {}),
         ...(name !== undefined ? { name: name.trim() } : {}),
-        ...(isCompulsory !== undefined ? { isCompulsory: !!isCompulsory } : {}),
-        ...(stream !== undefined ? { stream } : {})
+        ...(isCompulsory !== undefined ? { isCompulsory: !!isCompulsory } : {})
       }
     });
     return res.json({ success: true, subject });
@@ -623,7 +677,7 @@ router.put('/subjects/:id', async (req, res) => {
  */
 router.put('/fee-structures/:id', async (req, res) => {
   try {
-    const { gradeOrCourse, tuitionFee, transportFee, hostelFee, libraryFee } = req.body || {};
+    const { gradeOrCourse, tuitionFee, transportFee, hostelFee, examFee } = req.body || {};
     const feeStructure = await prisma.branchFeeStructure.update({
       where: { id: req.params.id },
       data: {
@@ -631,7 +685,7 @@ router.put('/fee-structures/:id', async (req, res) => {
         ...(tuitionFee !== undefined ? { tuitionFee: Number(tuitionFee) } : {}),
         ...(transportFee !== undefined ? { transportFee: Number(transportFee) } : {}),
         ...(hostelFee !== undefined ? { hostelFee: Number(hostelFee) } : {}),
-        ...(libraryFee !== undefined ? { libraryFee: Number(libraryFee) } : {})
+        ...(examFee !== undefined ? { examFee: Number(examFee) } : {})
       }
     });
     return res.json({ success: true, feeStructure });
@@ -796,6 +850,38 @@ router.post('/reopen-year', async (req, res) => {
   }
 });
 
+// Shared in-memory AuditLog buffer (persisted across requests + seeded with initial governance event)
+const auditEventBuffer = [
+  {
+    id: 'seed-portal-init',
+    timestamp: new Date().toISOString(),
+    actor: 'Super Admin',
+    role: 'SUPER_ADMIN',
+    branch: 'ALL',
+    branchId: null,
+    institutionType: 'ALL',
+    module: 'RBAC & Logins',
+    action: 'Super Admin Governance Console initialized & verified',
+    status: 'VERIFIED'
+  }
+];
+
+function recordAuditEvent({ actor, role, branch, branchId, institutionType = 'ALL', module, action, status = 'SUCCESS' }) {
+  auditEventBuffer.unshift({
+    id: `aud-${Date.now()}-${Math.random().toString(36).slice(2, 7)}`,
+    timestamp: new Date().toISOString(),
+    actor: actor || 'Super Admin',
+    role: role || 'SUPER_ADMIN',
+    branch: branch || 'GLOBAL',
+    branchId: branchId || null,
+    institutionType,
+    module,
+    action,
+    status
+  });
+  if (auditEventBuffer.length > 200) auditEventBuffer.pop();
+}
+
 /**
  * GET /api/super-admin/audit-analytics
  * Live Cross-Branch Analytics & Audit Trail
@@ -804,43 +890,84 @@ router.get('/audit-analytics', async (req, res) => {
   try {
     const { branchId, institutionType = 'ALL', fromDate, toDate, category = 'All' } = req.query;
 
+    const branches = await prisma.branch.findMany({
+      select: { id: true, code: true, name: true, institutionMode: true, createdAt: true, updatedAt: true }
+    });
+    const branchMap = Object.fromEntries(branches.map((b) => [b.id, b.code]));
+
+    const rawBranch = branchId ? String(branchId).trim() : 'ALL';
+    const isAllBranches = !rawBranch || rawBranch.toUpperCase() === 'ALL' || rawBranch.toLowerCase() === 'all branches';
+    const resolvedBranch = isAllBranches
+      ? null
+      : branches.find((b) => b.id === rawBranch || b.code.toLowerCase() === rawBranch.toLowerCase());
+    const effectiveBranchId = resolvedBranch ? resolvedBranch.id : (isAllBranches ? null : rawBranch);
+
+    const normInst = String(institutionType || 'ALL').trim().toUpperCase();
+    const isAllInst = !normInst || normInst === 'ALL';
+
+    const parsedFrom = fromDate && /^\d{4}-\d{2}-\d{2}$/.test(String(fromDate).trim())
+      ? new Date(`${String(fromDate).trim()}T00:00:00.000Z`)
+      : null;
+    const parsedTo = toDate && /^\d{4}-\d{2}-\d{2}$/.test(String(toDate).trim())
+      ? new Date(`${String(toDate).trim()}T23:59:59.999Z`)
+      : null;
+
+    const dateRangeWhere = parsedFrom || parsedTo
+      ? {
+          createdAt: {
+            ...(parsedFrom ? { gte: parsedFrom } : {}),
+            ...(parsedTo ? { lte: parsedTo } : {})
+          }
+        }
+      : {};
+
     const studentWhere = {
-      ...(branchId && branchId !== 'ALL' ? { branchId: String(branchId) } : {}),
-      ...(institutionType && institutionType !== 'ALL' ? { institutionType: String(institutionType) } : {})
+      ...(effectiveBranchId ? { branchId: effectiveBranchId } : {}),
+      ...(!isAllInst ? { institutionType: normInst } : {})
     };
     const appWhere = {
-      ...(branchId && branchId !== 'ALL' ? { branchId: String(branchId) } : {}),
-      ...(institutionType && institutionType !== 'ALL' ? { institutionType: String(institutionType) } : {}),
-      ...(fromDate || toDate
-        ? {
-            createdAt: {
-              ...(fromDate ? { gte: new Date(String(fromDate)) } : {}),
-              ...(toDate ? { lte: new Date(`${String(toDate)}T23:59:59Z`) } : {})
-            }
-          }
-        : {})
+      ...(effectiveBranchId ? { branchId: effectiveBranchId } : {}),
+      ...(!isAllInst ? { institutionType: normInst } : {}),
+      ...dateRangeWhere
     };
-    const branchFilter = branchId && branchId !== 'ALL' ? { branchId: String(branchId) } : {};
+    const branchFilter = effectiveBranchId ? { branchId: effectiveBranchId } : {};
 
-    const [students, feeInvoices, applications, attendanceRecords, recentUsers, branches] = await Promise.all([
+    const [students, feeInvoices, feeTransactions, applications, attendanceRecords, recentUsers] = await Promise.all([
       prisma.studentProfile.findMany({ where: studentWhere, select: { id: true, institutionType: true, branchId: true } }),
-      prisma.feeInvoice.findMany({ where: branchFilter, select: { totalPaid: true, tuitionDue: true, transportDue: true, finesDue: true, updatedAt: true, invoiceNo: true, branchId: true } }),
+      prisma.feeInvoice.findMany({ where: branchFilter, select: { totalPaid: true, tuitionDue: true, transportDue: true, finesDue: true, createdAt: true, invoiceNo: true, branchId: true } }),
+      prisma.feeTransaction.findMany({ where: { ...branchFilter, ...dateRangeWhere }, select: { amount: true, receiptNo: true, createdAt: true, branchId: true } }),
       prisma.application.findMany({ where: appWhere, select: { id: true, applicationNo: true, status: true, institutionType: true, branchId: true, createdAt: true } }),
       prisma.attendanceRecord.findMany({ where: branchFilter, select: { status: true } }),
-      prisma.user.findMany({ where: branchFilter, orderBy: { updatedAt: 'desc' }, take: 15, include: { branch: { select: { code: true, name: true } } } }),
-      prisma.branch.findMany({ select: { id: true, code: true, name: true, updatedAt: true } })
+      prisma.user.findMany({ where: branchFilter, orderBy: { updatedAt: 'desc' }, take: 20, include: { branch: { select: { code: true, name: true } } } })
     ]);
 
-    const branchMap = Object.fromEntries(branches.map((b) => [b.id, b.code]));
-    const schoolStudents = students.filter((s) => s.institutionType === 'SCHOOL').length;
-    const collegeStudents = students.filter((s) => s.institutionType === 'COLLEGE').length;
-    const feesCollected = feeInvoices.reduce((sum, i) => sum + (i.totalPaid || 0), 0);
+    const schoolStudents = students.filter((s) => String(s.institutionType).toUpperCase() === 'SCHOOL').length;
+    const collegeStudents = students.filter((s) => String(s.institutionType).toUpperCase() === 'COLLEGE').length;
+    const txCollected = feeTransactions.reduce((sum, t) => sum + (t.amount || 0), 0);
+    const invCollected = feeInvoices.reduce((sum, i) => sum + (i.totalPaid || 0), 0);
+    const feesCollected = Math.max(txCollected, invCollected);
     const feeDues = feeInvoices.reduce((sum, i) => sum + (i.tuitionDue || 0) + (i.transportDue || 0) + (i.finesDue || 0), 0);
     const presentCount = attendanceRecords.filter((a) => a.status === 'PRESENT').length;
     const attendancePct = attendanceRecords.length > 0 ? Math.round((presentCount / attendanceRecords.length) * 100) : 96;
 
+    const rawCategory = String(category || 'All').trim().toLowerCase();
+    const matchesCategory = (mod) => {
+      if (!rawCategory || rawCategory === 'all') return true;
+      const m = String(mod || '').toLowerCase();
+      return m === rawCategory || m.includes(rawCategory) || rawCategory.includes(m);
+    };
+    const matchesDate = (ts) => {
+      if (!parsedFrom && !parsedTo) return true;
+      const d = new Date(ts);
+      if (isNaN(d.getTime())) return true;
+      if (parsedFrom && d < parsedFrom) return false;
+      if (parsedTo && d > parsedTo) return false;
+      return true;
+    };
+
     const events = [
-      ...applications.slice(0, 10).map((a) => ({
+      ...auditEventBuffer.filter((ev) => !effectiveBranchId || !ev.branchId || ev.branchId === effectiveBranchId),
+      ...applications.slice(0, 20).map((a) => ({
         id: `app-${a.id}`,
         timestamp: a.createdAt,
         actor: 'Admissions Funnel',
@@ -849,11 +976,11 @@ router.get('/audit-analytics', async (req, res) => {
         institutionType: a.institutionType || 'SCHOOL',
         module: 'Admissions',
         action: `Application ${a.applicationNo} (${a.status})`,
-        status: 'SUCCESS'
+        status: a.status
       })),
-      ...feeInvoices.slice(0, 8).map((f) => ({
+      ...feeInvoices.slice(0, 15).map((f) => ({
         id: `fee-${f.invoiceNo}`,
-        timestamp: f.updatedAt,
+        timestamp: f.createdAt,
         actor: 'Accounts Ledger',
         role: 'ACCOUNTANT',
         branch: branchMap[f.branchId] || 'GLOBAL',
@@ -862,7 +989,7 @@ router.get('/audit-analytics', async (req, res) => {
         action: `Invoice ${f.invoiceNo} • Paid ₹${f.totalPaid}`,
         status: 'VERIFIED'
       })),
-      ...recentUsers.slice(0, 8).map((u) => ({
+      ...recentUsers.slice(0, 15).map((u) => ({
         id: `usr-${u.id}`,
         timestamp: u.updatedAt,
         actor: u.fullName,
@@ -872,9 +999,23 @@ router.get('/audit-analytics', async (req, res) => {
         module: 'RBAC & Logins',
         action: `Account active (${u.email})`,
         status: u.isActive ? 'ACTIVE' : 'SUSPENDED'
-      }))
+      })),
+      ...branches
+        .filter((b) => !effectiveBranchId || b.id === effectiveBranchId)
+        .map((b) => ({
+          id: `br-${b.id}`,
+          timestamp: b.updatedAt,
+          actor: 'Super Admin',
+          role: 'SUPER_ADMIN',
+          branch: b.code,
+          institutionType: b.institutionMode || 'BOTH',
+          module: 'Branch Config',
+          action: `Campus ${b.name} (${b.code}) configured`,
+          status: 'ACTIVE'
+        }))
     ]
-      .filter((ev) => category === 'All' || ev.module === category)
+      .filter((ev) => matchesCategory(ev.module) && matchesDate(ev.timestamp))
+      .filter((ev) => isAllInst || ev.institutionType === 'ALL' || String(ev.institutionType).toUpperCase() === normInst)
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
     return res.json({

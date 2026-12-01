@@ -341,11 +341,53 @@ export const AuditAnalyticsPanel: React.FC<{ branches: any[] }> = ({ branches })
         <View style={s.row2}>
           <View style={{ flex: 1 }}>
             <Text style={s.label}>From Date</Text>
-            <TextInput style={s.input} value={fromDate} onChangeText={setFromDate} placeholder="YYYY-MM-DD" />
+            {Platform.OS === 'web' ? (
+              <input
+                type="date"
+                value={fromDate}
+                onChange={(e: any) => setFromDate(e.target.value)}
+                style={{
+                  borderWidth: 1,
+                  borderStyle: 'solid',
+                  borderColor: '#CBD5E1',
+                  borderRadius: 10,
+                  padding: '9px 12px',
+                  fontSize: 13,
+                  color: '#0F172A',
+                  backgroundColor: '#FFFFFF',
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  outline: 'none'
+                }}
+              />
+            ) : (
+              <TextInput style={s.input} value={fromDate} onChangeText={setFromDate} placeholder="YYYY-MM-DD" />
+            )}
           </View>
           <View style={{ flex: 1 }}>
             <Text style={s.label}>To Date</Text>
-            <TextInput style={s.input} value={toDate} onChangeText={setToDate} placeholder="YYYY-MM-DD" />
+            {Platform.OS === 'web' ? (
+              <input
+                type="date"
+                value={toDate}
+                onChange={(e: any) => setToDate(e.target.value)}
+                style={{
+                  borderWidth: 1,
+                  borderStyle: 'solid',
+                  borderColor: '#CBD5E1',
+                  borderRadius: 10,
+                  padding: '9px 12px',
+                  fontSize: 13,
+                  color: '#0F172A',
+                  backgroundColor: '#FFFFFF',
+                  width: '100%',
+                  boxSizing: 'border-box',
+                  outline: 'none'
+                }}
+              />
+            ) : (
+              <TextInput style={s.input} value={toDate} onChangeText={setToDate} placeholder="YYYY-MM-DD" />
+            )}
           </View>
         </View>
 
@@ -375,7 +417,7 @@ export const AuditAnalyticsPanel: React.FC<{ branches: any[] }> = ({ branches })
           <View style={{ flex: 2 }}>
             <Text style={s.label}>Action Category</Text>
             <View style={s.chipRow}>
-              {['All', 'Admissions', 'Fees & Payments', 'RBAC & Logins'].map((cat) => (
+              {['All', 'Admissions', 'Fees & Payments', 'RBAC & Logins', 'Branch Config'].map((cat) => (
                 <TouchableOpacity key={cat} style={[s.chip, category === cat && s.chipActive]} onPress={() => setCategory(cat)}>
                   <Text style={[s.chipText, category === cat && s.chipTextActive]}>{cat}</Text>
                 </TouchableOpacity>
@@ -415,19 +457,21 @@ export const AuditAnalyticsPanel: React.FC<{ branches: any[] }> = ({ branches })
         {events.length === 0 ? (
           <Text style={s.sub}>No audit events match the selected filters.</Text>
         ) : (
-          events.map((ev) => (
-            <View key={ev.id} style={s.auditRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>{ev.action}</Text>
-                <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                  {new Date(ev.timestamp).toLocaleString()} • {ev.actor} ({ev.role}) • Branch: {ev.branch} • Module: {ev.module}
-                </Text>
+          <ScrollView nestedScrollEnabled style={{ maxHeight: 320 }}>
+            {events.map((ev) => (
+              <View key={ev.id} style={s.auditRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>{ev.action}</Text>
+                  <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                    {new Date(ev.timestamp).toLocaleString()} • {ev.actor} ({ev.role}) • Branch: {ev.branch} • Module: {ev.module}
+                  </Text>
+                </View>
+                <View style={s.badge}>
+                  <Text style={s.badgeText}>{ev.status}</Text>
+                </View>
               </View>
-              <View style={s.badge}>
-                <Text style={s.badgeText}>{ev.status}</Text>
-              </View>
-            </View>
-          ))
+            ))}
+          </ScrollView>
         )}
       </View>
     </View>

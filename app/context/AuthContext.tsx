@@ -120,8 +120,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const navigateTo = (route: string, options?: { replace?: boolean }) => {
     // CRITICAL NAVIGATION GUARD:
     // If application is already SUBMITTED / not DRAFT, block navigating to /apply or wizard steps
+    const routePath = (route || '/').split('?')[0];
     if (user && application && application.status !== 'DRAFT') {
-      if (route === '/apply' || route.startsWith('/apply/step/')) {
+      if (routePath === '/apply' || routePath.startsWith('/apply/step/')) {
         route = '/student/dashboard';
         options = { ...options, replace: true };
       }

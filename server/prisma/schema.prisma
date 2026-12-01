@@ -102,20 +102,29 @@ model Application {
 // ============================================================================
 
 model Branch {
-  id              String   @id @default(uuid()) @db.Char(36)
-  code            String   @unique @db.VarChar(32)
-  name            String   @db.VarChar(255)
-  city            String   @db.VarChar(100)
-  institutionMode String   @default("BOTH") @db.VarChar(32) // SCHOOL, COLLEGE, BOTH
-  address         String?  @db.VarChar(500)
-  phone           String?  @db.VarChar(32)
-  email           String?  @db.VarChar(255)
-  maxStudentBookLimit Int  @default(3)
-  maxFacultyBookLimit Int  @default(5)
-  libraryFinePerDay   Int  @default(10)
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                  String   @id @default(uuid()) @db.Char(36)
+  code                String   @unique @db.VarChar(32)
+  name                String   @db.VarChar(255)
+  city                String   @db.VarChar(100)
+  state               String?  @db.VarChar(100)
+  pincode             String?  @db.VarChar(16)
+  institutionMode     String   @default("BOTH") @db.VarChar(32) // SCHOOL, COLLEGE, BOTH
+  address             String?  @db.VarChar(500)
+  phone               String?  @db.VarChar(32)
+  email               String?  @db.VarChar(255)
+  affiliationNo       String?  @db.VarChar(100)
+  principalName       String?  @db.VarChar(150)
+  campusTimings       String?  @db.VarChar(100)
+  activeAcademicYear  String   @default("2026-2027") @db.VarChar(32)
+  admissionStatus     String   @default("Open") @db.VarChar(32)
+  mediumOfInstruction String?  @db.VarChar(150)
+  facilities          Json?
+  maxStudentBookLimit Int      @default(3)
+  maxFacultyBookLimit Int      @default(5)
+  libraryFinePerDay   Int      @default(10)
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
   academicYears   AcademicYear[]
   syllabi         BranchSyllabus[]
@@ -180,6 +189,7 @@ model BranchSubject {
   branchId        String   @db.Char(36)
   gradeOrCourse   String   @db.VarChar(100)
   name            String   @db.VarChar(150)
+  category        String   @default("Compulsory") @db.VarChar(32) // Compulsory | Language | Elective
   isCompulsory    Boolean  @default(true)
 
   branch          Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
@@ -189,14 +199,17 @@ model BranchSubject {
 }
 
 model BranchFeeStructure {
-  id            String   @id @default(uuid()) @db.Char(36)
-  branchId      String   @db.Char(36)
-  gradeOrCourse String   @db.VarChar(100)
-  tuitionFee    Int      @default(85000)
-  transportFee  Int      @default(18000)
-  hostelFee     Int      @default(65000)
-  examFee       Int      @default(3500)
-  lateFineDaily Int      @default(50)
+  id               String   @id @default(uuid()) @db.Char(36)
+  branchId         String   @db.Char(36)
+  gradeOrCourse    String   @db.VarChar(100)
+  tuitionFee       Int      @default(85000)
+  admissionFee     Int      @default(15000)
+  installmentCount Int      @default(3)
+  transportFee     Int      @default(18000)
+  hostelFee        Int      @default(65000)
+  libraryFee       Int      @default(2500)
+  examFee          Int      @default(3500)
+  lateFineDaily    Int      @default(50)
 
   branch        Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
@@ -1124,6 +1137,9 @@ model AlumniProfile {
   department     String   @db.VarChar(100)
   company        String   @db.VarChar(150)
   roleTitle      String   @db.VarChar(150)
+  photoUrl       String?  @db.VarChar(500)
+  story          String?  @db.Text
+  isPublished    Boolean  @default(true)
   status         String   @default("PENDING") @db.VarChar(24) // PENDING, VERIFIED
   createdAt      DateTime @default(now())
 

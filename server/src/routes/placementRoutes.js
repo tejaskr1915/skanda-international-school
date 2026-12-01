@@ -20,21 +20,59 @@ router.get('/alumni', async (req, res) => {
 router.post('/alumni', async (req, res) => {
   try {
     const branchId = req.portalUser.branchId || (await resolveBranchId(req));
-    const { fullName, email, graduationYear, department, company, roleTitle } = req.body;
-    if (!fullName || !email || !graduationYear) return res.status(400).json({ success: false, message: 'fullName, email, graduationYear required.' });
+    const { fullName, email, graduationYear, department, company, roleTitle, photoUrl, story, isPublished } = req.body;
+    if (!fullName || !graduationYear) return res.status(400).json({ success: false, message: 'fullName and graduationYear required.' });
+    const safeEmail = email && email.trim()
+      ? email.trim().toLowerCase()
+      : `${fullName.trim().toLowerCase().replace(/[^a-z0-9]/g, '.')}.${Date.now()}@alumni.skanda.edu.in`;
     const profile = await prisma.alumniProfile.create({
       data: {
         branchId,
         fullName: fullName.trim(),
-        email: email.trim().toLowerCase(),
+        email: safeEmail,
         graduationYear: Number(graduationYear),
         department: department || 'CSE',
         company: company || 'Tech Partner',
         roleTitle: roleTitle || 'Engineer',
-        status: 'PENDING'
+        photoUrl: photoUrl || null,
+        story: story || null,
+        isPublished: isPublished !== false,
+        status: ['ADMIN', 'SUPER_ADMIN', 'PLACEMENT_OFFICER'].includes(req.portalUser?.role) ? 'VERIFIED' : 'PENDING'
       }
     });
     res.status(201).json({ success: true, profile });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.put('/alumni/:id', requireRole(...PLACEMENT_ROLES), async (req, res) => {
+  try {
+    const { fullName, graduationYear, department, company, roleTitle, photoUrl, story, isPublished, status } = req.body || {};
+    const profile = await prisma.alumniProfile.update({
+      where: { id: req.params.id },
+      data: {
+        ...(fullName ? { fullName: fullName.trim() } : {}),
+        ...(graduationYear ? { graduationYear: Number(graduationYear) } : {}),
+        ...(department ? { department } : {}),
+        ...(company ? { company } : {}),
+        ...(roleTitle ? { roleTitle } : {}),
+        ...(photoUrl !== undefined ? { photoUrl } : {}),
+        ...(story !== undefined ? { story } : {}),
+        ...(isPublished !== undefined ? { isPublished: !!isPublished } : {}),
+        ...(status ? { status } : {})
+      }
+    });
+    res.json({ success: true, profile });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.delete('/alumni/:id', requireRole(...PLACEMENT_ROLES), async (req, res) => {
+  try {
+    await prisma.alumniProfile.delete({ where: { id: req.params.id } });
+    res.json({ success: true, id: req.params.id });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

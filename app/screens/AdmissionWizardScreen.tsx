@@ -67,6 +67,21 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
   const [s3WaitlistConfirmed, setS3WaitlistConfirmed] = useState<boolean>(false);
   const [errors, setErrors] = useState<Record<string, string>>({});
 
+  // Pre-selected Campus Branch (from URL ?branchId=... or localStorage or saved application)
+  const [selectedBranchId, setSelectedBranchId] = useState<string>(() => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const q = new URLSearchParams(window.location.search).get('branchId');
+      if (q) {
+        window.localStorage.setItem('skanda_preselected_branch_id', q);
+        return q;
+      }
+      const saved = window.localStorage.getItem('skanda_preselected_branch_id');
+      if (saved) return saved;
+    }
+    return application?.branchId || '';
+  });
+  const [branchConfig, setBranchConfig] = useState<any>(null);
+
   const clearError = (field: string) => {
     setErrors(prev => {
       if (!prev[field]) return prev;
@@ -231,6 +246,30 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
   const [s9TcUploaded, setS9TcUploaded] = useState<boolean>(!!application?.documents?.tc);
   const [s9Declaration, setS9Declaration] = useState<boolean>(false);
   const [submissionSuccess, setSubmissionSuccess] = useState<boolean>(false);
+
+  // Load branch-specific configuration when selectedBranchId is set
+  useEffect(() => {
+    if (application?.branchId && !selectedBranchId) {
+      setSelectedBranchId(application.branchId);
+      if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        window.localStorage.setItem('skanda_preselected_branch_id', application.branchId);
+      }
+      return;
+    }
+    if (!selectedBranchId) {
+      setBranchConfig(null);
+      return;
+    }
+    let mounted = true;
+    api.getPublicBranchConfig(selectedBranchId).then((res) => {
+      if (!mounted || !res?.success || !res.branch) return;
+      setBranchConfig(res.branch);
+      const mode = res.branch.institutionMode;
+      if (mode === 'SCHOOL') setS2Type('SCHOOL');
+      else if (mode === 'COLLEGE') setS2Type('COLLEGE');
+    }).catch(() => {});
+    return () => { mounted = false; };
+  }, [selectedBranchId, application?.branchId]);
 
   // Load initial academic metadata
   useEffect(() => {
@@ -677,7 +716,10 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
     else setSavingDraft(true);
 
     try {
-      const res = await api.saveStep(stepNum, payload);
+      const res = await api.saveStep(stepNum, {
+        ...payload,
+        ...(selectedBranchId ? { branchId: selectedBranchId } : {})
+      });
       if (res.success) {
         updateApplicationLocally(res.application);
         setStatusMessage({ text: `Step ${stepNum} auto-saved successfully.`, type: 'success' });
@@ -916,6 +958,31 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
             }}
             maxUnlockedStep={user ? Math.max(currentStep, application?.currentStep || 1) : 1}
           />
+
+          {/* Selected Campus Branch Banner */}
+          {branchConfig && (
+            <View style={{
+              backgroundColor: '#EFF6FF',
+              borderColor: '#BFDBFE',
+              borderWidth: 1,
+              borderRadius: 12,
+              paddingHorizontal: 16,
+              paddingVertical: 11,
+              marginBottom: 16,
+              flexDirection: 'row',
+              alignItems: 'center',
+              justifyContent: 'space-between',
+              flexWrap: 'wrap',
+              gap: 8
+            }}>
+              <Text style={{ color: '#1E3A8A', fontSize: 13.5, fontWeight: '700' }}>
+                🏫 Applying to: {branchConfig.name} • {branchConfig.institutionMode} • {branchConfig.city}
+              </Text>
+              <Text style={{ color: '#1D4ED8', fontSize: 12, fontWeight: '600' }}>
+                Campus Code: {branchConfig.code}
+              </Text>
+            </View>
+          )}
 
           {/* Status / Alert Banner */}
           {statusMessage && (
@@ -1206,6 +1273,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
 
               {/* School / College Selector Cards */}
               <View style={styles.cardSelectorRow}>
+                {(!branchConfig || branchConfig.institutionMode !== 'COLLEGE') && (
                 <TouchableOpacity
                   style={[styles.typeCard, s2Type === 'SCHOOL' && styles.typeCardActive, errors.s2Type && styles.inputError]}
                   onPress={() => {
@@ -1221,7 +1289,9 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                   <Text style={styles.typeSub}>Nursery to Grade 12 (CBSE / ICSE / State)</Text>
                   {s2Type === 'SCHOOL' && <View style={styles.typeCheck}><Text style={styles.typeCheckText}>✓ Selected</Text></View>}
                 </TouchableOpacity>
+                )}
 
+                {(!branchConfig || branchConfig.institutionMode !== 'SCHOOL') && (
                 <TouchableOpacity
                   style={[styles.typeCard, s2Type === 'COLLEGE' && styles.typeCardActive, errors.s2Type && styles.inputError]}
                   onPress={() => {
@@ -1237,6 +1307,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                   <Text style={styles.typeSub}>Undergraduate Degree Programmes</Text>
                   {s2Type === 'COLLEGE' && <View style={styles.typeCheck}><Text style={styles.typeCheckText}>✓ Selected</Text></View>}
                 </TouchableOpacity>
+                )}
               </View>
               {errors.s2Type && (
                 <Text style={[styles.inlineErrorText, { marginBottom: 10 }]}>⚠️ {errors.s2Type}</Text>
@@ -1323,7 +1394,36 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                   </View>
 
                   <View style={styles.boardCardsGrid}>
-                    {collegeDepartments.map((dept) => {
+                    {(branchConfig?.syllabi?.some((s: any) => s.institutionType === 'COLLEGE' && s.isEnabled)
+                      ? branchConfig.syllabi
+                          .filter((s: any) => s.institutionType === 'COLLEGE' && s.isEnabled)
+                          .map((s: any) => {
+                            const matched = collegeDepartments.find(
+                              (d) =>
+                                d.name.toLowerCase().includes(s.name.toLowerCase()) ||
+                                s.name.toLowerCase().includes(d.id.toLowerCase())
+                            );
+                            const branchCourse = (branchConfig.gradesOrCourses || []).find(
+                              (g: any) => g.institutionType === 'COLLEGE'
+                            );
+                            const branchFee = (branchConfig.feeStructures || []).find(
+                              (f: any) => f.gradeOrCourse === branchCourse?.name
+                            ) || branchConfig.feeStructures?.[0];
+                            return (
+                              matched || {
+                                id: s.id,
+                                name: s.name,
+                                degree: branchCourse?.name || s.name,
+                                seatsLeft: branchCourse?.seatCapacity || 40,
+                                annualFee: branchFee ? `₹${Number(branchFee.tuitionFee).toLocaleString('en-IN')}` : '₹1,25,000',
+                                badge: `${branchCourse?.seatCapacity || 40} Seats Left`,
+                                badgeTone: 'green',
+                                highlights: [`Configured for ${branchConfig.name}`]
+                              }
+                            );
+                          })
+                      : collegeDepartments
+                    ).map((dept: any) => {
                       const isSelected = s3Department === dept.name;
                       return (
                         <TouchableOpacity
@@ -1390,9 +1490,24 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                     </Text>
                   </View>
 
-                  {/* 3 Board Cards */}
+                  {/* Dynamic Branch-Filtered School Board Cards */}
                   <View style={styles.boardCardsGrid}>
+                    {(() => {
+                      const enabledSchoolBoards = (branchConfig?.syllabi || [])
+                        .filter((s: any) => s.institutionType === 'SCHOOL' && s.isEnabled)
+                        .map((s: any) => String(s.name).toUpperCase());
+                      const showBoard = (key: string) =>
+                        !branchConfig || enabledSchoolBoards.length === 0 || enabledSchoolBoards.some((b: string) => b.includes(key));
+                      const branchSeats = (branchConfig?.gradesOrCourses || [])
+                        .filter((g: any) => g.institutionType === 'SCHOOL')
+                        .reduce((sum: number, g: any) => sum + (g.seatCapacity || 0), 0);
+                      const branchFee = branchConfig?.feeStructures?.[0]?.tuitionFee;
+                      const formattedFee = branchFee ? `₹${Number(branchFee).toLocaleString('en-IN')}` : null;
+
+                      return (
+                        <>
                     {/* CBSE */}
+                    {showBoard('CBSE') && (
                     <TouchableOpacity
                       style={[styles.boardCard, s3Board === 'CBSE' && styles.boardCardActive, errors.s3Board && styles.inputError]}
                       onPress={() => {
@@ -1405,13 +1520,13 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                       <View style={styles.boardTopRow}>
                         <Text style={styles.boardPill}>CBSE</Text>
                         <View style={styles.seatBadgeGreen}>
-                          <Text style={styles.seatBadgeTextGreen}>34 Seats Left</Text>
+                          <Text style={styles.seatBadgeTextGreen}>{branchSeats > 0 ? `${branchSeats} Seats Left` : '34 Seats Left'}</Text>
                         </View>
                       </View>
                       <Text style={styles.boardName}>Central Board of Secondary Education</Text>
                       <Text style={styles.boardSpecs}>• Classes: Nursery to Grade 12</Text>
                       <Text style={styles.boardSpecs}>• Medium: English</Text>
-                      <Text style={styles.boardSpecs}>• Annual Fee: ₹85,000</Text>
+                      <Text style={styles.boardSpecs}>• Annual Fee: {formattedFee || '₹85,000'}</Text>
                       <TouchableOpacity
                         style={styles.viewCurriculumBtn}
                         onPress={() => {
@@ -1422,8 +1537,10 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                         <Text style={styles.viewCurriculumText}>📖 View CBSE Curriculum & Books ➜</Text>
                       </TouchableOpacity>
                     </TouchableOpacity>
+                    )}
 
                     {/* ICSE / ISC */}
+                    {showBoard('ICSE') && (
                     <TouchableOpacity
                       style={[styles.boardCard, s3Board === 'ICSE_ISC' && styles.boardCardActive, errors.s3Board && styles.inputError]}
                       onPress={() => {
@@ -1436,13 +1553,13 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                       <View style={styles.boardTopRow}>
                         <Text style={styles.boardPill}>ICSE / ISC</Text>
                         <View style={styles.seatBadgeAmber}>
-                          <Text style={styles.seatBadgeTextAmber}>8 Seats Left</Text>
+                          <Text style={styles.seatBadgeTextAmber}>{branchSeats > 0 ? `${branchSeats} Seats Left` : '8 Seats Left'}</Text>
                         </View>
                       </View>
                       <Text style={styles.boardName}>Council for Indian School Certificate</Text>
                       <Text style={styles.boardSpecs}>• Classes: Grade 1 to 12</Text>
                       <Text style={styles.boardSpecs}>• Medium: English</Text>
-                      <Text style={styles.boardSpecs}>• Annual Fee: ₹1,10,000</Text>
+                      <Text style={styles.boardSpecs}>• Annual Fee: {formattedFee || '₹1,10,000'}</Text>
                       <TouchableOpacity
                         style={styles.viewCurriculumBtn}
                         onPress={() => {
@@ -1453,8 +1570,10 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                         <Text style={styles.viewCurriculumText}>📖 View ICSE Curriculum & Books ➜</Text>
                       </TouchableOpacity>
                     </TouchableOpacity>
+                    )}
 
                     {/* State Board */}
+                    {showBoard('STATE') && (
                     <TouchableOpacity
                       style={[styles.boardCard, s3Board === 'STATE' && styles.boardCardActive, errors.s3Board && styles.inputError]}
                       onPress={() => {
@@ -1472,7 +1591,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                       <Text style={styles.boardName}>Karnataka State Education Board</Text>
                       <Text style={styles.boardSpecs}>• Classes: Grade 1 to 10</Text>
                       <Text style={styles.boardSpecs}>• Medium: English / Kannada</Text>
-                      <Text style={styles.boardSpecs}>• Annual Fee: ₹48,000</Text>
+                      <Text style={styles.boardSpecs}>• Annual Fee: {formattedFee || '₹48,000'}</Text>
                       <TouchableOpacity
                         style={styles.viewCurriculumBtn}
                         onPress={() => {
@@ -1483,6 +1602,10 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                         <Text style={styles.viewCurriculumText}>📖 View State Curriculum & Books ➜</Text>
                       </TouchableOpacity>
                     </TouchableOpacity>
+                    )}
+                        </>
+                      );
+                    })()}
                   </View>
 
                   {errors.s3Board && (
@@ -1552,23 +1675,55 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                 </Text>
               </View>
 
+              {/* Branch-Configured Class / Course Selector */}
+              {branchConfig?.gradesOrCourses?.some((g: any) => g.institutionType === s2Type) && (
+                <View style={styles.subjectBox}>
+                  <Text style={styles.subjectBoxTitle}>
+                    🏫 Available {s2Type === 'COLLEGE' ? 'Degree Courses' : 'Classes'} at {branchConfig.name}
+                  </Text>
+                  <View style={styles.radioGroup}>
+                    {branchConfig.gradesOrCourses
+                      .filter((g: any) => g.institutionType === s2Type)
+                      .map((g: any) => (
+                        <TouchableOpacity
+                          key={g.id}
+                          style={[styles.radioPill, s2Class === g.name && styles.radioPillActive]}
+                          onPress={() => setS2Class(g.name)}
+                        >
+                          <Text style={[styles.radioText, s2Class === g.name && styles.radioTextActive]}>
+                            {g.name} ({g.seatCapacity} seats)
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                  </View>
+                </View>
+              )}
+
               {/* Compulsory / Core Semester Subjects */}
               <View style={styles.subjectBox}>
                 <Text style={styles.subjectBoxTitle}>
                   {s2Type === 'COLLEGE' ? '🎓 Core Semester Papers (Mandatory)' : '📚 Core Compulsory Subjects'}
                 </Text>
                 <View style={styles.subjectChipsRow}>
-                  {(s4SubjectsData?.compulsory || [
-                    'English Language & Literature',
-                    'Mathematics Standard',
-                    'Science (Physics, Chemistry, Biology)',
-                    'Social Science',
-                    'Information Technology & AI'
-                  ]).map((subj: string, i: number) => (
-                    <View key={i} style={styles.subjectBadge}>
-                      <Text style={styles.subjectBadgeText}>✓ {subj}</Text>
-                    </View>
-                  ))}
+                  {(() => {
+                    const branchMatchedSubjects = (branchConfig?.subjects || [])
+                      .filter((sub: any) => !s2Class || sub.gradeOrCourse === s2Class)
+                      .map((sub: any) => sub.name);
+                    const list = branchMatchedSubjects.length > 0
+                      ? branchMatchedSubjects
+                      : (s4SubjectsData?.compulsory || [
+                          'English Language & Literature',
+                          'Mathematics Standard',
+                          'Science (Physics, Chemistry, Biology)',
+                          'Social Science',
+                          'Information Technology & AI'
+                        ]);
+                    return list.map((subj: string, i: number) => (
+                      <View key={i} style={styles.subjectBadge}>
+                        <Text style={styles.subjectBadgeText}>✓ {subj}</Text>
+                      </View>
+                    ));
+                  })()}
                 </View>
               </View>
 
