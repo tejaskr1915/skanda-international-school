@@ -261,6 +261,24 @@ class ApiService {
   async createBranch(payload: any) {
     return this.portalRequest('/super-admin/branches', { method: 'POST', body: JSON.stringify(payload) });
   }
+  async createCompleteBranch(payload: any) {
+    return this.portalRequest('/super-admin/branches/complete', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async getGlobalSettings() {
+    return this.portalRequest('/super-admin/global-settings');
+  }
+  async saveGlobalSettings(payload: any) {
+    return this.portalRequest('/super-admin/global-settings', { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async reopenAcademicYear(payload: { branchId?: string; academicYearName?: string; reason: string }) {
+    return this.portalRequest('/super-admin/reopen-year', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async getAuditAnalytics(params: { branchId?: string; institutionType?: string; fromDate?: string; toDate?: string; category?: string }) {
+    const qs = new URLSearchParams(
+      Object.entries(params).filter(([, v]) => v !== undefined && v !== '') as [string, string][]
+    ).toString();
+    return this.portalRequest(`/super-admin/audit-analytics${qs ? `?${qs}` : ''}`);
+  }
   async updateBranch(id: string, payload: any) {
     return this.portalRequest(`/super-admin/branches/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
   }

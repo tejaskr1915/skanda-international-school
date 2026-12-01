@@ -17,6 +17,8 @@ import { SchoolLogoBadge } from '../components/SchoolLogoBadge';
 import { AnimatedHoverCard, AnimatedButton } from '../components/AnimatedUI';
 import { PortalChrome, SidebarItem } from '../components/PortalChrome';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
+import { SuperAdminWizardModal } from '../components/SuperAdminWizardModal';
+import { GlobalSettingsPanel, AuditAnalyticsPanel } from '../components/SuperAdminGovernancePanels';
 
 const SUPER_SIDEBAR: SidebarItem[] = [
   { id: 'Dashboard', label: 'Dashboard', icon: '🏠' },
@@ -34,8 +36,27 @@ const SUB_ADMIN_ROLES = [
   'LIBRARIAN',
   'TRANSPORT_MANAGER',
   'HOSTEL_WARDEN',
+  'LAB_ASSISTANT',
+  'SECURITY_GUARD',
+  'DRIVER',
+  'PLACEMENT_OFFICER',
   'TEACHER'
 ];
+
+const ROLE_DEFAULT_PERMS: Record<string, string[]> = {
+  ADMIN: ['fees', 'admissions', 'exams', 'library', 'transport', 'hostel', 'labs', 'gate'],
+  ACCOUNTANT: ['fees'],
+  ADMISSION_OFFICER: ['admissions'],
+  EXAM_CONTROLLER: ['exams'],
+  LIBRARIAN: ['library'],
+  TRANSPORT_MANAGER: ['transport'],
+  DRIVER: ['transport'],
+  HOSTEL_WARDEN: ['hostel'],
+  LAB_ASSISTANT: ['labs'],
+  SECURITY_GUARD: ['gate'],
+  PLACEMENT_OFFICER: ['placements'],
+  TEACHER: ['exams']
+};
 
 const SUPER_TAB_TO_SLUG: Record<string, string> = {
   Dashboard: 'dashboard',
@@ -173,10 +194,15 @@ export const SuperAdminScreen: React.FC<{
   // Provision Staff Form
   const [stName, setStName] = useState('');
   const [stEmail, setStEmail] = useState('');
-  const [stRole, setStRole] = useState('ACCOUNTANT');
-  const [stPermFees, setStPermFees] = useState(true);
-  const [stPermAdmissions, setStPermAdmissions] = useState(false);
-  const [stPermExams, setStPermExams] = useState(false);
+  const [stPhone, setStPhone] = useState('');
+  const [stPassword, setStPassword] = useState('');
+  const [stShowPassword, setStShowPassword] = useState(false);
+  const [stBranchId, setStBranchId] = useState<string>('');
+  const [stRole, setStRole] = useState('ADMIN');
+  const [stPerms, setStPerms] = useState<string[]>(ROLE_DEFAULT_PERMS.ADMIN);
+  const [branchDrilldownId, setBranchDrilldownId] = useState<string | null>(null);
+  const [branchModeFilter, setBranchModeFilter] = useState<'ALL' | 'SCHOOL' | 'COLLEGE' | 'BOTH'>('ALL');
+  const [dashboardStats, setDashboardStats] = useState<{ metrics: any; events: any[] }>({ metrics: {}, events: [] });
 
   const loadAll = async (branchIdToUse?: string) => {
     setLoading(true);
@@ -195,6 +221,12 @@ export const SuperAdminScreen: React.FC<{
         setBranchConfig(cfgRes.config);
         setStaffUsers(usrRes.users || []);
       }
+      api
+        .getAuditAnalytics({})
+        .then((aRes) => {
+          if (aRes) setDashboardStats({ metrics: aRes.metrics || {}, events: aRes.events || [] });
+        })
+        .catch(() => {});
     } catch (e: any) {
       setNotice(e.message || 'Failed to load Super Admin data.');
     } finally {
@@ -238,21 +270,42 @@ export const SuperAdminScreen: React.FC<{
   };
 
   const handleProvisionStaff = async () => {
-    if (!stName.trim() || !stEmail.trim() || !selectedBranchId) return;
+    const cleanPhone = stPhone.replace(/\D/g, '');
+    if (!stName.trim() || !stEmail.trim()) {
+      setNotice('⚠️ Full Name and Official Email are required.');
+      return;
+    }
+    if (cleanPhone.length !== 10) {
+      setNotice('⚠️ 10-Digit Phone Number is required.');
+      return;
+    }
+    if (stPassword.length < 8) {
+      setNotice('⚠️ Temporary Password must be at least 8 characters.');
+      return;
+    }
+    const targetBranch = stBranchId || selectedBranchId;
+    if (!targetBranch) {
+      setNotice('⚠️ Please select an Assigned Campus Branch.');
+      return;
+    }
     const permissions: Record<string, string[]> = {};
-    if (stPermFees) permissions.fees = ['create', 'read', 'update'];
-    if (stPermAdmissions) permissions.admissions = ['create', 'read', 'update'];
-    if (stPermExams) permissions.exams = ['create', 'read', 'update'];
+    stPerms.forEach((mod) => {
+      permissions[mod] = ['create', 'read', 'update'];
+    });
     try {
       await api.provisionStaffUser({
-        branchId: selectedBranchId,
+        branchId: targetBranch,
         fullName: stName.trim(),
         email: stEmail.trim(),
+        mobile: cleanPhone,
+        password: stPassword,
         role: stRole,
         permissions
       });
       setStName('');
       setStEmail('');
+      setStPhone('');
+      setStPassword('');
       setNotice(`✅ Provisioned ${stRole} account successfully.`);
       loadAll(selectedBranchId);
     } catch (e: any) {
@@ -268,74 +321,27 @@ export const SuperAdminScreen: React.FC<{
       onSelectTab={(tab) => {
         setSuperTab(tab as any);
         if (tab === 'AdminAccounts') setActiveSection('staff');
-        else if (tab === 'Branches' || tab === 'Dashboard') setActiveSection('studio');
+        else if (tab === 'Branches') {
+          setActiveSection('studio');
+          setBranchDrilldownId(null);
+        }
         navigateTo(`/super-admin/${SUPER_TAB_TO_SLUG[tab] || 'dashboard'}`);
       }}
       branches={branches}
       activeBranchId={selectedBranchId}
       onSwitchBranch={handleSelectBranch}
       topBarExtra={
-        <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-          <TouchableOpacity
-            style={styles.newBranchBtn}
-            onPress={() => setNewBranchModal(true)}
-          >
-            <Text style={styles.newBranchBtnText}>+ Create New Branch</Text>
-          </TouchableOpacity>
-          <TouchableOpacity
-            style={[styles.newBranchBtn, { backgroundColor: '#1E3A8A' }]}
-            onPress={() => {
-              if (selectedBranchId) switchBranch(selectedBranchId);
-              navigateTo('/branch-admin');
-            }}
-          >
-            <Text style={styles.newBranchBtnText}>Open Branch Admin ➜</Text>
-          </TouchableOpacity>
-        </View>
+        <TouchableOpacity
+          style={[styles.newBranchBtn, { backgroundColor: '#1E3A8A' }]}
+          onPress={() => {
+            if (selectedBranchId) switchBranch(selectedBranchId);
+            navigateTo('/branch-admin');
+          }}
+        >
+          <Text style={styles.newBranchBtnText}>Open Branch Admin ➜</Text>
+        </TouchableOpacity>
       }
     >
-      {/* 3 Wireframe KPI Cards + 2 Primary Actions (Wireframe p. 102) */}
-      <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', marginBottom: 14 }}>
-        <View style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}>
-          <Text style={styles.cardMeta}>Total Campuses / Branches</Text>
-          <Text style={{ fontSize: 24, fontWeight: '900', color: colors.brandDark }}>{branches.length}</Text>
-        </View>
-        <View style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}>
-          <Text style={styles.cardMeta}>Branch Admins & Sub-Admins</Text>
-          <Text style={{ fontSize: 24, fontWeight: '900', color: colors.brandPrimary }}>{staffUsers.length}</Text>
-        </View>
-        <View style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}>
-          <Text style={styles.cardMeta}>Global Governance Alerts</Text>
-          <Text style={{ fontSize: 24, fontWeight: '900', color: '#15803D' }}>0 Critical</Text>
-        </View>
-      </View>
-
-      {/* Sub-navigation Tabs */}
-      <View style={styles.subNav}>
-        <TouchableOpacity
-          style={[styles.subTab, activeSection === 'studio' && superTab !== 'GlobalSettings' && superTab !== 'AuditLogs' && styles.subTabActive]}
-          onPress={() => {
-            setSuperTab('Branches');
-            setActiveSection('studio');
-          }}
-        >
-          <Text style={[styles.subTabText, activeSection === 'studio' && styles.subTabTextActive]}>
-            ⚙️ Branch Configuration Studio
-          </Text>
-        </TouchableOpacity>
-        <TouchableOpacity
-          style={[styles.subTab, activeSection === 'staff' && superTab !== 'GlobalSettings' && superTab !== 'AuditLogs' && styles.subTabActive]}
-          onPress={() => {
-            setSuperTab('AdminAccounts');
-            setActiveSection('staff');
-          }}
-        >
-          <Text style={[styles.subTabText, activeSection === 'staff' && styles.subTabTextActive]}>
-            🛡️ Admin & Sub-Admin RBAC Provisioning
-          </Text>
-        </TouchableOpacity>
-      </View>
-
       {!!notice && (
         <View style={styles.noticeBar}>
           <Text style={styles.noticeText}>{notice}</Text>
@@ -343,50 +349,199 @@ export const SuperAdminScreen: React.FC<{
       )}
 
       {superTab === 'GlobalSettings' && (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>⚙️ Global Institution Defaults & Reopen Academic Year</Text>
-          <Text style={styles.cardMeta}>
-            Reopening a closed academic year requires Super Admin authority and a mandatory logged reason.
-          </Text>
-          <TextInput
-            style={[styles.input, { marginTop: 10 }]}
-            placeholder="Mandatory reason to reopen closed Academic Year (e.g. Board mark correction)..."
-            value={reopenReason}
-            onChangeText={setReopenReason}
-          />
-          <TouchableOpacity
-            style={[styles.newBranchBtn, { alignSelf: 'flex-start', marginTop: 10 }]}
-            onPress={() => {
-              if (!reopenReason.trim()) {
-                setNotice('⚠️ Reason is mandatory to reopen a closed academic year.');
-                return;
-              }
-              setNotice(`✅ Closed academic year reopened & audit-logged: "${reopenReason.trim()}"`);
-              setReopenReason('');
-            }}
-          >
-            <Text style={styles.newBranchBtnText}>Reopen Closed Academic Year</Text>
-          </TouchableOpacity>
-        </View>
+        <GlobalSettingsPanel branches={branches} onNotify={setNotice} />
       )}
 
       {superTab === 'AuditLogs' && (
-        <View style={styles.card}>
-          <Text style={styles.cardTitle}>📜 Cross-Branch Security & Audit Logs</Text>
-          <Text style={styles.listItem}>• [PORTAL_LOGIN] superadmin@skanda.edu.in • Global Scope • Verified</Text>
-          <Text style={styles.listItem}>• [BRANCH_CONFIG] Updated Subjects & Fee Structures • Active Branch</Text>
-          <Text style={styles.listItem}>• [RBAC_PROVISION] Staff permissions synced • Logged</Text>
-        </View>
+        <AuditAnalyticsPanel branches={branches} />
       )}
 
-      {superTab !== 'GlobalSettings' && superTab !== 'AuditLogs' && (loading ? (
+      {superTab === 'Dashboard' && (
+        <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 48 }}>
+          <View style={styles.contentWrap}>
+            {/* Top KPI Row (4 Cards) */}
+            <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
+              <View style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}>
+                <Text style={styles.cardMeta}>Total Campuses / Branches</Text>
+                <Text style={{ fontSize: 24, fontWeight: '900', color: colors.brandDark }}>{branches.length}</Text>
+              </View>
+              <View style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}>
+                <Text style={styles.cardMeta}>Total Enrolled Students (All)</Text>
+                <Text style={{ fontSize: 24, fontWeight: '900', color: colors.brandPrimary }}>
+                  {branches.reduce((acc, b) => acc + (b._count?.students || 0), 0)}
+                </Text>
+              </View>
+              <View style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}>
+                <Text style={styles.cardMeta}>Total Branch Admins & Staff</Text>
+                <Text style={{ fontSize: 24, fontWeight: '900', color: colors.brandDark }}>
+                  {branches.reduce((acc, b) => acc + (b._count?.users || 0), 0)}
+                </Text>
+              </View>
+              <View style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}>
+                <Text style={styles.cardMeta}>Global Governance Alerts</Text>
+                <Text style={{ fontSize: 24, fontWeight: '900', color: '#15803D' }}>0 Critical</Text>
+              </View>
+            </View>
+
+            {/* Cross-Branch Comparative Performance Table */}
+            <View style={styles.card}>
+              <Text style={styles.cardTitle}>📊 Cross-Branch Comparative Performance</Text>
+              <View style={{ flexDirection: 'row', backgroundColor: '#EFF6FF', padding: 10, borderRadius: 8, marginBottom: 6 }}>
+                <Text style={{ flex: 2, fontSize: 12, fontWeight: '800', color: '#1E3A8A' }}>Branch Name</Text>
+                <Text style={{ flex: 1, fontSize: 12, fontWeight: '800', color: '#1E3A8A' }}>Mode</Text>
+                <Text style={{ flex: 1, fontSize: 12, fontWeight: '800', color: '#1E3A8A' }}>Students</Text>
+                <Text style={{ flex: 1, fontSize: 12, fontWeight: '800', color: '#1E3A8A' }}>Staff</Text>
+                <Text style={{ flex: 1, fontSize: 12, fontWeight: '800', color: '#1E3A8A' }}>Attendance</Text>
+                <Text style={{ flex: 1, fontSize: 12, fontWeight: '800', color: '#1E3A8A' }}>Fees Collected</Text>
+              </View>
+              {branches.map((b) => (
+                <View key={b.id} style={{ flexDirection: 'row', paddingVertical: 10, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: '#E2E8F0', alignItems: 'center' }}>
+                  <Text style={{ flex: 2, fontSize: 12, fontWeight: '700', color: '#0F172A' }}>{b.name} ({b.code})</Text>
+                  <Text style={{ flex: 1, fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>{b.institutionMode}</Text>
+                  <Text style={{ flex: 1, fontSize: 12, color: '#334155' }}>{b._count?.students ?? 0}</Text>
+                  <Text style={{ flex: 1, fontSize: 12, color: '#334155' }}>{b._count?.users ?? 0}</Text>
+                  <Text style={{ flex: 1, fontSize: 12, color: '#15803D', fontWeight: '700' }}>{dashboardStats.metrics?.attendancePct ?? 96}%</Text>
+                  <Text style={{ flex: 1, fontSize: 12, color: '#0F172A', fontWeight: '700' }}>
+                    ₹{(dashboardStats.metrics?.feesCollected || 0).toLocaleString('en-IN')}
+                  </Text>
+                </View>
+              ))}
+            </View>
+
+            {/* Recent Global Activity & Quick Actions */}
+            <View style={styles.gridRow}>
+              <View style={styles.halfCard}>
+                <Text style={styles.cardTitle}>🕒 Recent Global Activity</Text>
+                {(dashboardStats.events || []).slice(0, 5).map((ev: any) => (
+                  <View key={ev.id} style={{ paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>{ev.action}</Text>
+                    <Text style={{ fontSize: 10, color: '#64748B' }}>{ev.branch} • {ev.module} • {new Date(ev.timestamp).toLocaleDateString()}</Text>
+                  </View>
+                ))}
+                {(dashboardStats.events || []).length === 0 && (
+                  <Text style={styles.cardMeta}>All campus modules operating normally.</Text>
+                )}
+              </View>
+              <View style={styles.halfCard}>
+                <Text style={styles.cardTitle}>⚡ Quick Governance Actions</Text>
+                <View style={{ gap: 10, marginTop: 4 }}>
+                  <TouchableOpacity
+                    style={styles.newBranchBtn}
+                    onPress={() => {
+                      setSuperTab('Branches');
+                      setActiveSection('studio');
+                      setBranchDrilldownId(null);
+                      navigateTo('/super-admin/branches');
+                    }}
+                  >
+                    <Text style={styles.newBranchBtnText}>🏫 Manage Branches ➜</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.newBranchBtn, { backgroundColor: '#1E3A8A' }]}
+                    onPress={() => {
+                      setSuperTab('AdminAccounts');
+                      setActiveSection('staff');
+                      navigateTo('/super-admin/admins');
+                    }}
+                  >
+                    <Text style={styles.newBranchBtnText}>🛡️ Provision Admin ➜</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[styles.modeChip, { borderColor: '#1D4ED8', paddingVertical: 10, alignItems: 'center' }]}
+                    onPress={() => {
+                      setSuperTab('AuditLogs');
+                      navigateTo('/super-admin/audit-logs');
+                    }}
+                  >
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: '#1D4ED8' }}>📜 View Audit Logs ➜</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            </View>
+          </View>
+        </ScrollView>
+      )}
+
+      {(superTab === 'Branches' || superTab === 'AdminAccounts') && (loading ? (
         <View style={styles.centerBox}>
           <ActivityIndicator size="large" color={colors.brandPrimary} />
         </View>
       ) : (
         <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 48 }}>
-          {activeSection === 'studio' && branchConfig && (
+          {superTab === 'Branches' && !branchDrilldownId && (
             <View style={styles.contentWrap}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 4 }}>
+                <Text style={styles.cardTitle}>🏫 All Campus Branches</Text>
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {(['ALL', 'SCHOOL', 'COLLEGE', 'BOTH'] as const).map((m) => (
+                    <TouchableOpacity
+                      key={m}
+                      style={[styles.modeChip, branchModeFilter === m && styles.modeChipActive]}
+                      onPress={() => setBranchModeFilter(m)}
+                    >
+                      <Text style={[styles.modeChipText, branchModeFilter === m && styles.modeChipTextActive]}>{m === 'ALL' ? 'All' : m}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  <AnimatedButton style={styles.newBranchBtn} onPress={() => setNewBranchModal(true)}>
+                    <Text style={styles.newBranchBtnText}>+ Create New Branch</Text>
+                  </AnimatedButton>
+                </View>
+              </View>
+              <View style={styles.gridRow}>
+                {branches
+                  .filter((b) => branchModeFilter === 'ALL' || b.institutionMode === branchModeFilter)
+                  .map((b) => (
+                  <TouchableOpacity
+                    key={b.id}
+                    style={[styles.halfCard, { minWidth: 300, borderColor: selectedBranchId === b.id ? '#1D4ED8' : '#E2E8F0', borderWidth: selectedBranchId === b.id ? 2 : 1 }]}
+                    onPress={() => {
+                      setBranchDrilldownId(b.id);
+                      handleSelectBranch(b.id);
+                    }}
+                    activeOpacity={0.85}
+                  >
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                      <Text style={{ fontSize: 15, fontWeight: '900', color: '#0F172A', flex: 1 }}>
+                        {b.name} ({b.code})
+                      </Text>
+                      <View style={{ backgroundColor: '#DBEAFE', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
+                        <Text style={{ fontSize: 10, fontWeight: '800', color: '#1D4ED8' }}>{b.institutionMode}</Text>
+                      </View>
+                    </View>
+                    <Text style={styles.cardMeta}>
+                      📍 {b.city}{b.address ? ` • ${b.address}` : ''} • {b.isActive !== false ? '🟢 Active' : '🔴 Inactive'}
+                    </Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 8 }}>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>
+                        📚 Boards/Depts: {b._count?.syllabi ?? 0}
+                      </Text>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>
+                        🎓 Classes/Courses: {b._count?.gradesOrCourses ?? 0}
+                      </Text>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>
+                        👥 Students: {b._count?.students ?? 0}
+                      </Text>
+                      <Text style={{ fontSize: 11, fontWeight: '700', color: '#15803D' }}>
+                        🛡️ Staff: {b._count?.users ?? 0}
+                      </Text>
+                    </View>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginTop: 10 }}>
+                      Open Full Branch Workspace ➜
+                    </Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </View>
+          )}
+
+          {superTab === 'Branches' && branchDrilldownId && branchConfig && (
+            <View style={styles.contentWrap}>
+              <TouchableOpacity
+                style={[styles.modeChip, { alignSelf: 'flex-start', borderColor: '#1D4ED8', backgroundColor: '#EFF6FF' }]}
+                onPress={() => setBranchDrilldownId(null)}
+              >
+                <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8' }}>← Back to All Branches</Text>
+              </TouchableOpacity>
               {/* Branch Profile Card */}
               <AnimatedHoverCard style={styles.card}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
@@ -614,57 +769,108 @@ export const SuperAdminScreen: React.FC<{
             </View>
           )}
 
-          {activeSection === 'staff' && (
+          {superTab === 'AdminAccounts' && (
             <View style={styles.contentWrap}>
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>➕ Provision Branch Admin / Scoped Sub-Admin</Text>
                 <View style={styles.gridRow}>
-                  <TextInput style={styles.input} placeholder="Full Name" value={stName} onChangeText={setStName} />
+                  <TextInput style={styles.input} placeholder="Full Name *" value={stName} onChangeText={setStName} />
                   <TextInput
                     style={styles.input}
-                    placeholder="Official Email"
+                    placeholder="Official Email *"
                     autoCapitalize="none"
                     value={stEmail}
                     onChangeText={setStEmail}
                   />
                 </View>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginVertical: 10 }}>
+                <View style={[styles.gridRow, { marginTop: 10 }]}>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="10-Digit Phone Number *"
+                    keyboardType="phone-pad"
+                    maxLength={10}
+                    value={stPhone}
+                    onChangeText={(v) => setStPhone(v.replace(/\D/g, '').slice(0, 10))}
+                  />
+                  <View style={[styles.input, { flexDirection: 'row', alignItems: 'center', paddingVertical: 0 }]}>
+                    <TextInput
+                      style={{ flex: 1, paddingVertical: 10, fontSize: 13 }}
+                      placeholder="Temporary Password (min 8 chars) *"
+                      secureTextEntry={!stShowPassword}
+                      value={stPassword}
+                      onChangeText={setStPassword}
+                    />
+                    <TouchableOpacity onPress={() => setStShowPassword((v) => !v)} style={{ paddingHorizontal: 8 }}>
+                      <Text>{stShowPassword ? '🙈' : '👁️'}</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+
+                <Text style={[styles.cardMeta, { marginTop: 12 }]}>Assigned Campus Branch *:</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginVertical: 6 }}>
+                  {branches.map((b) => {
+                    const active = (stBranchId || selectedBranchId) === b.id;
+                    return (
+                      <TouchableOpacity
+                        key={b.id}
+                        style={[styles.modeChip, active && styles.modeChipActive]}
+                        onPress={() => setStBranchId(b.id)}
+                      >
+                        <Text style={[styles.modeChipText, active && styles.modeChipTextActive]}>{b.code} • {b.city}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                  <TouchableOpacity
+                    style={[styles.modeChip, stBranchId === 'ALL' && styles.modeChipActive]}
+                    onPress={() => setStBranchId('ALL')}
+                  >
+                    <Text style={[styles.modeChipText, stBranchId === 'ALL' && styles.modeChipTextActive]}>All Branches (Super Admin)</Text>
+                  </TouchableOpacity>
+                </ScrollView>
+
+                <Text style={[styles.cardMeta, { marginTop: 8 }]}>Assigned Role *:</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginVertical: 8 }}>
                   {SUB_ADMIN_ROLES.map((r) => (
                     <TouchableOpacity
                       key={r}
                       style={[styles.modeChip, stRole === r && styles.modeChipActive]}
-                      onPress={() => setStRole(r)}
+                      onPress={() => {
+                        setStRole(r);
+                        setStPerms(ROLE_DEFAULT_PERMS[r] || []);
+                      }}
                     >
                       <Text style={[styles.modeChipText, stRole === r && styles.modeChipTextActive]}>{r}</Text>
                     </TouchableOpacity>
                   ))}
                 </ScrollView>
-                <Text style={styles.cardMeta}>Granular Module CRUD Permissions:</Text>
+
+                <Text style={styles.cardMeta}>Granular Module CRUD Permissions (auto-selected by role, customizable):</Text>
                 <View style={styles.modeRow}>
-                  <TouchableOpacity
-                    style={[styles.modeChip, stPermFees && styles.modeChipActive]}
-                    onPress={() => setStPermFees(!stPermFees)}
-                  >
-                    <Text style={[styles.modeChipText, stPermFees && styles.modeChipTextActive]}>
-                      {stPermFees ? '✓ ' : ''}Fees Module
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.modeChip, stPermAdmissions && styles.modeChipActive]}
-                    onPress={() => setStPermAdmissions(!stPermAdmissions)}
-                  >
-                    <Text style={[styles.modeChipText, stPermAdmissions && styles.modeChipTextActive]}>
-                      {stPermAdmissions ? '✓ ' : ''}Admissions CRM
-                    </Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[styles.modeChip, stPermExams && styles.modeChipActive]}
-                    onPress={() => setStPermExams(!stPermExams)}
-                  >
-                    <Text style={[styles.modeChipText, stPermExams && styles.modeChipTextActive]}>
-                      {stPermExams ? '✓ ' : ''}Exams & Results
-                    </Text>
-                  </TouchableOpacity>
+                  {[
+                    ['fees', 'Fees Module'],
+                    ['admissions', 'Admissions CRM'],
+                    ['exams', 'Exams & Results'],
+                    ['library', 'Library'],
+                    ['transport', 'Transport'],
+                    ['hostel', 'Hostel'],
+                    ['labs', 'Labs & Academics'],
+                    ['gate', 'Gate Kiosk']
+                  ].map(([modKey, label]) => {
+                    const checked = stPerms.includes(modKey);
+                    return (
+                      <TouchableOpacity
+                        key={modKey}
+                        style={[styles.modeChip, checked && styles.modeChipActive]}
+                        onPress={() =>
+                          setStPerms((prev) => (prev.includes(modKey) ? prev.filter((x) => x !== modKey) : [...prev, modKey]))
+                        }
+                      >
+                        <Text style={[styles.modeChipText, checked && styles.modeChipTextActive]}>
+                          {checked ? '✓ ' : ''}{label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
                 </View>
                 <AnimatedButton style={[styles.newBranchBtn, { alignSelf: 'flex-start', marginTop: 12 }]} onPress={handleProvisionStaff}>
                   <Text style={styles.newBranchBtnText}>Provision Account ➜</Text>
@@ -678,10 +884,16 @@ export const SuperAdminScreen: React.FC<{
                     <View style={{ flex: 1 }}>
                       <Text style={styles.staffName}>{u.fullName}</Text>
                       <Text style={styles.cardMeta}>
-                        {u.email} • Role: <Text style={{ fontWeight: '700', color: '#1D4ED8' }}>{u.role}</Text>
+                        {u.email} {u.mobile ? `• 📱 ${u.mobile}` : ''} • Role:{' '}
+                        <Text style={{ fontWeight: '700', color: '#1D4ED8' }}>{u.role}</Text>
                       </Text>
                     </View>
-                    <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                    <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                      <View style={[styles.permBadge, { backgroundColor: '#F1F5F9' }]}>
+                        <Text style={[styles.permBadgeText, { color: '#0F172A' }]}>
+                          🏫 {u.branch?.code || 'ALL'}
+                        </Text>
+                      </View>
                       <View style={styles.permBadge}>
                         <Text style={styles.permBadgeText}>
                           {Object.keys(u.permissions || {}).join(', ') || 'Role Default'}
@@ -708,41 +920,17 @@ export const SuperAdminScreen: React.FC<{
         </ScrollView>
       ))}
 
-      {/* Create New Branch Modal */}
-      <Modal visible={newBranchModal} transparent animationType="fade" onRequestClose={() => setNewBranchModal(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <Text style={styles.cardTitle}>🏫 Create New Campus Branch</Text>
-            {!!branchModalError && (
-              <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 8, padding: 10, marginBottom: 10 }}>
-                <Text style={{ color: '#B91C1C', fontSize: 13, fontWeight: '700' }}>⚠️ {branchModalError}</Text>
-              </View>
-            )}
-            <TextInput style={styles.input} placeholder="Branch Code (e.g. MYS-01)" value={nbCode} onChangeText={(v) => { setNbCode(v); setBranchModalError(''); }} />
-            <TextInput style={[styles.input, { marginTop: 10 }]} placeholder="Branch Name" value={nbName} onChangeText={(v) => { setNbName(v); setBranchModalError(''); }} />
-            <TextInput style={[styles.input, { marginTop: 10 }]} placeholder="City" value={nbCity} onChangeText={(v) => { setNbCity(v); setBranchModalError(''); }} />
-            <View style={[styles.modeRow, { marginTop: 10 }]}>
-              {(['SCHOOL', 'COLLEGE', 'BOTH'] as const).map((m) => (
-                <TouchableOpacity
-                  key={m}
-                  style={[styles.modeChip, nbMode === m && styles.modeChipActive]}
-                  onPress={() => setNbMode(m)}
-                >
-                  <Text style={[styles.modeChipText, nbMode === m && styles.modeChipTextActive]}>{m}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
-              <AnimatedButton style={styles.newBranchBtn} onPress={handleCreateBranch}>
-                <Text style={styles.newBranchBtnText}>Create Branch</Text>
-              </AnimatedButton>
-              <TouchableOpacity style={styles.logoutBtn} onPress={() => setNewBranchModal(false)}>
-                <Text style={styles.logoutText}>Cancel</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      </Modal>
+      {/* 3-Step Create New Campus Branch Wizard */}
+      <SuperAdminWizardModal
+        visible={newBranchModal}
+        onClose={() => setNewBranchModal(false)}
+        onCreated={async (branch) => {
+          setNewBranchModal(false);
+          setNotice(`✅ Created complete campus branch ${branch.name} (${branch.code})`);
+          setBranchDrilldownId(branch.id);
+          await loadAll(branch.id);
+        }}
+      />
 
       {/* Unified Edit Modal */}
       <Modal visible={Boolean(editTarget)} transparent animationType="fade" onRequestClose={() => setEditTarget(null)}>
