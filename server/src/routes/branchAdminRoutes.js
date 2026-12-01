@@ -727,4 +727,104 @@ router.put('/fees/:invoiceId', async (req, res) => {
   }
 });
 
+/**
+ * DELETE /api/branch-admin/applications/:id (Only DRAFT or REJECTED)
+ */
+router.delete('/applications/:id', requireModulePermission('admissions', 'delete'), async (req, res) => {
+  try {
+    const app = await prisma.application.findUnique({ where: { id: req.params.id } });
+    if (!app) return res.status(404).json({ success: false, message: 'Application not found.' });
+    if (!['DRAFT', 'REJECTED'].includes(app.status)) {
+      return res.status(409).json({
+        success: false,
+        message: 'Cannot delete an active/submitted application. Mark as REJECTED first.'
+      });
+    }
+    await prisma.application.delete({ where: { id: req.params.id } });
+    return res.json({ success: true, message: 'Application deleted.' });
+  } catch (error) {
+    return res.status(409).json({ success: false, message: 'Cannot delete application because records depend on it.' });
+  }
+});
+
+/**
+ * DELETE /api/branch-admin/students/:id (Hard-delete only if zero history, otherwise Archive/Deactivate)
+ */
+router.delete('/students/:id', async (req, res) => {
+  try {
+    const [attCount, marksCount, feeCount] = await Promise.all([
+      prisma.attendanceRecord.count({ where: { studentId: req.params.id } }),
+      prisma.examMark.count({ where: { studentId: req.params.id } }),
+      prisma.feeInvoice.count({ where: { studentId: req.params.id, totalPaid: { gt: 0 } } })
+    ]);
+    const st = await prisma.studentProfile.findUnique({ where: { id: req.params.id } });
+    if (!st) return res.status(404).json({ success: false, message: 'Student not found.' });
+
+    if (attCount > 0 || marksCount > 0 || feeCount > 0) {
+      await prisma.user.update({ where: { id: st.userId }, data: { isActive: false } });
+      return res.json({
+        success: true,
+        archived: true,
+        message: 'Student has historical attendance, marks, or fee payments; archived/deactivated instead.'
+      });
+    }
+    await prisma.studentProfile.delete({ where: { id: req.params.id } });
+    return res.json({ success: true, message: 'Student record deleted.' });
+  } catch (error) {
+    return res.status(409).json({ success: false, message: 'Cannot delete student because active records depend on it.' });
+  }
+});
+
+/**
+ * DELETE /api/branch-admin/exams/:id (Blocked if published)
+ */
+router.delete('/exams/:id', async (req, res) => {
+  try {
+    const exam = await prisma.exam.findUnique({ where: { id: req.params.id } });
+    if (!exam) return res.status(404).json({ success: false, message: 'Exam not found.' });
+    if (exam.isPublished) {
+      return res.status(409).json({
+        success: false,
+        message: 'Cannot delete exam after results are published.'
+      });
+    }
+    await prisma.exam.delete({ where: { id: req.params.id } });
+    return res.json({ success: true, message: 'Exam deleted.' });
+  } catch (error) {
+    return res.status(409).json({ success: false, message: 'Cannot delete exam because marks or hall tickets depend on it.' });
+  }
+});
+
+/**
+ * DELETE /api/branch-admin/fees/:invoiceId (Blocked if payments exist)
+ */
+router.delete('/fees/:invoiceId', async (req, res) => {
+  try {
+    const inv = await prisma.feeInvoice.findUnique({ where: { id: req.params.invoiceId } });
+    if (!inv) return res.status(404).json({ success: false, message: 'Invoice not found.' });
+    if ((inv.totalPaid || 0) > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Cannot delete invoice because payments have already been recorded.'
+      });
+    }
+    await prisma.feeInvoice.delete({ where: { id: req.params.invoiceId } });
+    return res.json({ success: true, message: 'Fee invoice deleted.' });
+  } catch (error) {
+    return res.status(409).json({ success: false, message: 'Cannot delete invoice because transactions depend on it.' });
+  }
+});
+
+/**
+ * DELETE /api/branch-admin/cms/:id
+ */
+router.delete('/cms/:id', async (req, res) => {
+  try {
+    await prisma.cmsContent.delete({ where: { id: req.params.id } });
+    return res.json({ success: true, message: 'Notice / CMS banner deleted.' });
+  } catch (error) {
+    return res.status(404).json({ success: false, message: 'CMS item not found.' });
+  }
+});
+
 module.exports = router;

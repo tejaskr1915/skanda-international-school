@@ -20,6 +20,7 @@ import { HostelWorkspace } from '../components/HostelWorkspace';
 import { CommsPtmWorkspace } from '../components/CommsPtmWorkspace';
 import { Sprint7Workspace } from '../components/Sprint7Workspace';
 import { PortalChrome, SidebarItem } from '../components/PortalChrome';
+import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 
 type AdminTab =
   | 'kpis'
@@ -124,6 +125,25 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
   const [aeField1, setAeField1] = useState('');
   const [aeField2, setAeField2] = useState('');
   const [aeReason, setAeReason] = useState('');
+  const [adminDeleteTarget, setAdminDeleteTarget] = useState<{ type: 'application' | 'exam' | 'fee' | 'cms'; id: string; label: string } | null>(null);
+
+  const handleConfirmAdminDelete = async () => {
+    if (!adminDeleteTarget) return;
+    try {
+      const { type, id } = adminDeleteTarget;
+      let res: any;
+      if (type === 'application') res = await api.deleteBranchApplication(id);
+      else if (type === 'exam') res = await api.deleteBranchExam(id);
+      else if (type === 'fee') res = await api.deleteBranchFee(id);
+      else if (type === 'cms') res = await api.deleteBranchCms(id);
+      setNotice(`✅ ${res?.message || 'Deleted successfully.'}`);
+      setAdminDeleteTarget(null);
+      loadDashboard();
+    } catch (e: any) {
+      setAdminDeleteTarget(null);
+      setNotice(`⚠️ ${e.message || 'Cannot delete because active records depend on it.'}`);
+    }
+  };
 
   const openAdminEdit = (type: 'application' | 'exam' | 'fee' | 'cms', item: any) => {
     setAdminEditTarget({ type, item });
@@ -321,6 +341,12 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                             <Text style={styles.smallOutlineText}>✏️ Edit</Text>
                           </TouchableOpacity>
                           <TouchableOpacity
+                            style={[styles.smallOutlineBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                            onPress={() => setAdminDeleteTarget({ type: 'application', id: app.id, label: app.applicationNo })}
+                          >
+                            <Text style={[styles.smallOutlineText, { color: '#DC2626' }]}>🗑️</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
                             style={styles.smallOutlineBtn}
                             onPress={async () => {
                               await api.updateBranchApplicationStatus(app.id, 'SHORTLISTED');
@@ -457,6 +483,12 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                         <Text style={styles.smallOutlineText}>✏️ Edit</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
+                        style={[styles.smallOutlineBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                        onPress={() => setAdminDeleteTarget({ type: 'exam', id: ex.id, label: ex.name })}
+                      >
+                        <Text style={[styles.smallOutlineText, { color: '#DC2626' }]}>🗑️</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
                         style={styles.smallOutlineBtn}
                         onPress={async () => {
                           const r = await api.issueExamHallTickets(ex.id);
@@ -501,6 +533,12 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                         onPress={() => openAdminEdit('fee', inv)}
                       >
                         <Text style={styles.smallOutlineText}>✏️ Edit</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.smallOutlineBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                        onPress={() => setAdminDeleteTarget({ type: 'fee', id: inv.id, label: inv.invoiceNo })}
+                      >
+                        <Text style={[styles.smallOutlineText, { color: '#DC2626' }]}>🗑️</Text>
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={styles.smallOutlineBtn}
@@ -568,9 +606,17 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                       <Text style={styles.rowTitle}>{c.title}</Text>
                       <Text style={styles.rowMeta}>{c.body}</Text>
                     </View>
-                    <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => openAdminEdit('cms', c)}>
-                      <Text style={styles.smallOutlineText}>✏️ Edit</Text>
-                    </TouchableOpacity>
+                    <View style={{ flexDirection: 'row', gap: 6 }}>
+                      <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => openAdminEdit('cms', c)}>
+                        <Text style={styles.smallOutlineText}>✏️ Edit</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.smallOutlineBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                        onPress={() => setAdminDeleteTarget({ type: 'cms', id: c.id, label: c.title })}
+                      >
+                        <Text style={[styles.smallOutlineText, { color: '#DC2626' }]}>🗑️</Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
                 ))}
               </View>
@@ -668,6 +714,13 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
           </View>
         </View>
       </Modal>
+
+      <ConfirmDeleteModal
+        visible={Boolean(adminDeleteTarget)}
+        itemName={adminDeleteTarget?.label || ''}
+        onConfirm={handleConfirmAdminDelete}
+        onCancel={() => setAdminDeleteTarget(null)}
+      />
     </PortalChrome>
   );
 };

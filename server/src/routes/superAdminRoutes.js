@@ -357,10 +357,72 @@ router.put('/syllabi/:id', async (req, res) => {
 
 router.delete('/syllabi/:id', async (req, res) => {
   try {
+    const syl = await prisma.branchSyllabus.findUnique({ where: { id: req.params.id } });
+    if (!syl) return res.status(404).json({ success: false, message: 'Syllabus/Department not found.' });
+    const activeStudents = await prisma.studentProfile.count({
+      where: { branchId: syl.branchId, boardOrDept: syl.name }
+    });
+    if (activeStudents > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Cannot delete because active students depend on it. Disable or archive instead.'
+      });
+    }
     await prisma.branchSyllabus.delete({ where: { id: req.params.id } });
-    return res.json({ success: true });
+    return res.json({ success: true, message: 'Syllabus/Department deleted.' });
   } catch (error) {
-    return res.status(500).json({ success: false, message: 'Failed to delete syllabus.' });
+    return res.status(409).json({
+      success: false,
+      message: 'Cannot delete because active records depend on it. Disable instead.'
+    });
+  }
+});
+
+router.delete('/branches/:branchId/syllabi/:id', async (req, res) => {
+  try {
+    const syl = await prisma.branchSyllabus.findUnique({ where: { id: req.params.id } });
+    if (!syl) return res.status(404).json({ success: false, message: 'Syllabus/Department not found.' });
+    const activeStudents = await prisma.studentProfile.count({
+      where: { branchId: req.params.branchId, boardOrDept: syl.name }
+    });
+    if (activeStudents > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Cannot delete because active students depend on it. Disable or archive instead.'
+      });
+    }
+    await prisma.branchSyllabus.delete({ where: { id: req.params.id } });
+    return res.json({ success: true, message: 'Syllabus/Department deleted.' });
+  } catch (error) {
+    return res.status(409).json({
+      success: false,
+      message: 'Cannot delete because active records depend on it. Disable instead.'
+    });
+  }
+});
+
+/**
+ * DELETE /api/super-admin/branches/:id
+ */
+router.delete('/branches/:id', async (req, res) => {
+  try {
+    const [studentsCount, feesCount] = await Promise.all([
+      prisma.studentProfile.count({ where: { branchId: req.params.id } }),
+      prisma.feeInvoice.count({ where: { branchId: req.params.id } })
+    ]);
+    if (studentsCount > 0 || feesCount > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Cannot delete branch because active students or financial records depend on it. Deactivate instead.'
+      });
+    }
+    await prisma.branch.delete({ where: { id: req.params.id } });
+    return res.json({ success: true, message: 'Branch deleted successfully.' });
+  } catch (error) {
+    return res.status(409).json({
+      success: false,
+      message: 'Cannot delete branch because active records depend on it. Deactivate instead.'
+    });
   }
 });
 
@@ -449,6 +511,82 @@ router.put('/users/:id', async (req, res) => {
     return res.json({ success: true, user: rest });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to update user.' });
+  }
+});
+
+/**
+ * DELETE /api/super-admin/grades/:id
+ */
+router.delete('/grades/:id', async (req, res) => {
+  try {
+    const grade = await prisma.branchGradeOrCourse.findUnique({ where: { id: req.params.id } });
+    if (!grade) return res.status(404).json({ success: false, message: 'Class/Course not found.' });
+    const activeStudents = await prisma.studentProfile.count({
+      where: { branchId: grade.branchId, classOrCourse: grade.name }
+    });
+    if (activeStudents > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Cannot delete because active students are enrolled in this class/course. Disable instead.'
+      });
+    }
+    await prisma.branchGradeOrCourse.delete({ where: { id: req.params.id } });
+    return res.json({ success: true, message: 'Class/Course deleted.' });
+  } catch (error) {
+    return res.status(409).json({ success: false, message: 'Cannot delete because active records depend on it.' });
+  }
+});
+
+/**
+ * DELETE /api/super-admin/subjects/:id
+ */
+router.delete('/subjects/:id', async (req, res) => {
+  try {
+    await prisma.branchSubject.delete({ where: { id: req.params.id } });
+    return res.json({ success: true, message: 'Subject deleted.' });
+  } catch (error) {
+    return res.status(409).json({ success: false, message: 'Cannot delete subject because active records depend on it.' });
+  }
+});
+
+/**
+ * DELETE /api/super-admin/fee-structures/:id
+ */
+router.delete('/fee-structures/:id', async (req, res) => {
+  try {
+    const fsItem = await prisma.branchFeeStructure.findUnique({ where: { id: req.params.id } });
+    if (!fsItem) return res.status(404).json({ success: false, message: 'Fee structure not found.' });
+    const invoicesCount = await prisma.feeInvoice.count({ where: { branchId: fsItem.branchId } });
+    if (invoicesCount > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Cannot delete fee plan because invoices already exist in this branch.'
+      });
+    }
+    await prisma.branchFeeStructure.delete({ where: { id: req.params.id } });
+    return res.json({ success: true, message: 'Fee structure deleted.' });
+  } catch (error) {
+    return res.status(409).json({ success: false, message: 'Cannot delete fee structure because invoices depend on it.' });
+  }
+});
+
+/**
+ * DELETE /api/super-admin/users/:id
+ */
+router.delete('/users/:id', async (req, res) => {
+  try {
+    if (req.portalUser.id === req.params.id) {
+      return res.status(400).json({ success: false, message: 'Cannot delete your own currently logged-in Super Admin account.' });
+    }
+    await prisma.user.delete({ where: { id: req.params.id } });
+    return res.json({ success: true, message: 'Admin/Staff account deleted.' });
+  } catch (error) {
+    try {
+      await prisma.user.update({ where: { id: req.params.id }, data: { isActive: false } });
+      return res.json({ success: true, archived: true, message: 'Account has historical records; deactivated/archived instead.' });
+    } catch {
+      return res.status(409).json({ success: false, message: 'Cannot delete account because active records depend on it.' });
+    }
   }
 });
 

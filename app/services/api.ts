@@ -264,6 +264,9 @@ class ApiService {
   async updateBranch(id: string, payload: any) {
     return this.portalRequest(`/super-admin/branches/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
   }
+  async deleteBranch(id: string) {
+    return this.portalRequest(`/super-admin/branches/${id}`, { method: 'DELETE' });
+  }
   async getBranchConfig(branchId: string) {
     return this.portalRequest(`/super-admin/branches/${branchId}/config`);
   }
@@ -306,6 +309,18 @@ class ApiService {
   }
   async updateStaffUser(id: string, payload: any) {
     return this.portalRequest(`/super-admin/users/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async deleteGrade(id: string) {
+    return this.portalRequest(`/super-admin/grades/${id}`, { method: 'DELETE' });
+  }
+  async deleteSubject(id: string) {
+    return this.portalRequest(`/super-admin/subjects/${id}`, { method: 'DELETE' });
+  }
+  async deleteFeeStructure(id: string) {
+    return this.portalRequest(`/super-admin/fee-structures/${id}`, { method: 'DELETE' });
+  }
+  async deleteStaffUser(id: string) {
+    return this.portalRequest(`/super-admin/users/${id}`, { method: 'DELETE' });
   }
 
   // Branch Admin / Principal
@@ -380,6 +395,24 @@ class ApiService {
   }
   async updateStudentProfile(payload: any) {
     return this.portalRequest('/portal/student/profile', { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async deleteBranchApplication(id: string) {
+    return this.portalRequest(`/branch-admin/applications/${id}`, { method: 'DELETE' });
+  }
+  async deleteBranchExam(id: string) {
+    return this.portalRequest(`/branch-admin/exams/${id}`, { method: 'DELETE' });
+  }
+  async deleteBranchFee(invoiceId: string) {
+    return this.portalRequest(`/branch-admin/fees/${invoiceId}`, { method: 'DELETE' });
+  }
+  async deleteBranchCms(id: string) {
+    return this.portalRequest(`/branch-admin/cms/${id}`, { method: 'DELETE' });
+  }
+  async deleteTeacherAssignment(id: string) {
+    return this.portalRequest(`/portal/teacher/assignments/${id}`, { method: 'DELETE' });
+  }
+  async deleteStudentLeave(id: string) {
+    return this.portalRequest(`/portal/student/leaves/${id}`, { method: 'DELETE' });
   }
 
   // Student / Parent / Teacher Portals

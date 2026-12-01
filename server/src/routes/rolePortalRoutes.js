@@ -447,4 +447,43 @@ router.put('/student/profile', requireRole('STUDENT', 'PARENT'), async (req, res
   }
 });
 
+/**
+ * DELETE /api/portal/teacher/assignments/:id (Blocked if submissions exist)
+ */
+router.delete('/teacher/assignments/:id', requireRole('TEACHER'), async (req, res) => {
+  try {
+    const subs = await prisma.submission.count({ where: { assignmentId: req.params.id } });
+    if (subs > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Cannot delete assignment because student submissions already exist.'
+      });
+    }
+    await prisma.assignment.delete({ where: { id: req.params.id } });
+    return res.json({ success: true, message: 'Assignment deleted.' });
+  } catch (error) {
+    return res.status(409).json({ success: false, message: 'Cannot delete assignment because records depend on it.' });
+  }
+});
+
+/**
+ * DELETE /api/portal/student/leaves/:id (Only while PENDING)
+ */
+router.delete('/student/leaves/:id', requireRole('STUDENT', 'PARENT'), async (req, res) => {
+  try {
+    const leave = await prisma.leaveRequest.findUnique({ where: { id: req.params.id } });
+    if (!leave) return res.status(404).json({ success: false, message: 'Leave request not found.' });
+    if (leave.status !== 'PENDING') {
+      return res.status(409).json({
+        success: false,
+        message: 'Cannot delete leave request after it has been approved or rejected.'
+      });
+    }
+    await prisma.leaveRequest.delete({ where: { id: req.params.id } });
+    return res.json({ success: true, message: 'Pending leave request cancelled.' });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to cancel leave request.' });
+  }
+});
+
 module.exports = router;

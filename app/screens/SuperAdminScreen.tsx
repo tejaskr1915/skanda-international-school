@@ -16,6 +16,7 @@ import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { SchoolLogoBadge } from '../components/SchoolLogoBadge';
 import { AnimatedHoverCard, AnimatedButton } from '../components/AnimatedUI';
 import { PortalChrome, SidebarItem } from '../components/PortalChrome';
+import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 
 const SUPER_SIDEBAR: SidebarItem[] = [
   { id: 'Dashboard', label: 'Dashboard', icon: '🏠' },
@@ -81,6 +82,27 @@ export const SuperAdminScreen: React.FC<{
   const [editField3, setEditField3] = useState('');
   const [editActive, setEditActive] = useState(true);
   const [editError, setEditError] = useState('');
+  const [deleteTarget, setDeleteTarget] = useState<{ type: 'branch' | 'syllabus' | 'grade' | 'subject' | 'fee' | 'user'; id: string; label: string } | null>(null);
+
+  const handleConfirmDelete = async () => {
+    if (!deleteTarget) return;
+    try {
+      const { type, id } = deleteTarget;
+      let res: any;
+      if (type === 'branch') res = await api.deleteBranch(id);
+      else if (type === 'syllabus') res = await api.deleteSyllabus(id);
+      else if (type === 'grade') res = await api.deleteGrade(id);
+      else if (type === 'subject') res = await api.deleteSubject(id);
+      else if (type === 'fee') res = await api.deleteFeeStructure(id);
+      else if (type === 'user') res = await api.deleteStaffUser(id);
+      setNotice(`✅ ${res?.message || 'Deleted successfully.'}`);
+      setDeleteTarget(null);
+      loadAll(type === 'branch' ? '' : selectedBranchId);
+    } catch (e: any) {
+      setDeleteTarget(null);
+      setNotice(`⚠️ ${e.message || 'Cannot delete because active records depend on it.'}`);
+    }
+  };
 
   const openEditModal = (type: 'branch' | 'syllabus' | 'grade' | 'subject' | 'fee' | 'user', item: any) => {
     setEditError('');
@@ -371,12 +393,20 @@ export const SuperAdminScreen: React.FC<{
                   <Text style={styles.cardTitle}>
                     🏫 {branchConfig.branch.name} ({branchConfig.branch.code})
                   </Text>
-                  <TouchableOpacity
-                    style={[styles.modeChip, { borderColor: '#1D4ED8' }]}
-                    onPress={() => openEditModal('branch', branchConfig.branch)}
-                  >
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit Branch</Text>
-                  </TouchableOpacity>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity
+                      style={[styles.modeChip, { borderColor: '#1D4ED8' }]}
+                      onPress={() => openEditModal('branch', branchConfig.branch)}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit Branch</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={[styles.modeChip, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                      onPress={() => setDeleteTarget({ type: 'branch', id: branchConfig.branch.id, label: branchConfig.branch.name })}
+                    >
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
                 <Text style={styles.cardMeta}>
                   City: {branchConfig.branch.city} • Mode: {branchConfig.branch.institutionMode} • Active Session: 2026-2027
@@ -422,11 +452,7 @@ export const SuperAdminScreen: React.FC<{
                           <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
                         </TouchableOpacity>
                         <TouchableOpacity
-                          onPress={async () => {
-                            await api.deleteSyllabus(s.id);
-                            setNotice('✅ Deleted syllabus/department.');
-                            loadAll(selectedBranchId);
-                          }}
+                          onPress={() => setDeleteTarget({ type: 'syllabus', id: s.id, label: s.name })}
                         >
                           <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
                         </TouchableOpacity>
@@ -461,9 +487,14 @@ export const SuperAdminScreen: React.FC<{
                       <Text style={styles.listItem}>
                         • {g.name} (Capacity: {g.seatCapacity})
                       </Text>
-                      <TouchableOpacity onPress={() => openEditModal('grade', g)}>
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
-                      </TouchableOpacity>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        <TouchableOpacity onPress={() => openEditModal('grade', g)}>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => setDeleteTarget({ type: 'grade', id: g.id, label: g.name })}>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   ))}
                   <View style={styles.inlineForm}>
@@ -497,9 +528,14 @@ export const SuperAdminScreen: React.FC<{
                       <Text style={styles.listItem}>
                         • {sub.gradeOrCourse}: {sub.name} ({sub.isCompulsory ? 'Compulsory' : 'Elective'})
                       </Text>
-                      <TouchableOpacity onPress={() => openEditModal('subject', sub)}>
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
-                      </TouchableOpacity>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        <TouchableOpacity onPress={() => openEditModal('subject', sub)}>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => setDeleteTarget({ type: 'subject', id: sub.id, label: sub.name })}>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   ))}
                   <View style={styles.inlineForm}>
@@ -534,9 +570,14 @@ export const SuperAdminScreen: React.FC<{
                       <Text style={styles.listItem}>
                         • {f.gradeOrCourse}: Tuition ₹{f.tuitionFee} | Transport ₹{f.transportFee}
                       </Text>
-                      <TouchableOpacity onPress={() => openEditModal('fee', f)}>
-                        <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
-                      </TouchableOpacity>
+                      <View style={{ flexDirection: 'row', gap: 6 }}>
+                        <TouchableOpacity onPress={() => openEditModal('fee', f)}>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity onPress={() => setDeleteTarget({ type: 'fee', id: f.id, label: f.gradeOrCourse })}>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
+                        </TouchableOpacity>
+                      </View>
                     </View>
                   ))}
                   <View style={styles.inlineForm}>
@@ -652,6 +693,12 @@ export const SuperAdminScreen: React.FC<{
                       >
                         <Text style={{ fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
                       </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[styles.modeChip, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                        onPress={() => setDeleteTarget({ type: 'user', id: u.id, label: u.fullName })}
+                      >
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
+                      </TouchableOpacity>
                     </View>
                   </View>
                 ))}
@@ -735,6 +782,13 @@ export const SuperAdminScreen: React.FC<{
           </View>
         </View>
       </Modal>
+
+      <ConfirmDeleteModal
+        visible={Boolean(deleteTarget)}
+        itemName={deleteTarget?.label || ''}
+        onConfirm={handleConfirmDelete}
+        onCancel={() => setDeleteTarget(null)}
+      />
     </PortalChrome>
   );
 };

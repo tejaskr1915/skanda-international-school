@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { PortalChrome, SidebarItem } from './PortalChrome';
+import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 
 const TEACHER_SIDEBAR: SidebarItem[] = [
   { id: 'Dashboard', label: 'Dashboard', icon: '🏠' },
@@ -76,6 +77,7 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
   ]);
   const [gradingOpen, setGradingOpen] = useState(false);
   const [editingHw, setEditingHw] = useState<any | null>(null);
+  const [deletingHw, setDeletingHw] = useState<any | null>(null);
   const [editHwTitle, setEditHwTitle] = useState('');
   const [editHwDue, setEditHwDue] = useState('');
   const [aiFeedback, setAiFeedback] = useState('Strong analytical steps; verify final quadratic root sign.');
@@ -395,6 +397,12 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
                   >
                     <Text style={s.secondaryBtnText}>✏️ Edit</Text>
                   </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[s.secondaryBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                    onPress={() => setDeletingHw(h)}
+                  >
+                    <Text style={[s.secondaryBtnText, { color: '#DC2626' }]}>🗑️</Text>
+                  </TouchableOpacity>
                   <TouchableOpacity style={s.primaryBtn} onPress={() => setGradingOpen(true)}>
                     <Text style={s.primaryBtnText}>Open Submissions & Grade</Text>
                   </TouchableOpacity>
@@ -603,6 +611,22 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
         </View>
       )}
       {renderContent()}
+      <ConfirmDeleteModal
+        visible={Boolean(deletingHw)}
+        itemName={deletingHw?.title || ''}
+        onConfirm={async () => {
+          try {
+            await api.deleteTeacherAssignment(deletingHw.id);
+            setHwList((prev) => prev.filter((x) => x.id !== deletingHw.id));
+            setNotice('✅ Assignment deleted.');
+          } catch (e: any) {
+            setNotice(`⚠️ ${e.message || 'Cannot delete assignment.'}`);
+          } finally {
+            setDeletingHw(null);
+          }
+        }}
+        onCancel={() => setDeletingHw(null)}
+      />
     </PortalChrome>
   );
 };
