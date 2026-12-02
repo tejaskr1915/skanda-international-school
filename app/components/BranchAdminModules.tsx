@@ -1065,9 +1065,22 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
             );
           })}
         </View>
-        <View style={{ flexDirection: 'row', gap: 10, marginTop: 6 }}>
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 6, flexWrap: 'wrap' }}>
           <TouchableOpacity style={s.primaryBtn} onPress={() => onNotify(`✅ Saved branch governance settings for ${branchInfo?.code || 'branch'}.`)}>
             <Text style={s.primaryBtnText}>Save Branch Settings</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[s.outlineBtn, { borderColor: '#1D4ED8', backgroundColor: '#EFF6FF' }]}
+            onPress={async () => {
+              try {
+                const res = await api.sendTestWhatsApp();
+                onNotify(res?.success ? `✅ ${res.message}` : `⚠️ ${res?.message || 'WhatsApp test failed.'}`);
+              } catch (e: any) {
+                onNotify(`⚠️ ${e.message || 'Failed to send test WhatsApp message.'}`);
+              }
+            }}
+          >
+            <Text style={[s.outlineBtnText, { color: '#1D4ED8' }]}>💬 Send Test WhatsApp Message</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={s.outlineBtn}

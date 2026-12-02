@@ -3,6 +3,7 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const prisma = require('../db');
+const { sendOtpViaWhatsApp } = require('../services/whatsappService');
 const { portalAuthMiddleware } = require('../middleware/rbac');
 
 const JWT_SECRET = process.env.JWT_SECRET || 'skanda_secret_jwt_key_2026_super_secure';
@@ -198,10 +199,16 @@ router.post('/forgot-password', async (req, res) => {
       where: { id: user.id },
       data: {
         resetOtp: otp,
-        resetOtpExpiresAt: new Date(Date.now() + 10 * 60000)
+        resetOtpExpiresAt: new Date(Date.now() + 5 * 60000)
       }
     });
     console.log(`[PORTAL FORGOT PASSWORD OTP] User: ${user.email} | OTP: ${otp}`);
+    await sendOtpViaWhatsApp({
+      phone: user.mobile || user.email,
+      otp,
+      purpose: 'Portal Password Reset',
+      reference: user.email
+    });
     return res.json({
       success: true,
       message: 'OTP sent to registered mobile/email.',

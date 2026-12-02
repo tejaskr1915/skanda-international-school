@@ -4,6 +4,7 @@ const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const prisma = require('../db');
 const { JWT_SECRET } = require('../middleware/auth');
+const { sendOtpViaWhatsApp } = require('../services/whatsappService');
 
 // Helper to generate next unique application number (collision-safe after deletions)
 async function generateApplicationNumber() {
@@ -124,6 +125,12 @@ router.post('/register-step1', async (req, res) => {
     console.log(`[DEV OTP NOTIFICATION] Mobile: ${cleanMobile} | OTP: ${otpCode}`);
     console.log(`Application Created: ${applicationNo}`);
     console.log(`======================================================\n`);
+    await sendOtpViaWhatsApp({
+      phone: cleanMobile,
+      otp: otpCode,
+      purpose: 'Admission Step 1 Verification',
+      reference: applicationNo
+    });
 
     const application = newUser.applications[0];
     const token = jwt.sign({ userId: newUser.id, mobile: newUser.mobile }, JWT_SECRET, { expiresIn: '7d' });
@@ -183,6 +190,11 @@ router.post('/send-otp', async (req, res) => {
     console.log(`\n======================================================`);
     console.log(`[DEV OTP SENT] Mobile: ${cleanMobile} | OTP: ${otpCode}`);
     console.log(`======================================================\n`);
+    await sendOtpViaWhatsApp({
+      phone: cleanMobile,
+      otp: otpCode,
+      purpose: 'Resume Application & Status Tracking'
+    });
 
     return res.json({
       success: true,

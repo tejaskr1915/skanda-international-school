@@ -343,11 +343,12 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
           />
           <View style={styles.chipRow}>
             {[
-              { label: 'Menu', cmd: 'menu' },
+              { label: 'Hi / Start', cmd: 'hi' },
               { label: '1. Attendance', cmd: '1' },
               { label: '2. Fee & UPI', cmd: '2' },
               { label: '3. Fee Receipt', cmd: '3' },
-              { label: '4. Apply Leave', cmd: '4' }
+              { label: '4. Exams', cmd: '4' },
+              { label: '5. Notices', cmd: '5' }
             ].map((q) => (
               <TouchableOpacity key={q.cmd} style={styles.chip} onPress={() => handleSendWa(q.cmd)}>
                 <Text style={styles.chipText}>{q.label}</Text>

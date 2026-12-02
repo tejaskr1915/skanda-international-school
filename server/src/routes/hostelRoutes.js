@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const router = express.Router();
 const prisma = require('../db');
+const { sendOtpViaWhatsApp } = require('../services/whatsappService');
 const { portalAuthMiddleware, requireRole, resolveBranchId } = require('../middleware/rbac');
 
 const QR_SECRET = process.env.JWT_SECRET || 'skanda_secret_jwt_key_2026_super_secure';
@@ -323,6 +324,16 @@ router.post('/gate-passes', async (req, res) => {
         status: isParent ? 'PENDING_WARDEN' : 'PENDING_PARENT'
       }
     });
+
+    if (!isParent) {
+      const parentOtp = String(Math.floor(100000 + Math.random() * 900000));
+      await sendOtpViaWhatsApp({
+        phone: user.mobile || 'Registered Parent',
+        otp: parentOtp,
+        purpose: passType === 'EARLY_PICKUP' ? 'Early Student Pickup Parent Approval' : 'Hostel Out-Pass Parent Approval',
+        reference: student.admissionNo || passId.slice(0, 8)
+      });
+    }
 
     res.status(201).json({ success: true, pass });
   } catch (err) {

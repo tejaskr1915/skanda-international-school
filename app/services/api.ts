@@ -430,6 +430,12 @@ class ApiService {
   async getPublicAlumni() {
     return this.request('/public/alumni');
   }
+  async sendTestWhatsApp(message?: string) {
+    return this.portalRequest('/whatsapp/test', { method: 'POST', body: JSON.stringify({ message }) });
+  }
+  async getWhatsAppLogs() {
+    return this.portalRequest('/whatsapp/logs');
+  }
   async updateBranchApplication(id: string, payload: any) {
     return this.portalRequest(`/branch-admin/applications/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
   }
@@ -706,8 +712,8 @@ class ApiService {
   async getCampaignLogs() {
     return this.portalRequest('/comms/logs');
   }
-  async sendWhatsAppBotMessage(phone: string, message: string) {
-    return this.request('/webhooks/whatsapp', { method: 'POST', body: JSON.stringify({ phone, message }) });
+  async sendWhatsAppBotMessage(phone: string, message: string, sessionKey?: string) {
+    return this.request('/webhooks/whatsapp', { method: 'POST', body: JSON.stringify({ phone, message, sessionKey }) });
   }
 
   // Sprint 7: Labs, Activities, Rollover, Extended Academics, Accounts/Docs & Placement

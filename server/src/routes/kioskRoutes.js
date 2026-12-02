@@ -2,6 +2,7 @@ const express = require('express');
 const crypto = require('crypto');
 const router = express.Router();
 const prisma = require('../db');
+const { sendOtpViaWhatsApp } = require('../services/whatsappService');
 
 const QR_SECRET = process.env.JWT_SECRET || 'skanda_secret_jwt_key_2026_super_secure';
 
@@ -75,6 +76,12 @@ router.post('/visitors/request-otp', async (req, res) => {
     });
 
     console.log(`[DEV VISITOR KIOSK OTP] Phone: ${visitorPhone} | OTP: ${otpCode}`);
+    await sendOtpViaWhatsApp({
+      phone: visitorPhone,
+      otp: otpCode,
+      purpose: 'Gate Kiosk Visitor Check-In',
+      reference: visitorName
+    });
     res.status(201).json({ success: true, visitorLog, devOtp: otpCode });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });

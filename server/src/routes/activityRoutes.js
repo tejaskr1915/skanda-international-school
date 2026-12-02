@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const prisma = require('../db');
+const { sendOtpViaWhatsApp } = require('../services/whatsappService');
 const { portalAuthMiddleware, requireRole, resolveBranchId, getCurrentAcademicYearId } = require('../middleware/rbac');
 
 router.use(portalAuthMiddleware);
@@ -111,6 +112,15 @@ router.post('/:id/enroll', async (req, res) => {
         parentConsentedAt: isParentDirect ? new Date() : null
       }
     });
+
+    if (!isParentDirect) {
+      await sendOtpViaWhatsApp({
+        phone: user.mobile || 'Registered Parent',
+        otp,
+        purpose: 'Extracurricular Activity Parent Consent',
+        reference: activity.title || activity.id
+      });
+    }
 
     res.status(201).json({ success: true, enrollment, devConsentOtp: otp });
   } catch (err) {

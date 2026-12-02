@@ -16,6 +16,7 @@ const kioskRoutes = require('./routes/kioskRoutes');
 const noDuesRoutes = require('./routes/noDuesRoutes');
 const commsRoutes = require('./routes/commsRoutes');
 const whatsappWebhookRoutes = require('./routes/whatsappWebhookRoutes');
+const whatsappRoutes = require('./routes/whatsappRoutes');
 const labRoutes = require('./routes/labRoutes');
 const activityRoutes = require('./routes/activityRoutes');
 const rolloverRoutes = require('./routes/rolloverRoutes');
@@ -107,7 +108,9 @@ app.use('/api/hostel', hostelRoutes);
 app.use('/api/kiosk', kioskRoutes);
 app.use('/api/no-dues', noDuesRoutes);
 app.use('/api/comms', commsRoutes);
+app.post('/api/webhooks/whatsapp', whatsappRoutes.webhookHandler);
 app.use('/api/webhooks/whatsapp', whatsappWebhookRoutes);
+app.use('/api/whatsapp', whatsappRoutes);
 app.use('/api/labs', labRoutes);
 app.use('/api/activities', activityRoutes);
 app.use('/api/rollover', rolloverRoutes);
@@ -221,6 +224,9 @@ if (process.env.NODE_ENV !== 'test' && isDirectExecution) {
     console.log(`  Network: http://${lanIp}:${PORT}`);
     console.log(`  Health:  http://${lanIp}:${PORT}/api/health`);
     console.log(`====================================================`);
+    if (typeof whatsappRoutes.startGreenApiPolling === 'function') {
+      whatsappRoutes.startGreenApiPolling();
+    }
   });
 }
 
