@@ -15,6 +15,17 @@ export const UnifiedLoginScreen: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    api
+      .getBootstrapStatus()
+      .then((res) => {
+        if (res && res.hasSuperAdmin === false) {
+          navigateTo('/setup-super-admin', { replace: true });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const idLabel =
     roleTab === 'STUDENT_PARENT'
       ? 'Admission No. / Mobile / Email'
@@ -172,6 +183,17 @@ export const ForgotPasswordScreen: React.FC = () => {
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
 
+  useEffect(() => {
+    api
+      .getBootstrapStatus()
+      .then((res) => {
+        if (res && res.hasSuperAdmin === false) {
+          navigateTo('/setup-super-admin', { replace: true });
+        }
+      })
+      .catch(() => {});
+  }, []);
+
   const handleSendOtp = async () => {
     setError('');
     if (!identifier.trim()) {
@@ -243,6 +265,17 @@ export const VerifyOtpResetScreen: React.FC = () => {
   const [timer, setTimer] = useState(30);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    api
+      .getBootstrapStatus()
+      .then((res) => {
+        if (res && res.hasSuperAdmin === false) {
+          navigateTo('/setup-super-admin', { replace: true });
+        }
+      })
+      .catch(() => {});
+  }, []);
   const [success, setSuccess] = useState('');
 
   useEffect(() => {
@@ -368,6 +401,17 @@ export const FirstLoginResetScreen: React.FC = () => {
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  useEffect(() => {
+    api
+      .getBootstrapStatus()
+      .then((res) => {
+        if (res && res.hasSuperAdmin === false) {
+          navigateTo('/setup-super-admin', { replace: true });
+        }
+      })
+      .catch(() => {});
+  }, []);
 
   const handleSave = async () => {
     setError('');

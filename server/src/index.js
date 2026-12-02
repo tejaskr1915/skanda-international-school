@@ -17,6 +17,7 @@ const noDuesRoutes = require('./routes/noDuesRoutes');
 const commsRoutes = require('./routes/commsRoutes');
 const whatsappWebhookRoutes = require('./routes/whatsappWebhookRoutes');
 const whatsappRoutes = require('./routes/whatsappRoutes');
+const systemBootstrapRoutes = require('./routes/systemBootstrapRoutes');
 const labRoutes = require('./routes/labRoutes');
 const activityRoutes = require('./routes/activityRoutes');
 const rolloverRoutes = require('./routes/rolloverRoutes');
@@ -64,16 +65,10 @@ function getNetworkIPv4() {
 const LAN_ORIGIN_REGEX = /^https?:\/\/(localhost|127\.0\.0\.1|192\.168\.\d+\.\d+|10\.\d+\.\d+\.\d+|172\.(1[6-9]|2\d|3[0-1])\.\d+\.\d+)(:\d+)?$/;
 
 app.use(cors({
-  origin: (origin, callback) => {
-    // Allow non-browser requests (e.g. mobile apps, curl, Postman) where origin is undefined
-    if (!origin || LAN_ORIGIN_REGEX.test(origin)) {
-      return callback(null, true);
-    }
-    return callback(new Error(`CORS blocked for origin: ${origin}`));
-  },
+  origin: true,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-branch-id']
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-setup-token', 'x-branch-id']
 }));
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
@@ -111,6 +106,7 @@ app.use('/api/comms', commsRoutes);
 app.post('/api/webhooks/whatsapp', whatsappRoutes.webhookHandler);
 app.use('/api/webhooks/whatsapp', whatsappWebhookRoutes);
 app.use('/api/whatsapp', whatsappRoutes);
+app.use('/api/system', systemBootstrapRoutes);
 app.use('/api/labs', labRoutes);
 app.use('/api/activities', activityRoutes);
 app.use('/api/rollover', rolloverRoutes);

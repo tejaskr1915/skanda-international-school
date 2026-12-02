@@ -436,6 +436,61 @@ class ApiService {
   async getWhatsAppLogs() {
     return this.portalRequest('/whatsapp/logs');
   }
+
+  // System Bootstrap & Factory Reset
+  async getBootstrapStatus() {
+    return this.request('/system/bootstrap-status');
+  }
+  async resetDatabase(setupToken?: string) {
+    if (setupToken) {
+      return this.request('/system/reset-database', {
+        method: 'POST',
+        headers: { 'x-setup-token': setupToken }
+      });
+    }
+    return this.portalRequest('/system/reset-database', { method: 'POST' });
+  }
+  async getSeedableTables(setupToken?: string) {
+    if (setupToken) {
+      return this.request('/system/seedable-tables', {
+        headers: { 'x-setup-token': setupToken }
+      });
+    }
+    return this.portalRequest('/system/seedable-tables');
+  }
+  async seedDummyData(selections: Array<{ tableKey: string; count: number }>, setupToken?: string) {
+    if (setupToken) {
+      return this.request('/system/seed-dummy-data', {
+        method: 'POST',
+        headers: { 'x-setup-token': setupToken },
+        body: JSON.stringify({ selections })
+      });
+    }
+    return this.portalRequest('/system/seed-dummy-data', {
+      method: 'POST',
+      body: JSON.stringify({ selections })
+    });
+  }
+  async verifySetupKey(username: string, password: string) {
+    return this.request('/system/verify-setup-key', {
+      method: 'POST',
+      body: JSON.stringify({ username, password })
+    });
+  }
+  async createSuperAdmin(setupToken: string, payload: { fullName: string; email: string; phone: string; password: string }) {
+    return this.request('/system/create-super-admin', {
+      method: 'POST',
+      headers: { 'x-setup-token': setupToken },
+      body: JSON.stringify(payload)
+    });
+  }
+  async updateSuperAdmin(setupToken: string, payload: { fullName: string; email: string; phone: string; password?: string }) {
+    return this.request('/system/super-admin', {
+      method: 'PUT',
+      headers: { 'x-setup-token': setupToken },
+      body: JSON.stringify(payload)
+    });
+  }
   async updateBranchApplication(id: string, payload: any) {
     return this.portalRequest(`/branch-admin/applications/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
   }

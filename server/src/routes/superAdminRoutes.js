@@ -1038,4 +1038,7 @@ router.get('/audit-analytics', async (req, res) => {
   }
 });
 
+router.recordAuditEvent = recordAuditEvent;
+router.auditEventBuffer = auditEventBuffer;
+
 module.exports = router;

@@ -1,6 +1,8 @@
-import React from 'react';
+import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, SafeAreaView, StatusBar, Platform, ActivityIndicator } from 'react-native';
 import { AuthProvider, useAuth } from './app/context/AuthContext';
+import api from './app/services/api';
+import { SetupSuperAdminScreen } from './app/screens/SetupSuperAdminScreen';
 import { HomeScreen } from './app/screens/HomeScreen';
 import { GalleryScreen } from './app/screens/GalleryScreen';
 import { ApplyLandingScreen } from './app/screens/ApplyLandingScreen';
@@ -21,10 +23,40 @@ import {
 import { colors } from './app/theme/theme';
 
 const MainNavigator: React.FC = () => {
-  const { currentRoute, application, user, portalUser, isAuthHydrated } = useAuth();
+  const { currentRoute, application, user, portalUser, isAuthHydrated, navigateTo } = useAuth();
+  const [hasSuperAdmin, setHasSuperAdmin] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    api
+      .getBootstrapStatus()
+      .then((res) => {
+        if (typeof res?.hasSuperAdmin === 'boolean') setHasSuperAdmin(res.hasSuperAdmin);
+        else setHasSuperAdmin(true);
+      })
+      .catch(() => setHasSuperAdmin(true));
+  }, [currentRoute]);
 
   const renderCurrentScreen = () => {
     const routePath = (currentRoute || '/').split('?')[0];
+
+    // 0. Credential-Gated Super Admin Setup & Auto-Redirect when hasSuperAdmin === false
+    if (routePath === '/setup-super-admin') {
+      return <SetupSuperAdminScreen onSetupComplete={() => setHasSuperAdmin(true)} />;
+    }
+    const isPortalOrAuthRoute =
+      routePath === '/login' ||
+      routePath === '/forgot-password' ||
+      routePath === '/verify-otp-reset' ||
+      routePath === '/first-login-reset' ||
+      routePath === '/branch-admin' ||
+      routePath === '/portal' ||
+      routePath.startsWith('/super-admin') ||
+      routePath.startsWith('/admin/') ||
+      routePath.startsWith('/teacher/') ||
+      routePath.startsWith('/student/');
+    if (hasSuperAdmin === false && isPortalOrAuthRoute) {
+      return <SetupSuperAdminScreen onSetupComplete={() => setHasSuperAdmin(true)} />;
+    }
     // Wait until auth hydration finishes before evaluating protected role guards
     const isProtectedRoute =
       currentRoute.startsWith('/student/') ||

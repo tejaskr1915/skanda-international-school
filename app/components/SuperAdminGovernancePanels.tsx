@@ -1,15 +1,23 @@
 import React, { useState, useEffect } from 'react';
-import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Platform, Alert } from 'react-native';
+import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Platform, Alert, Modal } from 'react-native';
 import api from '../services/api';
+import { useAuth } from '../context/AuthContext';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
+import { DummyDataSeederModal } from './DummyDataSeederModal';
 
 export const GlobalSettingsPanel: React.FC<{ branches: any[]; onNotify: (msg: string) => void }> = ({
   branches,
   onNotify
 }) => {
+  const { portalLogout, navigateTo } = useAuth();
   const [selectedBranchId, setSelectedBranchId] = useState(branches[0]?.id || '');
   const [closedYear, setClosedYear] = useState('2025-2026');
   const [reopenReason, setReopenReason] = useState('');
+  const [resetModalOpen, setResetModalOpen] = useState(false);
+  const [resetConfirmText, setResetConfirmText] = useState('');
+  const [resetting, setResetting] = useState(false);
+  const [resetError, setResetError] = useState('');
+  const [seederModalOpen, setSeederModalOpen] = useState(false);
 
   const [settings, setSettings] = useState<any>({
     sessionStartMonth: 'June 2026',
@@ -272,6 +280,109 @@ export const GlobalSettingsPanel: React.FC<{ branches: any[]; onNotify: (msg: st
           <Text style={s.primaryBtnText}>Save Global Settings</Text>
         </TouchableOpacity>
       </View>
+
+      {/* Dummy Data Seeder (Testing & Demo) */}
+      <View style={[s.card, { borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' }]}>
+        <Text style={[s.cardTitle, { color: '#1E3A8A' }]}>🧪 Dummy Data Seeder (Testing & Demo)</Text>
+        <Text style={[s.sub, { color: '#1D4ED8' }]}>
+          Populate realistic Indian school & college dummy records across any selected database tables in dependency-safe order with live row count inspection.
+        </Text>
+        <TouchableOpacity
+          style={[s.primaryBtn, { alignSelf: 'flex-start', marginTop: 6, backgroundColor: '#1D4ED8' }]}
+          onPress={() => setSeederModalOpen(true)}
+        >
+          <Text style={s.primaryBtnText}>+ Generate Dummy Data</Text>
+        </TouchableOpacity>
+      </View>
+
+      <DummyDataSeederModal
+        visible={seederModalOpen}
+        onClose={() => setSeederModalOpen(false)}
+        onNotify={onNotify}
+      />
+
+      {/* Danger Zone: Factory Reset Database */}
+      <View style={[s.card, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}>
+        <Text style={[s.cardTitle, { color: '#991B1B' }]}>⚠️ Danger Zone: Factory Reset Database</Text>
+        <Text style={[s.sub, { color: '#B91C1C' }]}>
+          Permanently wipe all records across all tables (users, branches, students, applications, fees, attendance, exams, library, transport, hostel, notices, and logs) and return the platform to initial Super Admin setup.
+        </Text>
+        <TouchableOpacity
+          style={{
+            backgroundColor: '#DC2626',
+            paddingHorizontal: 16,
+            paddingVertical: 11,
+            borderRadius: 10,
+            alignSelf: 'flex-start',
+            marginTop: 6
+          }}
+          onPress={() => {
+            setResetConfirmText('');
+            setResetError('');
+            setResetModalOpen(true);
+          }}
+        >
+          <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>🗑️ Clear All Database Data</Text>
+        </TouchableOpacity>
+      </View>
+
+      <Modal visible={resetModalOpen} transparent animationType="fade" onRequestClose={() => setResetModalOpen(false)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.6)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+          <View style={{ width: '100%', maxWidth: 440, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 22, borderWidth: 1, borderColor: '#FECACA' }}>
+            <Text style={{ fontSize: 17, fontWeight: '900', color: '#991B1B', marginBottom: 6 }}>⚠️ Confirm Factory Reset</Text>
+            <Text style={{ fontSize: 13, color: '#475569', lineHeight: 19, marginBottom: 12 }}>
+              This will truncate every table in MySQL. Type <Text style={{ fontWeight: '900', color: '#DC2626' }}>RESET</Text> below to confirm.
+            </Text>
+            {!!resetError && (
+              <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '700', marginBottom: 8 }}>⚠️ {resetError}</Text>
+            )}
+            <TextInput
+              style={[s.input, { marginBottom: 14, borderColor: '#FCA5A5' }]}
+              value={resetConfirmText}
+              onChangeText={setResetConfirmText}
+              placeholder="Type RESET to confirm"
+              autoCapitalize="characters"
+            />
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <TouchableOpacity
+                disabled={resetting}
+                style={{ backgroundColor: '#DC2626', paddingHorizontal: 16, paddingVertical: 10, borderRadius: 10, opacity: resetting ? 0.6 : 1 }}
+                onPress={async () => {
+                  if (resetConfirmText.trim() !== 'RESET') {
+                    setResetError('Please type RESET exactly to confirm.');
+                    return;
+                  }
+                  setResetting(true);
+                  setResetError('');
+                  try {
+                    await api.resetDatabase();
+                    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
+                      window.localStorage.removeItem('skanda_token');
+                      window.localStorage.removeItem('skanda_portal_token');
+                      window.localStorage.removeItem('skanda_active_branch_id');
+                      window.localStorage.removeItem('skanda_preselected_branch_id');
+                    }
+                    setResetModalOpen(false);
+                    portalLogout();
+                    navigateTo('/setup-super-admin', { replace: true });
+                  } catch (e: any) {
+                    setResetError(e.message || 'Database reset failed.');
+                  } finally {
+                    setResetting(false);
+                  }
+                }}
+              >
+                <Text style={{ color: '#FFFFFF', fontSize: 13, fontWeight: '800' }}>
+                  {resetting ? 'Resetting...' : 'Confirm Factory Reset'}
+                </Text>
+              </TouchableOpacity>
+              <TouchableOpacity style={s.secondaryBtn} onPress={() => setResetModalOpen(false)}>
+                <Text style={s.secondaryBtnText}>Cancel</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };
