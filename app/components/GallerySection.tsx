@@ -4,6 +4,7 @@ import {
   Text,
   StyleSheet,
   TouchableOpacity,
+  Pressable,
   Image,
   Modal,
   Platform,
@@ -135,9 +136,6 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ isStandalonePage
       <View style={styles.sectionContainer}>
         {/* Section Header */}
         <View style={styles.headerBlock}>
-          <View style={styles.badgePill}>
-            <Text style={styles.badgeText}>📸 CAMPUS LIFE & GALLERY</Text>
-          </View>
           <Text style={styles.sectionTitle}>Life at Skanda International School</Text>
           <Text style={styles.sectionSubtitle}>
             Explore our vibrant smart classrooms, Montessori creative studios, championship sports meets, and annual cultural showcases.
@@ -184,7 +182,6 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ isStandalonePage
                 styles.card,
                 isMobile ? styles.cardMobile : isTablet ? styles.cardTablet : styles.cardDesktop
               ]}
-              onPress={() => openLightbox(index)}
               className="skanda-gallery-card"
             >
               {({ hovered }) => (
@@ -206,17 +203,31 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ isStandalonePage
                     <View style={styles.categoryBadgeOverlay}>
                       <Text style={styles.categoryBadgeText}>{item.category}</Text>
                     </View>
-                    <View
-                      style={[
+                    <Pressable
+                      onPress={(e: any) => {
+                        e?.stopPropagation?.();
+                        openLightbox(index);
+                      }}
+                      style={({ hovered: pillHovered }: any) => [
                         styles.zoomHintPill,
-                        Platform.OS === 'web' && hovered
-                          ? ({ transform: 'translateY(-2px)', boxShadow: '0 4px 12px rgba(29, 78, 216, 0.35)' } as any)
+                        Platform.OS === 'web'
+                          ? ({
+                              cursor: 'pointer',
+                              transition: 'transform 180ms ease, background-color 180ms ease, box-shadow 180ms ease'
+                            } as any)
+                          : undefined,
+                        Platform.OS === 'web' && pillHovered
+                          ? ({
+                              transform: 'scale(1.08)',
+                              backgroundColor: '#1D4ED8',
+                              boxShadow: '0 6px 16px rgba(29, 78, 216, 0.48)'
+                            } as any)
                           : undefined
                       ]}
                       {...(Platform.OS === 'web' ? ({ className: 'skanda-zoom-pill' } as any) : {})}
                     >
                       <Text style={styles.zoomHintText}>🔍 View</Text>
-                    </View>
+                    </Pressable>
                   </View>
 
                   <View style={styles.cardBody}>
@@ -322,14 +333,14 @@ const styles = StyleSheet.create({
   sectionWrapper: {
     width: '100%',
     backgroundColor: '#F8FAFC',
-    paddingVertical: 64,
+    paddingVertical: 32,
     paddingHorizontal: spacing.lg,
     borderTopWidth: 1,
     borderTopColor: '#E2E8F0'
   },
   standaloneWrapper: {
     minHeight: 700,
-    paddingVertical: 48
+    paddingVertical: 36
   },
   sectionContainer: {
     maxWidth: 1200,
@@ -338,7 +349,7 @@ const styles = StyleSheet.create({
   },
   headerBlock: {
     alignItems: 'center',
-    marginBottom: 32
+    marginBottom: 20
   },
   badgePill: {
     backgroundColor: '#DBEAFE',
@@ -368,7 +379,7 @@ const styles = StyleSheet.create({
     lineHeight: 24
   },
   filterTabsScroll: {
-    marginBottom: 32,
+    marginBottom: 20,
     alignSelf: 'center',
     maxWidth: '100%'
   },

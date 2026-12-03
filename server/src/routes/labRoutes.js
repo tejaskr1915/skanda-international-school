@@ -25,7 +25,7 @@ async function syncLabFineToInvoice(branchId, studentId, fineDelta) {
 router.get('/', async (req, res) => {
   try {
     const branchId = req.portalUser.branchId || (await resolveBranchId(req));
-    const labs = await prisma.lab.findMany({
+    let labs = await prisma.lab.findMany({
       where: { branchId },
       include: {
         batches: true,
@@ -34,6 +34,71 @@ router.get('/', async (req, res) => {
       },
       orderBy: { name: 'asc' }
     });
+
+    if (labs.length === 0 && branchId) {
+      const defaults = [
+        {
+          name: 'Physics & Optics Lab',
+          labType: 'PHYSICS',
+          roomNo: 'Block A - 201',
+          capacity: 30,
+          batch: { batchName: 'Batch A1', classOrCourse: 'Grade 10', scheduleSlot: 'Tue 11:00 - 12:30' },
+          exp: { title: "Ohm's Law & Circuit Resistance", aim: 'Verify V = I * R using ammeter, voltmeter, and rheostat. Safety: Keep power < 6V.', maxMarks: 25 },
+          eq: { name: 'Digital Multimeter Kit', category: 'APPARATUS', quantity: 15, minStockLevel: 5 }
+        },
+        {
+          name: 'Chemistry Analytical Lab',
+          labType: 'CHEMISTRY',
+          roomNo: 'Block A - 204',
+          capacity: 28,
+          batch: { batchName: 'Batch B1', classOrCourse: 'Grade 10', scheduleSlot: 'Wed 02:00 - 03:30' },
+          exp: { title: 'Acid-Base Volumetric Titration', aim: 'Determine molarity of NaOH using standard oxalic acid. Safety: Wear lab coat & goggles.', maxMarks: 25 },
+          eq: { name: 'Borosilicate Burette & Pipette Set', category: 'APPARATUS', quantity: 20, minStockLevel: 6 }
+        },
+        {
+          name: 'Computer Science & AI Lab',
+          labType: 'COMPUTER_SCIENCE',
+          roomNo: 'Tech Wing - 102',
+          capacity: 40,
+          batch: { batchName: 'CS-1', classOrCourse: 'Grade 10', scheduleSlot: 'Thu 09:45 - 11:15' },
+          exp: { title: 'Python Data Structures & SQL Queries', aim: 'Implement binary search and relational JOIN queries. Safety: Save work before shutdown.', maxMarks: 25 },
+          eq: { name: 'Linux/Windows Workstation Node', category: 'APPARATUS', quantity: 40, minStockLevel: 10 }
+        },
+        {
+          name: 'Biology & Life Sciences Lab',
+          labType: 'BIOLOGY',
+          roomNo: 'Block B - 105',
+          capacity: 30,
+          batch: { batchName: 'Bio-1', classOrCourse: 'Grade 10', scheduleSlot: 'Fri 11:00 - 12:30' },
+          exp: { title: 'Compound Microscope Mitosis Slide Study', aim: 'Observe stages of mitosis in onion root tip. Safety: Handle glass slides carefully.', maxMarks: 25 },
+          eq: { name: 'Binocular Compound Microscope', category: 'APPARATUS', quantity: 18, minStockLevel: 4 }
+        }
+      ];
+      for (const d of defaults) {
+        const createdLab = await prisma.lab.create({
+          data: { branchId, name: d.name, labType: d.labType, roomNo: d.roomNo, capacity: d.capacity }
+        });
+        await prisma.labBatch.create({ data: { branchId, labId: createdLab.id, ...d.batch } });
+        await prisma.labExperiment.create({ data: { branchId, labId: createdLab.id, ...d.exp } });
+        await prisma.labEquipmentItem.create({
+          data: {
+            branchId,
+            labId: createdLab.id,
+            name: d.eq.name,
+            qrTag: `LAB-${d.labType.slice(0, 3)}-${Date.now().toString().slice(-4)}`,
+            category: d.eq.category,
+            quantity: d.eq.quantity,
+            minStockLevel: d.eq.minStockLevel,
+            calibrationStatus: 'OK'
+          }
+        });
+      }
+      labs = await prisma.lab.findMany({
+        where: { branchId },
+        include: { batches: true, experiments: true, equipment: true },
+        orderBy: { name: 'asc' }
+      });
+    }
 
     const now = Date.now();
     const enriched = labs.map((lab) => ({
@@ -232,6 +297,93 @@ router.post('/journals/:id/grade', requireRole(...LAB_ROLES), async (req, res) =
     }
 
     res.json({ success: true, journal });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.post('/equipment/:id/report-damage', async (req, res) => {
+  try {
+    const { notes = 'Reported damaged/missing' } = req.body || {};
+    const item = await prisma.labEquipmentItem.update({
+      where: { id: req.params.id },
+      data: { calibrationStatus: 'MAINTENANCE', maintenanceNotes: String(notes).slice(0, 290) }
+    });
+    res.json({ success: true, item });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.get('/bookings', async (req, res) => {
+  try {
+    const branchId = req.portalUser.branchId || (await resolveBranchId(req));
+    const isStaff = LAB_ROLES.includes(req.portalUser.role);
+    const rows = await prisma.notification.findMany({
+      where: isStaff
+        ? { branchId, category: 'LAB_SLOT_BOOKING' }
+        : { userId: req.portalUser.id, category: 'LAB_SLOT_BOOKING' },
+      orderBy: { createdAt: 'desc' },
+      take: 40
+    });
+    res.json({ success: true, bookings: rows });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.post('/:labId/experiments', requireRole(...LAB_ROLES), async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const { title, aim, maxMarks = 25 } = req.body || {};
+    if (!title || !aim) {
+      return res.status(400).json({ success: false, message: 'title and aim are required.' });
+    }
+    const exp = await prisma.labExperiment.create({
+      data: { branchId, labId: req.params.labId, title: String(title).trim(), aim: String(aim).trim(), maxMarks: Number(maxMarks) || 25 }
+    });
+    res.status(201).json({ success: true, experiment: exp });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.post('/bookings/:id/decision', requireRole(...LAB_ROLES), async (req, res) => {
+  try {
+    const { decision = 'APPROVED' } = req.body || {};
+    const existing = await prisma.notification.findUnique({ where: { id: req.params.id } });
+    if (!existing) return res.status(404).json({ success: false, message: 'Booking not found.' });
+    const updated = await prisma.notification.update({
+      where: { id: existing.id },
+      data: {
+        isRead: true,
+        message: `${existing.message.replace(/\s•\s(APPROVED|DECLINED)$/, '')} • ${decision}`
+      }
+    });
+    res.json({ success: true, booking: updated });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.post('/bookings', async (req, res) => {
+  try {
+    const branchId = req.portalUser.branchId || (await resolveBranchId(req));
+    const { labName, date, slotTime, purpose = 'Practice Session' } = req.body || {};
+    if (!labName || !date || !slotTime) {
+      return res.status(400).json({ success: false, message: 'labName, date, and slotTime are required.' });
+    }
+    const booking = await prisma.notification.create({
+      data: {
+        branchId,
+        userId: req.portalUser.id,
+        title: `Lab Slot Booked: ${labName}`,
+        message: `${date} • ${slotTime} • ${purpose}`,
+        category: 'LAB_SLOT_BOOKING',
+        targetTab: 'Labs'
+      }
+    });
+    res.status(201).json({ success: true, booking });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

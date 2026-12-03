@@ -5,6 +5,18 @@ import api from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { PortalChrome, SidebarItem } from './PortalChrome';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import {
+  TeacherStudyMaterialTab,
+  TeacherAiPaperTab,
+  TeacherMarksTab,
+  TeacherStudentsTab,
+  TeacherMessagesTab,
+  TeacherPtmTab,
+  TeacherLabsTab,
+  TeacherLibraryTab,
+  TeacherReportsTab,
+  TeacherProfileTab
+} from './TeacherAcademicExtraTabs';
 
 const TEACHER_SIDEBAR: SidebarItem[] = [
   { id: 'Dashboard', label: 'Dashboard', icon: '🏠' },
@@ -42,6 +54,24 @@ const TEACHER_TAB_TO_SLUG: Record<string, string> = {
   Profile: 'profile'
 };
 
+const DAYS = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
+const PERIODS = [
+  { no: 1, label: 'P1 (09:00)' },
+  { no: 2, label: 'P2 (09:50)' },
+  { no: 3, label: 'P3 (10:50)' },
+  { no: 4, label: 'P4 (11:40)' },
+  { no: 5, label: 'P5 (01:15)' },
+  { no: 6, label: 'P6 (02:05)' }
+];
+
+function parseAssignmentMeta(rawDesc: string) {
+  try {
+    const parsed = JSON.parse(rawDesc);
+    if (parsed && typeof parsed === 'object') return parsed;
+  } catch {}
+  return { text: rawDesc || '', section: 'A', maxMarks: 20, attachmentUrl: '', isDraft: false };
+}
+
 export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTab }) => {
   const { portalUser, navigateTo } = useAuth();
   const [activeTab, setActiveTab] = useState(initialTab || 'Dashboard');
@@ -49,81 +79,129 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
   useEffect(() => {
     if (initialTab) setActiveTab(initialTab);
   }, [initialTab]);
+
   const [teacherData, setTeacherData] = useState<any>(null);
   const [notice, setNotice] = useState('');
 
-  // Attendance state
+  // Attendance state (real DB)
   const [offlineMode, setOfflineMode] = useState(false);
   const [syncStatus, setSyncStatus] = useState<'Synced' | 'Offline' | 'Pending sync'>('Synced');
-  const [attClass, setAttClass] = useState('Grade 10 - A');
+  const [attClass, setAttClass] = useState('Grade 10');
+  const [attSection, setAttSection] = useState('All');
   const [attSubject, setAttSubject] = useState('Mathematics');
-  const [attDate, setAttDate] = useState('30/11/2026');
+  const [attDate, setAttDate] = useState(new Date().toISOString().split('T')[0]);
   const [attRecords, setAttRecords] = useState<Record<string, 'Present' | 'Absent' | 'Late' | 'Leave'>>({});
   const [attRemarks, setAttRemarks] = useState<Record<string, string>>({});
   const [attSubTab, setAttSubTab] = useState<'mark' | 'history'>('mark');
+  const [attHistory, setAttHistory] = useState<any[]>([]);
 
-  // Class detail state
-  const [selectedClass, setSelectedClass] = useState<any | null>(null);
-  const [classDetailTab, setClassDetailTab] = useState<'Students' | 'Attendance' | 'Homework' | 'Marks' | 'Material'>('Students');
+  // Timetable state (Weekly Grid + Quick Attendance + Class Teacher Builder)
+  const [ttSubTab, setTtSubTab] = useState<'my' | 'builder'>('my');
+  const [quickCell, setQuickCell] = useState<any | null>(null);
+  const [builderSlots, setBuilderSlots] = useState<Record<string, string>>({});
+  const [builderModal, setBuilderModal] = useState<{ day: string; periodNo: number } | null>(null);
+  const [builderSubInput, setBuilderSubInput] = useState('Mathematics');
 
-  // Homework state
+  // Homework state (real DB)
   const [hwTitle, setHwTitle] = useState('');
+  const [hwClass, setHwClass] = useState('Grade 10');
+  const [hwSection, setHwSection] = useState('A');
   const [hwSubject, setHwSubject] = useState('Mathematics');
+  const [hwDue, setHwDue] = useState(new Date(Date.now() + 5 * 86400000).toISOString().split('T')[0]);
+  const [hwMaxMarks, setHwMaxMarks] = useState('20');
   const [hwDesc, setHwDesc] = useState('');
-  const [hwDue, setHwDue] = useState('2026-12-05');
-  const [hwList, setHwList] = useState<any[]>([
-    { id: 'hw-1', className: 'Grade 10 - A', title: 'Quadratic Equations Set #4', due: '04 Dec 2026', submissions: '28/32' },
-    { id: 'hw-2', className: 'Grade 9 - B', title: 'Triangles Theorem Proof', due: '06 Dec 2026', submissions: '24/30' }
-  ]);
-  const [gradingOpen, setGradingOpen] = useState(false);
+  const [hwAttachment, setHwAttachment] = useState('');
+  const [hwList, setHwList] = useState<any[]>([]);
   const [editingHw, setEditingHw] = useState<any | null>(null);
   const [deletingHw, setDeletingHw] = useState<any | null>(null);
-  const [editHwTitle, setEditHwTitle] = useState('');
-  const [editHwDue, setEditHwDue] = useState('');
-  const [aiFeedback, setAiFeedback] = useState('Strong analytical steps; verify final quadratic root sign.');
 
-  // AI Question Paper Generator state
-  const [bloomRemember, setBloomRemember] = useState('20');
-  const [bloomUnderstand, setBloomUnderstand] = useState('30');
-  const [bloomApply, setBloomApply] = useState('30');
-  const [bloomAnalyze, setBloomAnalyze] = useState('20');
-  const [generatedPaper, setGeneratedPaper] = useState('');
+  // Submissions & Grading Modal state
+  const [gradingAssignment, setGradingAssignment] = useState<any | null>(null);
+  const [submissionsList, setSubmissionsList] = useState<any[]>([]);
+  const [gradeMarksMap, setGradeMarksMap] = useState<Record<string, string>>({});
+  const [gradeFeedbackMap, setGradeFeedbackMap] = useState<Record<string, string>>({});
 
-  // PTM & Leave state
-  const [ptmDate, setPtmDate] = useState('2026-12-12');
-  const [ptmStart, setPtmStart] = useState('10:00');
-  const [ptmEnd, setPtmEnd] = useState('11:00');
+  // Leave & Class detail state
+  const [selectedClass, setSelectedClass] = useState<any | null>(null);
+  const [classDetailTab, setClassDetailTab] = useState<'Students' | 'Attendance' | 'Homework' | 'Marks' | 'Material'>('Students');
   const [leaveTab, setLeaveTab] = useState<'student' | 'my'>('student');
-  const [selectedStudent, setSelectedStudent] = useState<any | null>(null);
+
+  const refreshTeacherView = async () => {
+    try {
+      const res = await api.getTeacherPortalView();
+      if (res) {
+        setTeacherData(res);
+        setHwList(res.assignments || []);
+        setAttHistory(res.attendanceHistory || []);
+        const firstCls = res.branchConfig?.gradesOrCourses?.[0]?.name || res.students?.[0]?.classOrCourse;
+        if (firstCls) {
+          setAttClass((prev) => (res.students?.some((s: any) => s.classOrCourse === prev) ? prev : firstCls));
+          setHwClass((prev) => (res.branchConfig?.gradesOrCourses?.some((g: any) => g.name === prev) ? prev : firstCls));
+        }
+      }
+    } catch {}
+  };
 
   useEffect(() => {
-    api
-      .getTeacherPortalView()
-      .then((res) => {
-        if (res) setTeacherData(res);
-      })
-      .catch(() => {});
+    refreshTeacherView();
   }, []);
 
-  const students = teacherData?.students?.length
-    ? teacherData.students
-    : [
-        { id: 'st-1', rollNumber: '10A-01', fullName: 'Aarav Sharma', classOrCourse: 'Grade 10 - A', attendancePct: 96 },
-        { id: 'st-2', rollNumber: '10A-02', fullName: 'Diya Sharma', classOrCourse: 'Grade 10 - A', attendancePct: 92 },
-        { id: 'st-3', rollNumber: '10A-03', fullName: 'Rohan Nair', classOrCourse: 'Grade 10 - A', attendancePct: 88 }
-      ];
+  // Hydrate attendance from MySQL whenever class, section, or date changes
+  useEffect(() => {
+    if (activeTab !== 'Attendance' || !attClass || !attDate) return;
+    let active = true;
+    api
+      .getTeacherAttendanceHistory({ classOrCourse: attClass, section: attSection, date: attDate })
+      .then((res) => {
+        if (!active) return;
+        const map: Record<string, 'Present' | 'Absent' | 'Late' | 'Leave'> = {};
+        for (const rec of res?.records || []) {
+          const st = String(rec.status || '').toUpperCase();
+          map[rec.studentId] = st === 'ABSENT' ? 'Absent' : st === 'LATE' ? 'Late' : 'Present';
+        }
+        setAttRecords(map);
+        if (Array.isArray(res?.history)) setAttHistory(res.history);
+      })
+      .catch(() => {});
+    return () => {
+      active = false;
+    };
+  }, [activeTab, attClass, attSection, attDate]);
+
+  const students: any[] = teacherData?.students || [];
+  const branchConfig = teacherData?.branchConfig || {};
+  const classChoices = Array.from(
+    new Set([
+      ...(branchConfig.gradesOrCourses || []).map((g: any) => g.name),
+      ...students.map((s) => s.classOrCourse).filter(Boolean)
+    ])
+  );
+  const effectiveClasses = classChoices.length > 0 ? classChoices : ['Grade 10', 'Grade 9', 'Nursery'];
+  const subjectChoices = Array.from(
+    new Set((branchConfig.subjects || []).map((sub: any) => sub.name))
+  );
+  const effectiveSubjects = subjectChoices.length > 0 ? subjectChoices : ['Mathematics', 'Science', 'English', 'Social Science', 'Computer Science'];
+
+  const attStudents = students.filter(
+    (st) => st.classOrCourse === attClass && (attSection === 'All' || (st.section || 'A') === attSection)
+  );
 
   const handleMarkAllPresent = () => {
     const next: Record<string, 'Present' | 'Absent' | 'Late' | 'Leave'> = {};
-    students.forEach((st: any) => {
+    attStudents.forEach((st: any) => {
       next[st.id] = 'Present';
     });
     setAttRecords(next);
   };
 
   const handleSubmitAttendance = async () => {
-    const entries = students.map((st: any) => ({
+    if (attStudents.length === 0) {
+      setNotice('⚠️ No students found in selected class/section.');
+      return;
+    }
+    const entries = attStudents.map((st: any) => ({
       studentId: st.id,
+      date: attDate,
       status: (attRecords[st.id] || 'Present').toUpperCase(),
       remarks: attRemarks[st.id] || ''
     }));
@@ -136,34 +214,59 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
       return;
     }
     try {
-      await api.syncTeacherAttendance(entries);
-    } catch {}
-    setSyncStatus('Synced');
-    setNotice('Attendance submitted! Absence alerts dispatched to parents.');
+      await api.syncTeacherAttendance(entries, attDate);
+      const hRes = await api.getTeacherAttendanceHistory();
+      if (Array.isArray(hRes?.history)) setAttHistory(hRes.history);
+      setSyncStatus('Synced');
+      setNotice(`Attendance synced to MySQL for ${attClass} (${attDate}).`);
+    } catch (e: any) {
+      setNotice(`⚠️ ${e.message || 'Failed to sync attendance.'}`);
+    }
   };
 
   const handleCreateHomework = async (isDraft = false) => {
-    if (!hwTitle.trim()) return;
+    if (!hwTitle.trim() || !hwClass) {
+      setNotice('⚠️ Assignment Title and Class / Grade are required.');
+      return;
+    }
     try {
-      await api.createTeacherAssignment({ title: hwTitle, subject: hwSubject, description: hwDesc, dueDate: hwDue });
-    } catch {}
-    setHwList((prev) => [
-      { id: `hw-${Date.now()}`, className: attClass, title: hwTitle, due: hwDue, submissions: isDraft ? 'Draft' : '0/32' },
-      ...prev
-    ]);
-    setHwTitle('');
-    setHwDesc('');
-    setNotice(isDraft ? 'Assignment saved as Draft.' : 'Assignment published to class.');
+      const res = await api.createTeacherAssignment({
+        title: hwTitle.trim(),
+        classOrCourse: hwClass,
+        section: hwSection,
+        subject: hwSubject,
+        dueDate: hwDue,
+        maxMarks: Number(hwMaxMarks) || 20,
+        description: hwDesc.trim(),
+        attachmentUrl: hwAttachment.trim(),
+        isDraft
+      });
+      if (res?.assignment) setHwList((prev) => [res.assignment, ...prev]);
+      setHwTitle('');
+      setHwDesc('');
+      setHwAttachment('');
+      setNotice(isDraft ? 'Assignment saved as Draft.' : `Assignment published to ${hwClass} (${hwSection}).`);
+    } catch (e: any) {
+      setNotice(`⚠️ ${e.message || 'Failed to publish assignment.'}`);
+    }
   };
 
-  const handleGeneratePaper = () => {
-    setGeneratedPaper(
-      `SKANDA INTERNATIONAL SCHOOL — ${attSubject.toUpperCase()} MODEL PAPER\n` +
-        `Bloom's Weightage: Remember ${bloomRemember}% | Understand ${bloomUnderstand}% | Apply ${bloomApply}% | Analyze ${bloomAnalyze}%\n\n` +
-        `Section A (Remember/Understand): Define discriminant & state roots condition. [2M]\n` +
-        `Section B (Apply): Solve 3x² - 5x + 2 = 0 using quadratic formula. [4M]\n` +
-        `Section C (Analyze): Formulate & solve a real-world projectile height equation. [6M]`
-    );
+  const openSubmissionsModal = async (assignment: any) => {
+    setGradingAssignment(assignment);
+    setSubmissionsList([]);
+    try {
+      const r = await api.getAssignmentSubmissions(assignment.id);
+      const list = r?.submissions || [];
+      setSubmissionsList(list);
+      const mMap: Record<string, string> = {};
+      const fMap: Record<string, string> = {};
+      list.forEach((row: any) => {
+        mMap[row.studentId] = row.marks !== null && row.marks !== undefined ? String(row.marks) : '';
+        fMap[row.studentId] = row.feedback || '';
+      });
+      setGradeMarksMap(mMap);
+      setGradeFeedbackMap(fMap);
+    } catch {}
   };
 
   const renderContent = () => {
@@ -172,94 +275,89 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
         return (
           <View>
             <View style={s.card}>
-              <Text style={s.title}>Teacher Dashboard — {portalUser?.fullName}</Text>
-              <Text style={s.sub}>{portalUser?.department || 'Mathematics & Computer Science'} • Academic Session 2026–27</Text>
-              <View style={s.grid4}>
+              <Text style={s.title}>👩‍🏫 Welcome, {teacherData?.teacher?.fullName || portalUser?.fullName || 'Teacher'}</Text>
+              <Text style={s.sub}>
+                {teacherData?.teacher?.branch?.name || 'Skanda International School'} • Department: {teacherData?.teacher?.department || 'Academics'}
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
+                <TouchableOpacity style={s.primaryBtn} onPress={() => setActiveTab('Attendance')}>
+                  <Text style={s.primaryBtnText}>📅 Mark Attendance</Text>
+                </TouchableOpacity>
                 <TouchableOpacity style={s.primaryBtn} onPress={() => setActiveTab('Homework')}>
                   <Text style={s.primaryBtnText}>📝 Post Homework</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={s.primaryBtn} onPress={() => setActiveTab('StudyMaterial')}>
-                  <Text style={s.primaryBtnText}>📖 Upload Material</Text>
+                <TouchableOpacity style={s.secondaryBtn} onPress={() => setActiveTab('StudyMaterial')}>
+                  <Text style={s.secondaryBtnText}>📖 Study Material</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={s.primaryBtn} onPress={() => setActiveTab('ExamsMarks')}>
-                  <Text style={s.primaryBtnText}>📊 Enter Marks</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.primaryBtn} onPress={() => setActiveTab('Messages')}>
-                  <Text style={s.primaryBtnText}>📢 Send Notice</Text>
+                <TouchableOpacity style={s.secondaryBtn} onPress={() => setActiveTab('ExamsMarks')}>
+                  <Text style={s.secondaryBtnText}>📊 Marks & AI Paper</Text>
                 </TouchableOpacity>
               </View>
             </View>
 
             <View style={s.grid2}>
-              <View style={s.card}>
-                <Text style={s.cardTitle}>🕒 Today's Schedule</Text>
-                <Text style={s.rowText}>• 09:00 AM — Grade 10-A Mathematics (Room 204)</Text>
-                <Text style={s.rowText}>• 10:00 AM — Grade 9-B Mathematics (Room 108)</Text>
-                <Text style={s.rowText}>• 11:30 AM — Grade 10-A Computer Lab (Lab 2)</Text>
+              <View style={[s.card, { flex: 1, minWidth: 260 }]}>
+                <Text style={s.cardTitle}>🕒 Today's Schedule ({(teacherData?.timetable || []).length} Slots)</Text>
+                {(teacherData?.timetable || []).length === 0 ? (
+                  <Text style={s.rowText}>No timetable periods assigned yet.</Text>
+                ) : (
+                  (teacherData?.timetable || []).slice(0, 5).map((sl: any) => (
+                    <Text key={sl.id} style={s.rowText}>
+                      • {sl.dayOfWeek} P{sl.periodNo}: {sl.classOrCourse} ({sl.section}) — {sl.subject}
+                    </Text>
+                  ))
+                )}
               </View>
-              <View style={s.card}>
-                <Text style={s.cardTitle}>⚡ Pending Tasks & Requests</Text>
-                <Text style={s.rowText}>• Mark Grade 10-A Afternoon Attendance</Text>
-                <Text style={s.rowText}>• Grade 4 pending Homework submissions</Text>
-                <Text style={s.rowText}>• 1 Student Leave request awaiting approval</Text>
+              <View style={[s.card, { flex: 1, minWidth: 260 }]}>
+                <Text style={s.cardTitle}>📌 Quick Overview</Text>
+                <Text style={s.rowText}>• Branch Students: {students.length}</Text>
+                <Text style={s.rowText}>• Active Assignments: {hwList.length}</Text>
+                <Text style={s.rowText}>• Attendance Records Logged: {attHistory.length} sessions</Text>
               </View>
             </View>
           </View>
         );
 
       case 'MyClasses':
-        return selectedClass ? (
-          <View style={s.card}>
-            <View style={s.headerRow}>
-              <Text style={s.title}>{selectedClass.name} (Class Teacher)</Text>
-              <TouchableOpacity style={s.secondaryBtn} onPress={() => setSelectedClass(null)}>
-                <Text style={s.secondaryBtnText}>← Back to Classes</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 14 }}>
-              {(['Students', 'Attendance', 'Homework', 'Marks', 'Material'] as const).map((t) => (
-                <TouchableOpacity
-                  key={t}
-                  style={[s.chip, classDetailTab === t && s.chipActive]}
-                  onPress={() => setClassDetailTab(t)}
-                >
-                  <Text style={[s.chipText, classDetailTab === t && s.chipTextActive]}>{t}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
-            {students.map((st: any) => (
-              <View key={st.id} style={s.listRow}>
-                <Text style={{ fontWeight: '700', color: colors.brandDark }}>
-                  {st.rollNumber || '01'} • {st.fullName || st.user?.fullName} ({st.attendancePct || 95}%)
-                </Text>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <TouchableOpacity style={s.secondaryBtn} onPress={() => setActiveTab('Attendance')}>
-                    <Text style={s.secondaryBtnText}>Mark Attendance</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={s.primaryBtn} onPress={() => setActiveTab('Messages')}>
-                    <Text style={s.primaryBtnText}>Message Parent</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ))}
-          </View>
-        ) : (
+        return (
           <View style={s.card}>
             <Text style={s.title}>🏫 My Assigned Classes</Text>
-            {[
-              { id: 'c-1', name: 'Grade 10 - Section A', role: 'Class Teacher', count: 32 },
-              { id: 'c-2', name: 'Grade 9 - Section B', role: 'Subject Teacher (Math)', count: 30 }
-            ].map((c) => (
-              <View key={c.id} style={s.listRow}>
-                <View>
-                  <Text style={{ fontSize: 14, fontWeight: '800', color: colors.brandDark }}>{c.name}</Text>
-                  <Text style={{ fontSize: 12, color: colors.textSecondary }}>{c.role} • {c.count} Students</Text>
+            {effectiveClasses.map((c) => {
+              const cnt = students.filter((st) => st.classOrCourse === c).length;
+              return (
+                <View key={c} style={s.listRow}>
+                  <View>
+                    <Text style={{ fontSize: 15, fontWeight: '800', color: colors.brandDark }}>{c}</Text>
+                    <Text style={{ fontSize: 12, color: colors.textSecondary }}>{cnt} Enrolled Student(s)</Text>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity
+                      style={s.secondaryBtn}
+                      onPress={() => {
+                        setAttClass(c);
+                        setActiveTab('Attendance');
+                      }}
+                    >
+                      <Text style={s.secondaryBtnText}>Mark Attendance</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity
+                      style={s.primaryBtn}
+                      onPress={() => setSelectedClass({ name: c })}
+                    >
+                      <Text style={s.primaryBtnText}>Open Class ➜</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
-                <TouchableOpacity style={s.primaryBtn} onPress={() => setSelectedClass(c)}>
-                  <Text style={s.primaryBtnText}>Open Class ➜</Text>
-                </TouchableOpacity>
+              );
+            })}
+            {selectedClass && (
+              <View style={s.formBox}>
+                <Text style={s.cardTitle}>{selectedClass.name} — Roster</Text>
+                {students.filter((st) => st.classOrCourse === selectedClass.name).map((st) => (
+                  <Text key={st.id} style={s.rowText}>• {st.rollNumber} — {st.fullName} (Sec {st.section})</Text>
+                ))}
               </View>
-            ))}
+            )}
           </View>
         );
 
@@ -282,7 +380,19 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
                 >
                   <Text style={s.chipText}>{offlineMode ? '📡 Offline Mode ON' : '🟢 Online Mode'}</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={s.secondaryBtn} onPress={() => setAttSubTab(attSubTab === 'mark' ? 'history' : 'mark')}>
+                <TouchableOpacity
+                  style={s.secondaryBtn}
+                  onPress={async () => {
+                    const next = attSubTab === 'mark' ? 'history' : 'mark';
+                    setAttSubTab(next);
+                    if (next === 'history') {
+                      try {
+                        const r = await api.getTeacherAttendanceHistory();
+                        if (Array.isArray(r?.history)) setAttHistory(r.history);
+                      } catch {}
+                    }
+                  }}
+                >
                   <Text style={s.secondaryBtnText}>{attSubTab === 'mark' ? 'View History' : 'Mark Attendance'}</Text>
                 </TouchableOpacity>
               </View>
@@ -290,42 +400,67 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
 
             {attSubTab === 'mark' ? (
               <View>
-                <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12, flexWrap: 'wrap' }}>
-                  <TextInput style={[s.input, { flex: 1 }]} value={attClass} onChangeText={setAttClass} />
-                  <TextInput style={[s.input, { flex: 1 }]} value={attSubject} onChangeText={setAttSubject} />
-                  <TextInput style={[s.input, { width: 130 }]} value={attDate} onChangeText={setAttDate} />
+                <Text style={s.label}>Select Class / Grade</Text>
+                <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 6, paddingBottom: 8 }}>
+                  {effectiveClasses.map((c) => (
+                    <TouchableOpacity key={c} style={[s.chip, attClass === c && s.chipActive]} onPress={() => setAttClass(c)}>
+                      <Text style={[s.chipText, attClass === c && s.chipTextActive]}>{c}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </ScrollView>
+
+                <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {['All', 'A', 'B', 'C'].map((sc) => (
+                    <TouchableOpacity key={sc} style={[s.chip, attSection === sc && s.chipActive]} onPress={() => setAttSection(sc)}>
+                      <Text style={[s.chipText, attSection === sc && s.chipTextActive]}>Sec {sc}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  {Platform.OS === 'web' ? (
+                    <input
+                      type="date"
+                      value={attDate}
+                      onChange={(e: any) => setAttDate(e.target.value)}
+                      style={{ borderWidth: 1, borderStyle: 'solid', borderColor: '#CBD5E1', borderRadius: 8, padding: '7px 10px', fontSize: 13 }}
+                    />
+                  ) : (
+                    <TextInput style={[s.input, { width: 130, marginBottom: 0 }]} value={attDate} onChangeText={setAttDate} />
+                  )}
                   <TouchableOpacity style={s.secondaryBtn} onPress={handleMarkAllPresent}>
                     <Text style={s.secondaryBtnText}>✓ Mark All Present</Text>
                   </TouchableOpacity>
                 </View>
 
-                {students.map((st: any) => {
-                  const cur = attRecords[st.id] || 'Present';
-                  return (
-                    <View key={st.id} style={s.listRow}>
-                      <Text style={{ fontWeight: '700', color: colors.brandDark, minWidth: 160 }}>
-                        {st.rollNumber || '01'} • {st.fullName || st.user?.fullName}
-                      </Text>
-                      <View style={{ flexDirection: 'row', gap: 4 }}>
-                        {(['Present', 'Absent', 'Late', 'Leave'] as const).map((status) => (
-                          <TouchableOpacity
-                            key={status}
-                            style={[s.chip, cur === status && s.chipActive]}
-                            onPress={() => setAttRecords((prev) => ({ ...prev, [st.id]: status }))}
-                          >
-                            <Text style={[s.chipText, cur === status && s.chipTextActive]}>{status}</Text>
-                          </TouchableOpacity>
-                        ))}
+                {attStudents.length === 0 ? (
+                  <Text style={s.sub}>No students enrolled in {attClass} ({attSection}).</Text>
+                ) : (
+                  attStudents.map((st: any) => {
+                    const cur = attRecords[st.id] || 'Present';
+                    return (
+                      <View key={st.id} style={s.listRow}>
+                        <Text style={{ fontWeight: '700', color: colors.brandDark, minWidth: 160 }}>
+                          {st.rollNumber || '01'} • {st.fullName}
+                        </Text>
+                        <View style={{ flexDirection: 'row', gap: 4 }}>
+                          {(['Present', 'Absent', 'Late'] as const).map((status) => (
+                            <TouchableOpacity
+                              key={status}
+                              style={[s.chip, cur === status && s.chipActive]}
+                              onPress={() => setAttRecords((prev) => ({ ...prev, [st.id]: status }))}
+                            >
+                              <Text style={[s.chipText, cur === status && s.chipTextActive]}>{status}</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                        <TextInput
+                          style={[s.input, { width: 140, marginBottom: 0 }]}
+                          value={attRemarks[st.id] || ''}
+                          onChangeText={(val) => setAttRemarks((prev) => ({ ...prev, [st.id]: val }))}
+                          placeholder="Remarks..."
+                        />
                       </View>
-                      <TextInput
-                        style={[s.input, { width: 140, marginBottom: 0 }]}
-                        value={attRemarks[st.id] || ''}
-                        onChangeText={(val) => setAttRemarks((prev) => ({ ...prev, [st.id]: val }))}
-                        placeholder="Remarks..."
-                      />
-                    </View>
-                  );
-                })}
+                    );
+                  })
+                )}
 
                 <TouchableOpacity style={[s.primaryBtn, { alignSelf: 'flex-start', marginTop: 10 }]} onPress={handleSubmitAttendance}>
                   <Text style={s.primaryBtnText}>{offlineMode ? 'Save Offline (Pending Sync)' : 'Submit Attendance'}</Text>
@@ -333,35 +468,214 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
               </View>
             ) : (
               <View>
-                <View style={s.listRow}>
-                  <Text style={s.rowText}>29/11/2026 • {attClass} • Present: 30 | Absent: 2</Text>
-                  <TouchableOpacity style={s.secondaryBtn} onPress={() => setNotice('Exported Attendance History CSV/PDF.')}>
-                    <Text style={s.secondaryBtnText}>Export Excel / PDF</Text>
-                  </TouchableOpacity>
-                </View>
+                {attHistory.length === 0 ? (
+                  <Text style={s.sub}>No attendance records saved in MySQL yet. Submit attendance to view live history.</Text>
+                ) : (
+                  attHistory.map((h, idx) => (
+                    <View key={`${h.date}-${h.className}-${idx}`} style={s.listRow}>
+                      <Text style={s.rowText}>
+                        {h.date} • {h.className} • Present: {h.present} | Absent: {h.absent} | Late: {h.late}
+                      </Text>
+                      <TouchableOpacity style={s.secondaryBtn} onPress={() => setNotice('Exported Attendance History CSV.')}>
+                        <Text style={s.secondaryBtnText}>Export CSV</Text>
+                      </TouchableOpacity>
+                    </View>
+                  ))
+                )}
               </View>
             )}
           </View>
         );
 
-      case 'Timetable':
+      case 'Timetable': {
+        const mySlots: Record<string, any> = {};
+        (teacherData?.timetable || []).forEach((sl: any) => {
+          mySlots[`${sl.dayOfWeek}-${sl.periodNo}`] = sl;
+        });
+        const isClassTeacher = teacherData?.teacher?.isClassTeacher !== false;
+        const assignedClass = teacherData?.teacher?.assignedClass || effectiveClasses[0];
+        const assignedSection = teacherData?.teacher?.assignedSection || 'A';
+
         return (
           <View style={s.card}>
-            <Text style={s.title}>🕒 My Weekly Timetable</Text>
-            <Text style={s.sub}>Click any period to jump straight to Mark Attendance</Text>
-            {[
-              { period: 'Period 1 (09:00)', cls: 'Grade 10 - A • Mathematics', room: 'Room 204' },
-              { period: 'Period 2 (10:00)', cls: 'Grade 9 - B • Mathematics', room: 'Room 108' },
-              { period: 'Period 4 (11:55)', cls: 'Grade 10 - A • Computer Lab', room: 'Lab 2' }
-            ].map((p) => (
-              <TouchableOpacity key={p.period} style={s.listRow} onPress={() => setActiveTab('Attendance')}>
-                <Text style={{ fontWeight: '800', color: colors.brandDark }}>{p.period}</Text>
-                <Text style={{ color: colors.textSecondary }}>{p.cls} ({p.room})</Text>
-                <Text style={{ color: colors.brandPrimary, fontWeight: '700' }}>Mark Attendance ➜</Text>
-              </TouchableOpacity>
-            ))}
+            <View style={s.headerRow}>
+              <View>
+                <Text style={s.title}>🕒 My Weekly Timetable</Text>
+                <Text style={s.sub}>Days × Periods schedule. Click any scheduled cell to mark attendance for that class.</Text>
+              </View>
+              {isClassTeacher && (
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity style={[s.chip, ttSubTab === 'my' && s.chipActive]} onPress={() => setTtSubTab('my')}>
+                    <Text style={[s.chipText, ttSubTab === 'my' && s.chipTextActive]}>My Schedule</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[s.chip, ttSubTab === 'builder' && s.chipActive]} onPress={() => setTtSubTab('builder')}>
+                    <Text style={[s.chipText, ttSubTab === 'builder' && s.chipTextActive]}>Manage My Class Timetable</Text>
+                  </TouchableOpacity>
+                </View>
+              )}
+            </View>
+
+            {ttSubTab === 'my' ? (
+              <ScrollView horizontal>
+                <View>
+                  <View style={{ flexDirection: 'row', backgroundColor: '#EFF6FF', padding: 8, borderRadius: 8 }}>
+                    <Text style={{ width: 96, fontWeight: '800', color: '#1E3A8A', fontSize: 12 }}>Day / Period</Text>
+                    {PERIODS.map((p) => (
+                      <Text key={p.no} style={{ width: 148, fontWeight: '800', color: '#1E3A8A', fontSize: 12 }}>{p.label}</Text>
+                    ))}
+                  </View>
+                  {DAYS.map((day) => (
+                    <View key={day} style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#E2E8F0', paddingVertical: 8, alignItems: 'center' }}>
+                      <Text style={{ width: 96, fontWeight: '700', color: '#0F172A', fontSize: 12 }}>{day}</Text>
+                      {PERIODS.map((p) => {
+                        const sl = mySlots[`${day}-${p.no}`];
+                        return (
+                          <TouchableOpacity
+                            key={`${day}-${p.no}`}
+                            disabled={!sl}
+                            style={{
+                              width: 144,
+                              marginRight: 4,
+                              padding: 8,
+                              borderRadius: 8,
+                              backgroundColor: sl ? '#EFF6FF' : '#F8FAFC',
+                              borderWidth: 1,
+                              borderColor: sl ? '#BFDBFE' : '#E2E8F0'
+                            }}
+                            onPress={() => sl && setQuickCell(sl)}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: sl ? '700' : '400', color: sl ? '#1E3A8A' : '#94A3B8' }}>
+                              {sl ? `${sl.classOrCourse} (${sl.section}) • ${sl.subject}` : 'Free'}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  ))}
+                </View>
+              </ScrollView>
+            ) : (
+              <View>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+                  <Text style={s.cardTitle}>Class Teacher Builder: {assignedClass} (Sec {assignedSection})</Text>
+                  <TouchableOpacity
+                    style={s.primaryBtn}
+                    onPress={async () => {
+                      const slots = Object.entries(builderSlots).map(([k, subj]) => {
+                        const [dayOfWeek, pNo] = k.split('-');
+                        return { dayOfWeek, periodNo: Number(pNo), subject: subj };
+                      });
+                      try {
+                        await api.saveTeacherTimetable({ classOrCourse: assignedClass, section: assignedSection, slots });
+                        await refreshTeacherView();
+                        setNotice(`✅ Class timetable saved for ${assignedClass} - ${assignedSection}.`);
+                      } catch (e: any) {
+                        setNotice(`⚠️ ${e.message || 'Failed to save class timetable.'}`);
+                      }
+                    }}
+                  >
+                    <Text style={s.primaryBtnText}>Save Class Timetable</Text>
+                  </TouchableOpacity>
+                </View>
+                <ScrollView horizontal>
+                  <View>
+                    <View style={{ flexDirection: 'row', backgroundColor: '#EFF6FF', padding: 8, borderRadius: 8 }}>
+                      <Text style={{ width: 96, fontWeight: '800', color: '#1E3A8A', fontSize: 12 }}>Day / Period</Text>
+                      {PERIODS.map((p) => (
+                        <Text key={p.no} style={{ width: 148, fontWeight: '800', color: '#1E3A8A', fontSize: 12 }}>{p.label}</Text>
+                      ))}
+                    </View>
+                    {DAYS.map((day) => (
+                      <View key={day} style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#E2E8F0', paddingVertical: 8, alignItems: 'center' }}>
+                        <Text style={{ width: 96, fontWeight: '700', color: '#0F172A', fontSize: 12 }}>{day}</Text>
+                        {PERIODS.map((p) => {
+                          const key = `${day}-${p.no}`;
+                          const subj = builderSlots[key] || mySlots[key]?.subject || '';
+                          return (
+                            <TouchableOpacity
+                              key={key}
+                              style={{ width: 144, marginRight: 4, padding: 8, borderRadius: 8, backgroundColor: subj ? '#EFF6FF' : '#F8FAFC', borderWidth: 1, borderColor: subj ? '#BFDBFE' : '#E2E8F0' }}
+                              onPress={() => {
+                                setBuilderSubInput(subj || effectiveSubjects[0]);
+                                setBuilderModal({ day, periodNo: p.no });
+                              }}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: subj ? '700' : '400', color: subj ? '#1E3A8A' : '#94A3B8' }}>
+                                {subj || '+ Assign'}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                    ))}
+                  </View>
+                </ScrollView>
+              </View>
+            )}
+
+            {/* Quick Action Popover */}
+            <Modal visible={Boolean(quickCell)} transparent animationType="fade" onRequestClose={() => setQuickCell(null)}>
+              <View style={s.modalOverlay}>
+                <View style={s.modalCard}>
+                  <Text style={s.title}>🕒 {quickCell?.classOrCourse} ({quickCell?.section})</Text>
+                  <Text style={s.sub}>{quickCell?.dayOfWeek} • Period {quickCell?.periodNo} • {quickCell?.subject}</Text>
+                  <View style={{ flexDirection: 'row', gap: 10 }}>
+                    <TouchableOpacity
+                      style={s.primaryBtn}
+                      onPress={() => {
+                        setAttClass(quickCell.classOrCourse);
+                        setAttSection(quickCell.section || 'A');
+                        setAttSubject(quickCell.subject || 'Mathematics');
+                        setAttDate(new Date().toISOString().split('T')[0]);
+                        setQuickCell(null);
+                        setActiveTab('Attendance');
+                      }}
+                    >
+                      <Text style={s.primaryBtnText}>Mark Attendance for This Class ➜</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.secondaryBtn} onPress={() => setQuickCell(null)}>
+                      <Text style={s.secondaryBtnText}>Close</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            </Modal>
+
+            {/* Class Teacher Slot Editor Modal */}
+            <Modal visible={Boolean(builderModal)} transparent animationType="fade" onRequestClose={() => setBuilderModal(null)}>
+              <View style={s.modalOverlay}>
+                <View style={s.modalCard}>
+                  <Text style={s.title}>Assign Period — {builderModal?.day} P{builderModal?.periodNo}</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                    {effectiveSubjects.map((sub) => (
+                      <TouchableOpacity key={sub} style={[s.chip, builderSubInput === sub && s.chipActive]} onPress={() => setBuilderSubInput(sub)}>
+                        <Text style={[s.chipText, builderSubInput === sub && s.chipTextActive]}>{sub}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <TextInput style={s.input} value={builderSubInput} onChangeText={setBuilderSubInput} placeholder="Subject name" />
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    <TouchableOpacity
+                      style={s.primaryBtn}
+                      onPress={() => {
+                        if (builderModal && builderSubInput.trim()) {
+                          setBuilderSlots((prev) => ({ ...prev, [`${builderModal.day}-${builderModal.periodNo}`]: builderSubInput.trim() }));
+                        }
+                        setBuilderModal(null);
+                      }}
+                    >
+                      <Text style={s.primaryBtnText}>Set Slot</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={s.secondaryBtn} onPress={() => setBuilderModal(null)}>
+                      <Text style={s.secondaryBtnText}>Cancel</Text>
+                    </TouchableOpacity>
+                  </View>
+                </View>
+              </View>
+            </Modal>
           </View>
         );
+      }
 
       case 'Homework':
         return (
@@ -369,8 +683,52 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
             <Text style={s.title}>📝 Homework & AI-Assisted Grading</Text>
             <View style={s.formBox}>
               <Text style={s.cardTitle}>Create Assignment</Text>
-              <TextInput style={s.input} value={hwTitle} onChangeText={setHwTitle} placeholder="Assignment Title..." />
-              <TextInput style={s.input} value={hwDesc} onChangeText={setHwDesc} placeholder="Instructions & marking rubric..." />
+              <TextInput style={s.input} value={hwTitle} onChangeText={setHwTitle} placeholder="Assignment Title *" />
+
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 4 }}>Class / Grade *</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 6, paddingBottom: 8 }}>
+                {effectiveClasses.map((c) => (
+                  <TouchableOpacity key={c} style={[s.chip, hwClass === c && s.chipActive]} onPress={() => setHwClass(c)}>
+                    <Text style={[s.chipText, hwClass === c && s.chipTextActive]}>{c}</Text>
+                  </TouchableOpacity>
+                ))}
+              </ScrollView>
+
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+                {['A', 'B', 'C'].map((sc) => (
+                  <TouchableOpacity key={sc} style={[s.chip, hwSection === sc && s.chipActive]} onPress={() => setHwSection(sc)}>
+                    <Text style={[s.chipText, hwSection === sc && s.chipTextActive]}>Sec {sc}</Text>
+                  </TouchableOpacity>
+                ))}
+                {effectiveSubjects.slice(0, 5).map((sub) => (
+                  <TouchableOpacity key={sub} style={[s.chip, hwSubject === sub && s.chipActive]} onPress={() => setHwSubject(sub)}>
+                    <Text style={[s.chipText, hwSubject === sub && s.chipTextActive]}>{sub}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+                {Platform.OS === 'web' ? (
+                  <input
+                    type="date"
+                    value={hwDue}
+                    onChange={(e: any) => setHwDue(e.target.value)}
+                    style={{ borderWidth: 1, borderStyle: 'solid', borderColor: '#CBD5E1', borderRadius: 8, padding: '7px 10px', fontSize: 13 }}
+                  />
+                ) : (
+                  <TextInput style={[s.input, { width: 130, marginBottom: 0 }]} value={hwDue} onChangeText={setHwDue} placeholder="Due Date" />
+                )}
+                <TextInput style={[s.input, { width: 110, marginBottom: 0 }]} value={hwMaxMarks} onChangeText={setHwMaxMarks} keyboardType="numeric" placeholder="Max Marks" />
+                <TextInput style={[s.input, { flex: 1, minWidth: 180, marginBottom: 0 }]} value={hwAttachment} onChangeText={setHwAttachment} placeholder="Optional attachment URL" />
+              </View>
+
+              <TextInput
+                style={[s.input, { height: 70, textAlignVertical: 'top' }]}
+                multiline
+                value={hwDesc}
+                onChangeText={setHwDesc}
+                placeholder="Instructions / Description *..."
+              />
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <TouchableOpacity style={s.primaryBtn} onPress={() => handleCreateHomework(false)}>
                   <Text style={s.primaryBtnText}>Publish Assignment</Text>
@@ -380,53 +738,78 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
                 </TouchableOpacity>
               </View>
             </View>
-            {hwList.map((h) => (
-              <View key={h.id} style={s.listRow}>
-                <View>
-                  <Text style={{ fontWeight: '800', color: colors.brandDark }}>{h.title}</Text>
-                  <Text style={{ fontSize: 11, color: colors.textSecondary }}>{h.className} • Due: {h.due} • Submissions: {h.submissions}</Text>
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <TouchableOpacity
-                    style={s.secondaryBtn}
-                    onPress={() => {
-                      setEditingHw(h);
-                      setEditHwTitle(h.title);
-                      setEditHwDue(h.due);
-                    }}
-                  >
-                    <Text style={s.secondaryBtnText}>✏️ Edit</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity
-                    style={[s.secondaryBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
-                    onPress={() => setDeletingHw(h)}
-                  >
-                    <Text style={[s.secondaryBtnText, { color: '#DC2626' }]}>🗑️</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={s.primaryBtn} onPress={() => setGradingOpen(true)}>
-                    <Text style={s.primaryBtnText}>Open Submissions & Grade</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
-            ))}
+
+            {hwList.length === 0 ? (
+              <Text style={s.sub}>No assignments published yet. Create one above.</Text>
+            ) : (
+              hwList.map((h) => {
+                const meta = parseAssignmentMeta(h.description);
+                return (
+                  <View key={h.id} style={s.listRow}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={{ fontWeight: '800', color: colors.brandDark }}>{h.title}</Text>
+                      <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                        {h.classOrCourse} ({meta.section || 'A'}) • {h.subject} • Due: {h.dueDate} • Max: {meta.maxMarks || 20}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                      <TouchableOpacity
+                        style={s.secondaryBtn}
+                        onPress={() => setEditingHw({ ...h, meta })}
+                      >
+                        <Text style={s.secondaryBtnText}>✏️ Edit</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={[s.secondaryBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                        onPress={() => setDeletingHw(h)}
+                      >
+                        <Text style={[s.secondaryBtnText, { color: '#DC2626' }]}>🗑️</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={s.primaryBtn} onPress={() => openSubmissionsModal(h)}>
+                        <Text style={s.primaryBtnText}>Open Submissions & Grade</Text>
+                      </TouchableOpacity>
+                    </View>
+                  </View>
+                );
+              })
+            )}
+
+            {/* Edit Assignment Modal */}
             <Modal visible={Boolean(editingHw)} transparent animationType="fade" onRequestClose={() => setEditingHw(null)}>
               <View style={s.modalOverlay}>
                 <View style={s.modalCard}>
                   <Text style={s.title}>✏️ Edit Assignment</Text>
-                  <TextInput style={s.input} value={editHwTitle} onChangeText={setEditHwTitle} placeholder="Title" />
-                  <TextInput style={s.input} value={editHwDue} onChangeText={setEditHwDue} placeholder="Due Date" />
+                  <TextInput style={s.input} value={editingHw?.title || ''} onChangeText={(v) => setEditingHw({ ...editingHw, title: v })} placeholder="Title *" />
+                  <TextInput style={s.input} value={editingHw?.subject || ''} onChangeText={(v) => setEditingHw({ ...editingHw, subject: v })} placeholder="Subject *" />
+                  <TextInput style={s.input} value={editingHw?.dueDate || ''} onChangeText={(v) => setEditingHw({ ...editingHw, dueDate: v })} placeholder="Due Date (YYYY-MM-DD)" />
+                  <TextInput
+                    style={[s.input, { height: 70, textAlignVertical: 'top' }]}
+                    multiline
+                    value={editingHw?.meta?.text || ''}
+                    onChangeText={(v) => setEditingHw({ ...editingHw, meta: { ...editingHw.meta, text: v } })}
+                    placeholder="Instructions"
+                  />
                   <View style={{ flexDirection: 'row', gap: 10 }}>
                     <TouchableOpacity
                       style={s.primaryBtn}
                       onPress={async () => {
                         try {
-                          await api.updateTeacherAssignment(editingHw.id, { title: editHwTitle, dueDate: editHwDue });
-                        } catch {}
-                        setHwList((prev) =>
-                          prev.map((item) => (item.id === editingHw.id ? { ...item, title: editHwTitle, due: editHwDue } : item))
-                        );
-                        setEditingHw(null);
-                        setNotice('Updated successfully.');
+                          const res = await api.updateTeacherAssignment(editingHw.id, {
+                            title: editingHw.title,
+                            subject: editingHw.subject,
+                            dueDate: editingHw.dueDate,
+                            description: editingHw.meta?.text || '',
+                            section: editingHw.meta?.section || 'A',
+                            maxMarks: editingHw.meta?.maxMarks || 20
+                          });
+                          if (res?.assignment) {
+                            setHwList((prev) => prev.map((x) => (x.id === editingHw.id ? res.assignment : x)));
+                          }
+                          setEditingHw(null);
+                          setNotice('✅ Assignment updated.');
+                        } catch (e: any) {
+                          setNotice(`⚠️ ${e.message || 'Failed to update assignment.'}`);
+                        }
                       }}
                     >
                       <Text style={s.primaryBtnText}>Save Changes</Text>
@@ -438,93 +821,172 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
                 </View>
               </View>
             </Modal>
-            <Modal visible={gradingOpen} transparent animationType="fade" onRequestClose={() => setGradingOpen(false)}>
+
+            {/* Real Submissions & Grading Modal */}
+            <Modal visible={Boolean(gradingAssignment)} transparent animationType="fade" onRequestClose={() => setGradingAssignment(null)}>
               <View style={s.modalOverlay}>
-                <View style={s.modalCard}>
-                  <Text style={s.title}>Submissions & AI Subjective Grading</Text>
-                  <Text style={s.sub}>Student: Aarav Sharma • Submitted: solution.pdf</Text>
-                  <TextInput style={s.input} value={aiFeedback} onChangeText={setAiFeedback} />
-                  <View style={{ flexDirection: 'row', gap: 10 }}>
-                    <TouchableOpacity
-                      style={s.primaryBtn}
-                      onPress={() => {
-                        setGradingOpen(false);
-                        setNotice('AI-Assisted Grade (19/20) & feedback returned to student.');
-                      }}
-                    >
-                      <Text style={s.primaryBtnText}>Save & Return to Student</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={s.secondaryBtn} onPress={() => setGradingOpen(false)}>
-                      <Text style={s.secondaryBtnText}>Close</Text>
-                    </TouchableOpacity>
-                  </View>
+                <View style={[s.modalCard, { maxWidth: 640, maxHeight: '88%' }]}>
+                  <Text style={s.title}>Submissions — {gradingAssignment?.title}</Text>
+                  <Text style={s.sub}>{gradingAssignment?.classOrCourse} • {gradingAssignment?.subject}</Text>
+                  <ScrollView style={{ maxHeight: 440 }} contentContainerStyle={{ gap: 10 }}>
+                    {submissionsList.length === 0 ? (
+                      <Text style={s.sub}>No students enrolled in {gradingAssignment?.classOrCourse} yet.</Text>
+                    ) : (
+                      <>
+                        {submissionsList.map((sub) => {
+                          const isGraded = sub.status === 'GRADED';
+                          return (
+                            <View key={sub.studentId} style={s.formBox}>
+                              <View style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 4 }}>
+                                <Text style={{ fontWeight: '800', color: '#0F172A' }}>{sub.studentName} ({sub.rollNumber})</Text>
+                                <View
+                                  style={{
+                                    paddingHorizontal: 8,
+                                    paddingVertical: 2,
+                                    borderRadius: 6,
+                                    backgroundColor: isGraded ? '#DCFCE7' : sub.status === 'SUBMITTED' ? '#DBEAFE' : '#FEF3C7'
+                                  }}
+                                >
+                                  <Text
+                                    style={{
+                                      fontSize: 11,
+                                      fontWeight: '800',
+                                      color: isGraded ? '#15803D' : sub.status === 'SUBMITTED' ? '#1D4ED8' : '#B45309'
+                                    }}
+                                  >
+                                    {sub.status}
+                                  </Text>
+                                </View>
+                              </View>
+                              {!!sub.content && <Text style={{ fontSize: 12, color: '#475569', marginBottom: 6 }}>Submission: {sub.content}</Text>}
+                              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                                <TextInput
+                                  style={[s.input, { width: 80, marginBottom: 0 }]}
+                                  value={gradeMarksMap[sub.studentId] ?? ''}
+                                  onChangeText={(v) => setGradeMarksMap((p) => ({ ...p, [sub.studentId]: v }))}
+                                  keyboardType="numeric"
+                                  placeholder="Marks"
+                                />
+                                <TextInput
+                                  style={[s.input, { flex: 1, marginBottom: 0 }]}
+                                  value={gradeFeedbackMap[sub.studentId] ?? ''}
+                                  onChangeText={(v) => setGradeFeedbackMap((p) => ({ ...p, [sub.studentId]: v }))}
+                                  placeholder="Feedback..."
+                                />
+                                <TouchableOpacity
+                                  style={s.primaryBtn}
+                                  onPress={async () => {
+                                    try {
+                                      await api.gradeAssignmentSubmission(gradingAssignment.id, {
+                                        studentId: sub.studentId,
+                                        marks: Number(gradeMarksMap[sub.studentId]) || 0,
+                                        feedback: gradeFeedbackMap[sub.studentId] || ''
+                                      });
+                                      const refreshed = await api.getAssignmentSubmissions(gradingAssignment.id);
+                                      if (Array.isArray(refreshed?.submissions)) {
+                                        setSubmissionsList(refreshed.submissions);
+                                      }
+                                      setNotice(`✅ Grade saved for ${sub.studentName}`);
+                                    } catch (e: any) {
+                                      setNotice(`⚠️ ${e.message || 'Failed to save grade.'}`);
+                                    }
+                                  }}
+                                >
+                                  <Text style={s.primaryBtnText}>Save Grade</Text>
+                                </TouchableOpacity>
+                              </View>
+                            </View>
+                          );
+                        })}
+
+                        {submissionsList.some((x) => x.status === 'GRADED') && (
+                          <View style={{ marginTop: 6, padding: 12, borderRadius: 10, backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#A7F3D0', gap: 6 }}>
+                            <Text style={{ fontSize: 13, fontWeight: '900', color: '#065F46' }}>
+                              ✅ Graded & Saved Submissions ({submissionsList.filter((x) => x.status === 'GRADED').length})
+                            </Text>
+                            {submissionsList
+                              .filter((x) => x.status === 'GRADED')
+                              .map((g) => (
+                                <View key={`graded-${g.studentId}`} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', backgroundColor: '#FFFFFF', padding: 8, borderRadius: 8, borderWidth: 1, borderColor: '#D1FAE5' }}>
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>{g.studentName} ({g.rollNumber})</Text>
+                                    <Text style={{ fontSize: 11, color: '#475569' }}>Feedback: {g.feedback || '—'}</Text>
+                                  </View>
+                                  <Text style={{ fontSize: 12, fontWeight: '900', color: '#15803D' }}>{g.marks} Marks • GRADED</Text>
+                                </View>
+                              ))}
+                          </View>
+                        )}
+                      </>
+                    )}
+                  </ScrollView>
+                  <TouchableOpacity style={[s.secondaryBtn, { alignSelf: 'flex-start', marginTop: 10 }]} onPress={() => setGradingAssignment(null)}>
+                    <Text style={s.secondaryBtnText}>Close</Text>
+                  </TouchableOpacity>
                 </View>
               </View>
             </Modal>
           </View>
         );
 
+      case 'StudyMaterial':
+        return (
+          <TeacherStudyMaterialTab
+            branchConfig={branchConfig}
+            students={students}
+            initialMaterials={teacherData?.studyMaterials || []}
+            onNotify={setNotice}
+          />
+        );
+
       case 'ExamsMarks':
         return (
           <View>
-            <View style={s.card}>
-              <Text style={s.title}>📊 Marks Entry (Term 1 Assessment)</Text>
-              {students.map((st: any) => (
-                <View key={st.id} style={s.listRow}>
-                  <Text style={{ fontWeight: '700' }}>{st.fullName || st.user?.fullName}</Text>
-                  <Text style={{ color: colors.textSecondary }}>Max: 100</Text>
-                  <TextInput style={[s.input, { width: 80, marginBottom: 0 }]} defaultValue="92" />
-                </View>
-              ))}
-              <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
-                <TouchableOpacity style={s.secondaryBtn} onPress={() => setNotice('Marks saved as draft.')}>
-                  <Text style={s.secondaryBtnText}>Save Draft</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.primaryBtn} onPress={() => setNotice('Marks submitted for Admin approval!')}>
-                  <Text style={s.primaryBtnText}>Submit for Approval</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-
-            <View style={s.card}>
-              <Text style={s.title}>🤖 AI Question Paper & Bloom's Rubric Generator</Text>
-              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 10 }}>
-                <TextInput style={[s.input, { width: 110 }]} value={bloomRemember} onChangeText={setBloomRemember} placeholder="Remember %" />
-                <TextInput style={[s.input, { width: 110 }]} value={bloomUnderstand} onChangeText={setBloomUnderstand} placeholder="Understand %" />
-                <TextInput style={[s.input, { width: 110 }]} value={bloomApply} onChangeText={setBloomApply} placeholder="Apply %" />
-                <TextInput style={[s.input, { width: 110 }]} value={bloomAnalyze} onChangeText={setBloomAnalyze} placeholder="Analyze %" />
-              </View>
-              <TouchableOpacity style={[s.primaryBtn, { alignSelf: 'flex-start' }]} onPress={handleGeneratePaper}>
-                <Text style={s.primaryBtnText}>Generate Question Paper & Rubric</Text>
-              </TouchableOpacity>
-              {Boolean(generatedPaper) && (
-                <View style={[s.formBox, { marginTop: 10 }]}>
-                  <Text style={{ fontSize: 12, fontFamily: Platform.OS === 'web' ? 'monospace' : undefined }}>{generatedPaper}</Text>
-                </View>
-              )}
-            </View>
+            <TeacherMarksTab
+              branchConfig={branchConfig}
+              students={students}
+              exams={teacherData?.exams || []}
+              initialMarks={teacherData?.examMarks || []}
+              onNotify={setNotice}
+            />
+            <TeacherAiPaperTab branchConfig={branchConfig} students={students} onNotify={setNotice} />
           </View>
         );
 
       case 'Students':
+        return <TeacherStudentsTab students={students} />;
+
+      case 'Messages':
         return (
-          <View style={s.card}>
-            <Text style={s.title}>🎓 Students Directory (Read-Only Profile)</Text>
-            {students.map((st: any) => (
-              <TouchableOpacity key={st.id} style={s.listRow} onPress={() => setSelectedStudent(st)}>
-                <Text style={{ fontWeight: '800', color: colors.brandDark }}>{st.fullName || st.user?.fullName}</Text>
-                <Text style={{ color: colors.textSecondary }}>{st.classOrCourse || 'Grade 10 - A'}</Text>
-                <Text style={{ color: colors.brandPrimary, fontWeight: '700' }}>View Profile ➜</Text>
-              </TouchableOpacity>
-            ))}
-            {selectedStudent && (
-              <View style={[s.formBox, { marginTop: 10 }]}>
-                <Text style={s.cardTitle}>{selectedStudent.fullName} — Read-Only Summary</Text>
-                <Text style={s.rowText}>Attendance: 96% • Parent Contact: +91 9876543210</Text>
-              </View>
-            )}
-          </View>
+          <TeacherMessagesTab
+            branchConfig={branchConfig}
+            students={students}
+            initialMessages={teacherData?.messages || []}
+            onNotify={setNotice}
+          />
         );
+
+      case 'PTM':
+        return (
+          <TeacherPtmTab
+            branchConfig={branchConfig}
+            students={students}
+            initialPtms={teacherData?.ptmEvents || []}
+            onNotify={setNotice}
+          />
+        );
+
+      case 'Labs':
+        return <TeacherLabsTab onNotify={setNotice} />;
+
+      case 'Library':
+        return <TeacherLibraryTab onNotify={setNotice} />;
+
+      case 'Reports':
+        return <TeacherReportsTab branchConfig={branchConfig} students={students} onNotify={setNotice} />;
+
+      case 'Profile':
+        return <TeacherProfileTab teacher={teacherData?.teacher} portalUser={portalUser} onNotify={setNotice} />;
 
       case 'Leave':
         return (
@@ -541,45 +1003,20 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
               </View>
             </View>
             {leaveTab === 'student' ? (
-              <View style={s.listRow}>
-                <Text style={s.rowText}>Aarav Sharma • 04–05 Dec 2026 • Medical</Text>
-                <View style={{ flexDirection: 'row', gap: 6 }}>
-                  <TouchableOpacity style={s.primaryBtn} onPress={() => setNotice('Student leave approved.')}>
-                    <Text style={s.primaryBtnText}>Approve</Text>
-                  </TouchableOpacity>
-                  <TouchableOpacity style={s.secondaryBtn} onPress={() => setNotice('Student leave rejected.')}>
-                    <Text style={s.secondaryBtnText}>Reject</Text>
-                  </TouchableOpacity>
-                </View>
-              </View>
+              (teacherData?.leaves || []).filter((l: any) => l.requesterType === 'STUDENT').length === 0 ? (
+                <Text style={s.sub}>No student leave requests pending.</Text>
+              ) : (
+                (teacherData?.leaves || []).filter((l: any) => l.requesterType === 'STUDENT').map((l: any) => (
+                  <View key={l.id} style={s.listRow}>
+                    <Text style={s.rowText}>{l.fromDate} – {l.toDate} • {l.reason} ({l.status})</Text>
+                  </View>
+                ))
+              )
             ) : (
               <TouchableOpacity style={[s.primaryBtn, { alignSelf: 'flex-start' }]} onPress={() => setNotice('Teacher leave submitted to Principal.')}>
                 <Text style={s.primaryBtnText}>Apply My Leave</Text>
               </TouchableOpacity>
             )}
-          </View>
-        );
-
-      case 'PTM':
-        return (
-          <View style={s.card}>
-            <Text style={s.title}>🤝 Publish 10-Minute PTM Availability</Text>
-            <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginBottom: 10 }}>
-              <TextInput style={[s.input, { width: 140 }]} value={ptmDate} onChangeText={setPtmDate} />
-              <TextInput style={[s.input, { width: 100 }]} value={ptmStart} onChangeText={setPtmStart} />
-              <TextInput style={[s.input, { width: 100 }]} value={ptmEnd} onChangeText={setPtmEnd} />
-            </View>
-            <TouchableOpacity
-              style={[s.primaryBtn, { alignSelf: 'flex-start' }]}
-              onPress={async () => {
-                try {
-                  await api.createPtmEvent({ title: 'Term 1 PTM', eventDate: ptmDate, startTime: ptmStart, endTime: ptmEnd, slotMinutes: 10 });
-                } catch {}
-                setNotice('Published 10-minute PTM slots for parents to book.');
-              }}
-            >
-              <Text style={s.primaryBtnText}>Publish PTM Slots</Text>
-            </TouchableOpacity>
           </View>
         );
 
@@ -607,7 +1044,7 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
     >
       {Boolean(notice) && (
         <View style={s.noticeBanner}>
-          <Text style={s.noticeText}>✅ {notice}</Text>
+          <Text style={s.noticeText}>{notice}</Text>
         </View>
       )}
       {renderContent()}
@@ -644,9 +1081,9 @@ const s = StyleSheet.create({
   headerRow: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 },
   title: { fontSize: 18, fontWeight: '900', color: colors.brandDark, marginBottom: 4 },
   sub: { fontSize: 12, color: colors.textSecondary, marginBottom: 12 },
+  label: { fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 4 },
   cardTitle: { fontSize: 14, fontWeight: '800', color: colors.brandDark, marginBottom: 8 },
   grid2: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
-  grid4: { flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 8 },
   rowText: { fontSize: 12.5, color: colors.textSecondary, marginBottom: 6 },
   listRow: {
     flexDirection: 'row',

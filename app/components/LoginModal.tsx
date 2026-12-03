@@ -3,6 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, Modal, ActivityInd
 import api from '../services/api';
 import { useAuth } from '../context/AuthContext';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
+import { PasswordInput } from './PasswordInput';
 
 interface LoginModalProps {
   visible: boolean;
@@ -181,42 +182,14 @@ export const LoginModal: React.FC<LoginModalProps> = ({ visible, onClose, defaul
 
           {activeTab === 'portal' ? (
             <View>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
-                {[
-                  { label: 'Super Admin', email: 'superadmin@skanda.edu.in' },
-                  { label: 'Principal', email: 'principal.blr@skanda.edu.in' },
-                  { label: 'Teacher', email: 'teacher.blr@skanda.edu.in' },
-                  { label: 'Parent (2 Kids)', email: 'parent.blr@skanda.edu.in' },
-                  { label: 'Student', email: 'student1.blr@skanda.edu.in' }
-                ].map((preset) => (
-                  <TouchableOpacity
-                    key={preset.email}
-                    style={{
-                      backgroundColor: '#EFF6FF',
-                      borderWidth: 1,
-                      borderColor: '#BFDBFE',
-                      paddingHorizontal: 8,
-                      paddingVertical: 4,
-                      borderRadius: 6
-                    }}
-                    onPress={() => {
-                      setPortalEmail(preset.email);
-                      setPortalPassword('Password@123');
-                      setErrorMessage('');
-                    }}
-                  >
-                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>{preset.label}</Text>
-                  </TouchableOpacity>
-                ))}
-              </View>
-
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Portal Email Address</Text>
                 <TextInput
                   style={styles.textInput}
-                  placeholder="e.g. superadmin@skanda.edu.in"
+                  placeholder="Enter your official portal email"
                   placeholderTextColor={colors.textMuted}
                   autoCapitalize="none"
+                  autoComplete="off"
                   keyboardType="email-address"
                   value={portalEmail}
                   onChangeText={setPortalEmail}
@@ -225,11 +198,8 @@ export const LoginModal: React.FC<LoginModalProps> = ({ visible, onClose, defaul
 
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Password</Text>
-                <TextInput
-                  style={styles.textInput}
+                <PasswordInput
                   placeholder="Enter portal password"
-                  placeholderTextColor={colors.textMuted}
-                  secureTextEntry={!showPassword}
                   value={portalPassword}
                   onChangeText={setPortalPassword}
                 />
@@ -338,22 +308,11 @@ export const LoginModal: React.FC<LoginModalProps> = ({ visible, onClose, defaul
             <View>
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Your Password</Text>
-                <View style={styles.passwordRow}>
-                  <TextInput
-                    style={styles.passwordInput}
-                    placeholder="Enter your account password"
-                    placeholderTextColor={colors.textMuted}
-                    secureTextEntry={!showPassword}
-                    value={password}
-                    onChangeText={setPassword}
-                  />
-                  <TouchableOpacity
-                    onPress={() => setShowPassword(!showPassword)}
-                    style={styles.eyeBtn}
-                  >
-                    <Text style={styles.eyeText}>{showPassword ? '👁️' : '🙈'}</Text>
-                  </TouchableOpacity>
-                </View>
+                <PasswordInput
+                  placeholder="Enter your account password"
+                  value={password}
+                  onChangeText={setPassword}
+                />
               </View>
 
               <TouchableOpacity

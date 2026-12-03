@@ -1111,12 +1111,27 @@ router.get('/timetable', async (req, res) => {
   try {
     const branchId = await resolveBranchId(req);
     const { classOrCourse, section } = req.query;
-    const slots = await prisma.timetableSlot.findMany({
+    const rawSlots = await prisma.timetableSlot.findMany({
       where: {
         branchId,
         ...(classOrCourse ? { classOrCourse: String(classOrCourse) } : {}),
         ...(section ? { section: String(section) } : {})
-      }
+      },
+      orderBy: [{ periodNo: 'asc' }]
+    });
+    const teacherIds = [...new Set(rawSlots.map((s) => s.teacherUserId).filter(Boolean))];
+    const teachers = teacherIds.length > 0
+      ? await prisma.user.findMany({ where: { id: { in: teacherIds } }, select: { id: true, fullName: true } })
+      : [];
+    const teacherMap = Object.fromEntries(teachers.map((t) => [t.id, t.fullName]));
+
+    const slots = rawSlots.map((s) => {
+      const parts = String(s.timeRange || '').split('|');
+      return {
+        ...s,
+        teacherName: teacherMap[s.teacherUserId] || 'Assigned Teacher',
+        room: parts[1] ? parts[1].trim() : 'Room 101'
+      };
     });
     return res.json({ success: true, slots });
   } catch (error) {
@@ -1125,18 +1140,21 @@ router.get('/timetable', async (req, res) => {
 });
 
 /**
- * POST /api/branch-admin/timetable
+ * POST /api/branch-admin/timetable (and /timetable/save alias)
  */
-router.post('/timetable', async (req, res) => {
+async function handleSaveTimetable(req, res) {
   try {
     const branchId = await resolveBranchId(req);
     const academicYearId = await getCurrentAcademicYearId(branchId);
     const { classOrCourse, section = 'A', slots = [] } = req.body || {};
     if (!classOrCourse) return res.status(400).json({ success: false, message: 'classOrCourse is required.' });
+    let savedCount = 0;
     await prisma.$transaction(async (tx) => {
       await tx.timetableSlot.deleteMany({ where: { branchId, classOrCourse, section } });
       for (const sl of slots) {
         if (sl.dayOfWeek && sl.periodNo && sl.subject && sl.teacherUserId) {
+          const baseTime = sl.timeRange || '09:00 - 09:45';
+          const combinedTime = sl.room ? `${baseTime} | ${String(sl.room).trim()}`.slice(0, 32) : String(baseTime).slice(0, 32);
           await tx.timetableSlot.create({
             data: {
               branchId,
@@ -1145,18 +1163,23 @@ router.post('/timetable', async (req, res) => {
               section,
               dayOfWeek: sl.dayOfWeek,
               periodNo: Number(sl.periodNo),
-              timeRange: sl.timeRange || '09:00 - 09:45',
-              subject: sl.subject,
+              timeRange: combinedTime,
+              subject: String(sl.subject).trim(),
               teacherUserId: sl.teacherUserId
             }
           });
+          savedCount++;
         }
       }
     });
-    return res.json({ success: true, message: `Timetable saved and published for ${classOrCourse} - ${section}.` });
+    return res.json({ success: true, savedCount, message: `Timetable saved and published for ${classOrCourse} - ${section}.` });
   } catch (error) {
+    console.error('Save timetable error:', error);
     return res.status(500).json({ success: false, message: 'Failed to save timetable.' });
   }
-});
+}
+
+router.post('/timetable', handleSaveTimetable);
+router.post('/timetable/save', handleSaveTimetable);
 
 module.exports = router;

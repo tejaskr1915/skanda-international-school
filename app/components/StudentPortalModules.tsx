@@ -875,12 +875,15 @@ export const FeesModule: React.FC<StudentModuleProps> = ({ studentName, appNo, p
 /* -------------------------------------------------------------------------- */
 export const StudyMaterialModule: React.FC<StudentModuleProps> = ({ board, classOrCourse }) => {
   const [subjectFilter, setSubjectFilter] = useState('All');
-  const materials = [
-    { id: 'sm-1', subject: 'Mathematics', title: 'Chapter 4: Quadratic Equations Formula Bank (PDF)', size: '1.8 MB' },
-    { id: 'sm-2', subject: 'Science', title: 'Physics Lab Manual & Optics Diagrams', size: '3.2 MB' },
-    { id: 'sm-3', subject: 'English', title: 'Grammar & Comprehension Practice Workbook', size: '1.1 MB' },
-    { id: 'sm-4', subject: 'Computer Science', title: 'Python Programming & SQL Quick Reference', size: '2.4 MB' }
-  ];
+  const [materials, setMaterials] = useState<any[]>([]);
+
+  useEffect(() => {
+    api.getStudentStudyMaterials().then((r) => {
+      if (Array.isArray(r?.materials)) setMaterials(r.materials);
+    }).catch(() => {});
+  }, [classOrCourse]);
+
+  const subjects = ['All', ...Array.from(new Set(materials.map((m) => m.subject).filter(Boolean)))];
   const visible = materials.filter((m) => subjectFilter === 'All' || m.subject === subjectFilter);
 
   return (
@@ -888,10 +891,10 @@ export const StudyMaterialModule: React.FC<StudentModuleProps> = ({ board, class
       <View style={mStyles.sectionHeaderRow}>
         <View>
           <Text style={mStyles.sectionTitle}>📖 Study Material & Digital Notes</Text>
-          <Text style={mStyles.sectionSub}>{classOrCourse} • {board} Curriculum Repository</Text>
+          <Text style={mStyles.sectionSub}>{classOrCourse} • {board} Curriculum Repository (Class-Scoped)</Text>
         </View>
         <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-          {['All', 'Mathematics', 'Science', 'English', 'Computer Science'].map((s) => (
+          {subjects.map((s) => (
             <TouchableOpacity
               key={s}
               onPress={() => setSubjectFilter(s)}
@@ -904,26 +907,38 @@ export const StudyMaterialModule: React.FC<StudentModuleProps> = ({ board, class
       </View>
 
       <View style={{ gap: 10 }}>
-        {visible.map((m) => (
-          <View key={m.id} style={mStyles.listItemCard}>
-            <View>
-              <Text style={{ fontSize: 11, fontWeight: '800', color: colors.brandPrimary }}>{m.subject}</Text>
-              <Text style={{ fontSize: 14, fontWeight: '800', color: colors.brandDark }}>{m.title}</Text>
-              <Text style={{ fontSize: 11, color: colors.textSecondary }}>PDF Resource • {m.size}</Text>
+        {visible.length === 0 ? (
+          <Text style={{ fontSize: 13, color: colors.textSecondary, paddingVertical: 12 }}>
+            No study materials uploaded for {classOrCourse} yet.
+          </Text>
+        ) : (
+          visible.map((m) => (
+            <View key={m.id} style={mStyles.listItemCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 11, fontWeight: '800', color: colors.brandPrimary }}>
+                  {m.subject} • {m.materialType || 'PDF'} {m.chapter ? `• ${m.chapter}` : ''}
+                </Text>
+                <Text style={{ fontSize: 14, fontWeight: '800', color: colors.brandDark }}>{m.title}</Text>
+                {!!m.description && <Text style={{ fontSize: 11, color: colors.textSecondary }}>{m.description}</Text>}
+              </View>
+              <TouchableOpacity
+                style={mStyles.primaryBtn}
+                onPress={() => {
+                  if (Platform.OS === 'web' && typeof window !== 'undefined' && m.urlOrFile && m.urlOrFile.startsWith('http')) {
+                    window.open(m.urlOrFile, '_blank');
+                  } else {
+                    triggerPrintableDownload(
+                      m.title,
+                      `<h3>${m.subject}</h3><p>${m.title}</p><p>${m.description || ''}</p><p>Prepared for ${classOrCourse} (${board}).</p>`
+                    );
+                  }
+                }}
+              >
+                <Text style={mStyles.primaryBtnText}>📥 View / Download</Text>
+              </TouchableOpacity>
             </View>
-            <TouchableOpacity
-              style={mStyles.primaryBtn}
-              onPress={() =>
-                triggerPrintableDownload(
-                  m.title,
-                  `<h3>${m.subject}</h3><p>${m.title}</p><p>Prepared for ${classOrCourse} (${board}).</p>`
-                )
-              }
-            >
-              <Text style={mStyles.primaryBtnText}>📥 Download PDF</Text>
-            </TouchableOpacity>
-          </View>
-        ))}
+          ))
+        )}
       </View>
     </View>
   );

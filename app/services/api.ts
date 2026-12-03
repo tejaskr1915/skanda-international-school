@@ -545,17 +545,114 @@ class ApiService {
   async getTeacherPortalView() {
     return this.portalRequest('/portal/teacher-view');
   }
-  async syncTeacherAttendance(entries: any[]) {
-    return this.portalRequest('/portal/teacher/attendance/sync', { method: 'POST', body: JSON.stringify({ entries }) });
+  async getTeacherAttendanceHistory(params?: { classOrCourse?: string; section?: string; date?: string }) {
+    const qs = new URLSearchParams();
+    if (params?.classOrCourse) qs.set('classOrCourse', params.classOrCourse);
+    if (params?.section) qs.set('section', params.section);
+    if (params?.date) qs.set('date', params.date);
+    const s = qs.toString();
+    return this.portalRequest(`/portal/teacher/attendance${s ? `?${s}` : ''}`);
+  }
+  async gradeAssignmentSubmission(assignmentId: string, payload: { studentId: string; marks: number; feedback: string }) {
+    return this.portalRequest(`/portal/teacher/assignments/${assignmentId}/grade`, {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+  async addLabExperiment(labId: string, payload: { title: string; aim: string; maxMarks?: number }) {
+    return this.portalRequest(`/labs/${labId}/experiments`, { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async decideLabBooking(id: string, decision: 'APPROVED' | 'DECLINED') {
+    return this.portalRequest(`/labs/bookings/${id}/decision`, { method: 'POST', body: JSON.stringify({ decision }) });
+  }
+  async getMyLibrary() {
+    return this.portalRequest('/library/my-library');
+  }
+  async reserveLibraryBook(bookId: string) {
+    return this.portalRequest('/library/reservations', { method: 'POST', body: JSON.stringify({ bookId }) });
+  }
+  async getTeacherReports(params?: { classOrCourse?: string; section?: string; fromDate?: string; toDate?: string }) {
+    const qs = new URLSearchParams();
+    if (params?.classOrCourse) qs.set('classOrCourse', params.classOrCourse);
+    if (params?.section) qs.set('section', params.section);
+    if (params?.fromDate) qs.set('fromDate', params.fromDate);
+    if (params?.toDate) qs.set('toDate', params.toDate);
+    const s = qs.toString();
+    return this.portalRequest(`/portal/teacher/reports${s ? `?${s}` : ''}`);
+  }
+  async updateTeacherProfile(payload: { fullName?: string; mobile?: string; department?: string }) {
+    return this.portalRequest('/portal/teacher/profile', { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async changeTeacherPassword(payload: { currentPassword: string; newPassword: string }) {
+    return this.portalRequest('/portal/teacher/change-password', { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async syncTeacherAttendance(entries: any[], date?: string) {
+    return this.portalRequest('/portal/teacher/attendance/sync', { method: 'POST', body: JSON.stringify({ entries, date }) });
+  }
+  async saveTeacherTimetable(payload: any) {
+    return this.portalRequest('/portal/teacher/timetable', { method: 'POST', body: JSON.stringify(payload) });
   }
   async createTeacherAssignment(payload: any) {
     return this.portalRequest('/portal/teacher/assignments', { method: 'POST', body: JSON.stringify(payload) });
   }
-  async gradeSubmission(submissionId: string, marks: number, feedback: string) {
-    return this.portalRequest(`/portal/teacher/submissions/${submissionId}/grade`, { method: 'POST', body: JSON.stringify({ marks, feedback }) });
+  async getAssignmentSubmissions(assignmentId: string) {
+    return this.portalRequest(`/portal/teacher/assignments/${assignmentId}/submissions`);
+  }
+  async gradeSubmission(submissionId: string, marks: number, feedback: string, extra?: { assignmentId?: string; studentId?: string }) {
+    return this.portalRequest(`/portal/teacher/submissions/${submissionId}/grade`, {
+      method: 'POST',
+      body: JSON.stringify({ marks, feedback, ...(extra || {}) })
+    });
+  }
+  async getTeacherStudyMaterials() {
+    return this.portalRequest('/portal/teacher/study-materials');
+  }
+  async createTeacherStudyMaterial(payload: any) {
+    return this.portalRequest('/portal/teacher/study-materials', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async updateTeacherStudyMaterial(id: string, payload: any) {
+    return this.portalRequest(`/portal/teacher/study-materials/${id}`, { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async deleteTeacherStudyMaterial(id: string) {
+    return this.portalRequest(`/portal/teacher/study-materials/${id}`, { method: 'DELETE' });
+  }
+  async getStudentStudyMaterials() {
+    return this.portalRequest('/portal/student/study-materials');
+  }
+  async generateAiQuestionPaper(payload: any) {
+    return this.portalRequest('/portal/teacher/ai/question-paper', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async getTeacherMarks(params?: { examId?: string; subject?: string; classOrCourse?: string }) {
+    const qs = new URLSearchParams();
+    if (params?.examId) qs.set('examId', params.examId);
+    if (params?.subject) qs.set('subject', params.subject);
+    if (params?.classOrCourse) qs.set('classOrCourse', params.classOrCourse);
+    const s = qs.toString();
+    return this.portalRequest(`/portal/teacher/marks${s ? `?${s}` : ''}`);
   }
   async enterExamMarks(payload: any) {
     return this.portalRequest('/portal/teacher/marks', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async getTeacherMessages() {
+    return this.portalRequest('/portal/teacher/messages');
+  }
+  async sendTeacherMessage(payload: any) {
+    return this.portalRequest('/portal/teacher/messages', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async getTeacherPtms() {
+    return this.portalRequest('/portal/teacher/ptm');
+  }
+  async scheduleTeacherPtm(payload: any) {
+    return this.portalRequest('/portal/teacher/ptm', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async getLabBookings() {
+    return this.portalRequest('/labs/bookings');
+  }
+  async bookLabSlot(payload: any) {
+    return this.portalRequest('/labs/bookings', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async reportLabEquipmentDamage(itemId: string, notes: string) {
+    return this.portalRequest(`/labs/equipment/${itemId}/report-damage`, { method: 'POST', body: JSON.stringify({ notes }) });
   }
 
   // Library Management & Automated Fine Sync

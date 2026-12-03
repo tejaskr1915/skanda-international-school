@@ -359,6 +359,28 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
       .skanda-btn-primary:active {
         transform: scale(0.98) !important;
       }
+
+      input:focus, textarea:focus, select:focus,
+      input:focus-visible, textarea:focus-visible, select:focus-visible {
+        outline: none !important;
+        box-shadow: none !important;
+      }
+
+      ::-webkit-scrollbar {
+        height: 6px;
+        width: 6px;
+      }
+      ::-webkit-scrollbar-track {
+        background: #F1F5F9;
+        border-radius: 999px;
+      }
+      ::-webkit-scrollbar-thumb {
+        background: #94A3B8;
+        border-radius: 999px;
+      }
+      ::-webkit-scrollbar-thumb:hover {
+        background: #1D4ED8;
+      }
     `;
     document.head.appendChild(styleEl);
   }

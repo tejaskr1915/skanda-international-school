@@ -1024,12 +1024,19 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
 
               {user && (
                 <View style={styles.infoBanner}>
-                  <Text style={styles.infoBannerText}>
-                    ✅ You are logged in as <Text style={{ fontWeight: '700' }}>{user.fullName}</Text> (+91 {user.mobile}).
-                    Application No: <Text style={{ fontWeight: '700' }}>{application?.applicationNo || 'SIS-2026-XXXX'}</Text>
-                  </Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
+                    <Text style={styles.infoBannerText}>
+                      ✅ Logged in as <Text style={{ fontWeight: '700' }}>{user.fullName}</Text> (+91 {user.mobile}) •{' '}
+                      Application No: <Text style={{ fontWeight: '700' }}>{application?.applicationNo || 'SIS-2026-XXXX'}</Text>
+                    </Text>
+                    {(user.isVerified || application?.id) && (
+                      <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1, borderColor: '#86EFAC' }}>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#15803D' }}>🔒 Account Verified & Locked</Text>
+                      </View>
+                    )}
+                  </View>
                   <TouchableOpacity
-                    style={styles.inlineActionBtn}
+                    style={[styles.inlineActionBtn, { marginTop: 8 }]}
                     onPress={() => setCurrentStep(2)}
                   >
                     <Text style={styles.inlineActionText}>Continue to Step 2 ➜</Text>
@@ -1041,7 +1048,12 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                 <View style={styles.colHalf}>
                   <Text style={styles.label}>Applicant Full Name *</Text>
                   <TextInput
-                    style={[styles.textInput, errors.s1FullName && styles.inputError]}
+                    style={[
+                      styles.textInput,
+                      errors.s1FullName && styles.inputError,
+                      Boolean(user && (user.isVerified || application?.id)) && { backgroundColor: '#F1F5F9', opacity: 0.78 }
+                    ]}
+                    editable={!Boolean(user && (user.isVerified || application?.id))}
                     placeholder="e.g. Jane Doe"
                     placeholderTextColor={colors.textMuted}
                     value={s1FullName}
@@ -1058,7 +1070,12 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                 <View style={styles.colHalf}>
                   <Text style={styles.label}>10-Digit Mobile Number *</Text>
                   <TextInput
-                    style={[styles.textInput, errors.s1Mobile && styles.inputError]}
+                    style={[
+                      styles.textInput,
+                      errors.s1Mobile && styles.inputError,
+                      Boolean(user && (user.isVerified || application?.id)) && { backgroundColor: '#F1F5F9', opacity: 0.78 }
+                    ]}
+                    editable={!Boolean(user && (user.isVerified || application?.id))}
                     placeholder="e.g. 9876543210"
                     placeholderTextColor={colors.textMuted}
                     keyboardType="numeric"
@@ -1078,7 +1095,12 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
               <View style={styles.inputGroup}>
                 <Text style={styles.label}>Email Address *</Text>
                 <TextInput
-                  style={[styles.textInput, errors.s1Email && styles.inputError]}
+                  style={[
+                    styles.textInput,
+                    errors.s1Email && styles.inputError,
+                    Boolean(user && (user.isVerified || application?.id)) && { backgroundColor: '#F1F5F9', opacity: 0.78 }
+                  ]}
+                  editable={!Boolean(user && (user.isVerified || application?.id))}
                   placeholder="e.g. jane.doe@example.com"
                   placeholderTextColor={colors.textMuted}
                   keyboardType="email-address"
@@ -1099,7 +1121,11 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                   <Text style={styles.label}>Create Password *</Text>
                   <View style={[styles.passwordRow, errors.s1Password && styles.inputError]}>
                     <TextInput
-                      style={styles.passwordInput}
+                      style={[
+                        styles.passwordInput,
+                        Boolean(user && (user.isVerified || application?.id)) && { opacity: 0.7 }
+                      ]}
+                      editable={!Boolean(user && (user.isVerified || application?.id))}
                       placeholder="Min. 8 chars, 1 letter, 1 number"
                       placeholderTextColor={colors.textMuted}
                       secureTextEntry={!s1ShowCreatePassword}
@@ -1142,7 +1168,11 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                   <Text style={styles.label}>Confirm Password *</Text>
                   <View style={[styles.passwordRow, errors.s1ConfirmPassword && styles.inputError]}>
                     <TextInput
-                      style={styles.passwordInput}
+                      style={[
+                        styles.passwordInput,
+                        Boolean(user && (user.isVerified || application?.id)) && { opacity: 0.7 }
+                      ]}
+                      editable={!Boolean(user && (user.isVerified || application?.id))}
                       placeholder="Re-enter chosen password"
                       placeholderTextColor={colors.textMuted}
                       secureTextEntry={!s1ShowConfirmPassword}
@@ -1182,12 +1212,12 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                 </View>
               </View>
 
-              <Text style={styles.fieldHint}>
+              <Text style={[styles.fieldHint, { marginTop: 12, marginBottom: 16 }]}>
                 Minimum 8 characters with a letter and a number, with a show/hide icon. This password is used to log in, resume a saved application and track status.
               </Text>
 
               {!!s1OtpNotice && (
-                <View style={styles.otpDevBox}>
+                <View style={[styles.otpDevBox, { marginBottom: 16 }]}>
                   <Text style={styles.otpDevText}>
                     🔐 Registration OTP Generated: <Text style={{ fontWeight: '800' }}>{s1OtpNotice}</Text>
                   </Text>
@@ -1196,7 +1226,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
 
               {/* OTP Verification Prompt */}
               {s1OtpStepActive && (
-                <View style={styles.otpVerificationBox}>
+                <View style={[styles.otpVerificationBox, { marginBottom: 16 }]}>
                   <Text style={styles.label}>Enter 6-Digit OTP sent to +91 {s1Mobile} *</Text>
                   <TextInput
                     style={[styles.textInput, errors.s1Otp && styles.inputError, { fontSize: 18, letterSpacing: 4, textAlign: 'center' }]}
@@ -1214,7 +1244,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                     <Text style={styles.inlineErrorText}>⚠️ {errors.s1Otp}</Text>
                   )}
                   <TouchableOpacity
-                    style={[styles.primaryBtn, { marginTop: 10 }, loading && styles.disabledBtn]}
+                    style={[styles.primaryBtn, { marginTop: 16 }, loading && styles.disabledBtn]}
                     onPress={handleStep1OtpVerify}
                     disabled={loading}
                   >
@@ -1227,8 +1257,15 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                 </View>
               )}
 
-              <View style={styles.btnRow}>
-                {!s1OtpStepActive && (
+              <View style={[styles.btnRow, { marginTop: 16 }]}>
+                {Boolean(user && (user.isVerified || application?.id)) ? (
+                  <TouchableOpacity
+                    style={styles.primaryBtn}
+                    onPress={() => setCurrentStep(2)}
+                  >
+                    <Text style={styles.primaryBtnText}>Continue to Step 2 ➜</Text>
+                  </TouchableOpacity>
+                ) : !s1OtpStepActive && (
                   <TouchableOpacity
                     style={[styles.primaryBtn, loading && styles.disabledBtn]}
                     onPress={handleStep1Submit}

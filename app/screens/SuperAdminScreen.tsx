@@ -19,6 +19,7 @@ import { PortalChrome, SidebarItem } from '../components/PortalChrome';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { SuperAdminWizardModal } from '../components/SuperAdminWizardModal';
 import { GlobalSettingsPanel, AuditAnalyticsPanel } from '../components/SuperAdminGovernancePanels';
+import { PasswordInput } from '../components/PasswordInput';
 
 const SUPER_SIDEBAR: SidebarItem[] = [
   { id: 'Dashboard', label: 'Dashboard', icon: '🏠' },
@@ -103,6 +104,25 @@ export const SuperAdminScreen: React.FC<{
   const [editField3, setEditField3] = useState('');
   const [editActive, setEditActive] = useState(true);
   const [editError, setEditError] = useState('');
+  const [editUserForm, setEditUserForm] = useState<{
+    fullName: string;
+    email: string;
+    mobile: string;
+    branchId: string;
+    role: string;
+    permissions: string[];
+    password: string;
+    isActive: boolean;
+  }>({
+    fullName: '',
+    email: '',
+    mobile: '',
+    branchId: 'ALL',
+    role: 'ADMIN',
+    permissions: [],
+    password: '',
+    isActive: true
+  });
   const [editBranchForm, setEditBranchForm] = useState<any>({
     code: '',
     name: '',
@@ -197,6 +217,21 @@ export const SuperAdminScreen: React.FC<{
       setEditField1(item.fullName || '');
       setEditField2(item.role || 'ADMIN');
       setEditActive(item.isActive !== false);
+      const rawPerms = Array.isArray(item.permissions)
+        ? item.permissions
+        : item.permissions && typeof item.permissions === 'object'
+        ? Object.keys(item.permissions).filter((k) => item.permissions[k])
+        : ROLE_DEFAULT_PERMS[item.role] || [];
+      setEditUserForm({
+        fullName: item.fullName || '',
+        email: item.email || '',
+        mobile: item.mobile || item.phone || '',
+        branchId: item.branchId || 'ALL',
+        role: item.role || 'ADMIN',
+        permissions: rawPerms,
+        password: '',
+        isActive: item.isActive !== false
+      });
     }
   };
 
@@ -234,7 +269,27 @@ export const SuperAdminScreen: React.FC<{
       } else if (type === 'fee') {
         await api.updateFeeStructure(item.id, { gradeOrCourse: editField1, tuitionFee: Number(editField2) || 0, transportFee: Number(editField3) || 0 });
       } else if (type === 'user') {
-        await api.updateStaffUser(item.id, { fullName: editField1, role: editField2, isActive: editActive });
+        if (!editUserForm.fullName.trim() || !editUserForm.email.trim()) {
+          setEditError('Full Name and Official Email are required.');
+          return;
+        }
+        if (editUserForm.password && editUserForm.password.length < 6) {
+          setEditError('New password must be at least 6 characters.');
+          return;
+        }
+        const payload: any = {
+          fullName: editUserForm.fullName.trim(),
+          email: editUserForm.email.trim().toLowerCase(),
+          mobile: editUserForm.mobile.trim(),
+          branchId: editUserForm.branchId === 'ALL' ? null : editUserForm.branchId,
+          role: editUserForm.role,
+          permissions: editUserForm.permissions,
+          isActive: editUserForm.isActive
+        };
+        if (editUserForm.password.trim()) {
+          payload.password = editUserForm.password;
+        }
+        await api.updateStaffUser(item.id, payload);
       }
       setEditTarget(null);
       setNotice('✅ Updated successfully.');
@@ -924,11 +979,18 @@ export const SuperAdminScreen: React.FC<{
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>➕ Provision Branch Admin / Scoped Sub-Admin</Text>
                 <View style={styles.gridRow}>
-                  <TextInput style={styles.input} placeholder="Full Name *" value={stName} onChangeText={setStName} />
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Full Name *"
+                    autoComplete="off"
+                    value={stName}
+                    onChangeText={setStName}
+                  />
                   <TextInput
                     style={styles.input}
                     placeholder="Official Email *"
                     autoCapitalize="none"
+                    autoComplete="off"
                     value={stEmail}
                     onChangeText={setStEmail}
                   />
@@ -938,22 +1000,19 @@ export const SuperAdminScreen: React.FC<{
                     style={styles.input}
                     placeholder="10-Digit Phone Number *"
                     keyboardType="phone-pad"
+                    autoComplete="off"
                     maxLength={10}
                     value={stPhone}
                     onChangeText={(v) => setStPhone(v.replace(/\D/g, '').slice(0, 10))}
                   />
-                  <View style={[styles.input, { flexDirection: 'row', alignItems: 'center', paddingVertical: 0 }]}>
-                    <TextInput
-                      style={{ flex: 1, paddingVertical: 10, fontSize: 13 }}
-                      placeholder="Temporary Password (min 8 chars) *"
-                      secureTextEntry={!stShowPassword}
-                      value={stPassword}
-                      onChangeText={setStPassword}
-                    />
-                    <TouchableOpacity onPress={() => setStShowPassword((v) => !v)} style={{ paddingHorizontal: 8 }}>
-                      <Text>{stShowPassword ? '🙈' : '👁️'}</Text>
-                    </TouchableOpacity>
-                  </View>
+                  <PasswordInput
+                    containerStyle={{ flex: 1, minWidth: 220 }}
+                    placeholder="Temporary Password (min 8 chars) *"
+                    autoComplete="new-password"
+                    textContentType="newPassword"
+                    value={stPassword}
+                    onChangeText={setStPassword}
+                  />
                 </View>
 
                 <Text style={[styles.cardMeta, { marginTop: 12 }]}>Assigned Campus Branch *:</Text>
@@ -979,7 +1038,12 @@ export const SuperAdminScreen: React.FC<{
                 </ScrollView>
 
                 <Text style={[styles.cardMeta, { marginTop: 8 }]}>Assigned Role *:</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginVertical: 8 }}>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={true}
+                  style={Platform.OS === 'web' ? ({ overflowX: 'auto' } as any) : undefined}
+                  contentContainerStyle={{ gap: 8, marginVertical: 8, paddingBottom: 10 }}
+                >
                   {SUB_ADMIN_ROLES.map((r) => (
                     <TouchableOpacity
                       key={r}
@@ -1087,7 +1151,7 @@ export const SuperAdminScreen: React.FC<{
       {/* Unified Edit Modal */}
       <Modal visible={Boolean(editTarget)} transparent animationType="fade" onRequestClose={() => setEditTarget(null)}>
         <View style={styles.modalOverlay}>
-          <View style={[styles.modalCard, editTarget?.type === 'branch' && { maxWidth: 660, maxHeight: '85%' }]}>
+          <View style={[styles.modalCard, (editTarget?.type === 'branch' || editTarget?.type === 'user') && { maxWidth: 660, maxHeight: '85%' }]}>
             <Text style={styles.cardTitle}>
               ✏️ Edit {editTarget?.type?.toUpperCase()}
             </Text>
@@ -1229,6 +1293,157 @@ export const SuperAdminScreen: React.FC<{
                     );
                   })}
                 </View>
+              </ScrollView>
+            ) : editTarget?.type === 'user' ? (
+              <ScrollView style={{ maxHeight: 480 }} contentContainerStyle={{ gap: 10, paddingBottom: 10 }}>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <View style={{ flex: 1, minWidth: 220 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 4 }}>Full Name *</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={editUserForm.fullName}
+                      onChangeText={(v) => setEditUserForm({ ...editUserForm, fullName: v })}
+                      placeholder="Full Name *"
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 220 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 4 }}>Official Email *</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={editUserForm.email}
+                      onChangeText={(v) => setEditUserForm({ ...editUserForm, email: v })}
+                      placeholder="Official Email *"
+                      autoCapitalize="none"
+                      keyboardType="email-address"
+                    />
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                  <View style={{ flex: 1, minWidth: 220 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 4 }}>10-Digit Phone Number *</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={editUserForm.mobile}
+                      onChangeText={(v) => setEditUserForm({ ...editUserForm, mobile: v.replace(/\D/g, '').slice(0, 10) })}
+                      placeholder="10-Digit Phone Number *"
+                      keyboardType="phone-pad"
+                      maxLength={10}
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 220 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 4 }}>
+                      New Password (optional — leave blank to keep current)
+                    </Text>
+                    <PasswordInput
+                      value={editUserForm.password}
+                      onChangeText={(v) => setEditUserForm({ ...editUserForm, password: v })}
+                      placeholder="Leave blank to keep current"
+                      autoComplete="new-password"
+                    />
+                  </View>
+                </View>
+
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginTop: 2 }}>Assigned Campus Branch *</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={true}
+                  style={Platform.OS === 'web' ? ({ overflowX: 'auto' } as any) : undefined}
+                  contentContainerStyle={{ gap: 6, paddingBottom: 8 }}
+                >
+                  {branches.map((b) => {
+                    const active = editUserForm.branchId === b.id;
+                    return (
+                      <TouchableOpacity
+                        key={b.id}
+                        style={[styles.modeChip, active && styles.modeChipActive]}
+                        onPress={() => setEditUserForm({ ...editUserForm, branchId: b.id })}
+                      >
+                        <Text style={[styles.modeChipText, active && styles.modeChipTextActive]}>{b.code} • {b.city}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                  <TouchableOpacity
+                    style={[styles.modeChip, editUserForm.branchId === 'ALL' && styles.modeChipActive]}
+                    onPress={() => setEditUserForm({ ...editUserForm, branchId: 'ALL' })}
+                  >
+                    <Text style={[styles.modeChipText, editUserForm.branchId === 'ALL' && styles.modeChipTextActive]}>
+                      All Branches (Super Admin)
+                    </Text>
+                  </TouchableOpacity>
+                </ScrollView>
+
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginTop: 2 }}>Assigned Role *</Text>
+                <ScrollView
+                  horizontal
+                  showsHorizontalScrollIndicator={true}
+                  style={Platform.OS === 'web' ? ({ overflowX: 'auto' } as any) : undefined}
+                  contentContainerStyle={{ gap: 6, paddingBottom: 8 }}
+                >
+                  {['SUPER_ADMIN', ...SUB_ADMIN_ROLES].map((r) => {
+                    const active = editUserForm.role === r;
+                    return (
+                      <TouchableOpacity
+                        key={r}
+                        style={[styles.modeChip, active && styles.modeChipActive]}
+                        onPress={() =>
+                          setEditUserForm({
+                            ...editUserForm,
+                            role: r,
+                            permissions: ROLE_DEFAULT_PERMS[r] || editUserForm.permissions
+                          })
+                        }
+                      >
+                        <Text style={[styles.modeChipText, active && styles.modeChipTextActive]}>{r}</Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </ScrollView>
+
+                <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginTop: 2 }}>
+                  Granular Module CRUD Permissions
+                </Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {[
+                    ['fees', 'Fees Module'],
+                    ['admissions', 'Admissions CRM'],
+                    ['exams', 'Exams & Results'],
+                    ['library', 'Library'],
+                    ['transport', 'Transport'],
+                    ['hostel', 'Hostel'],
+                    ['labs', 'Labs & Academics'],
+                    ['gate', 'Gate Kiosk']
+                  ].map(([modKey, label]) => {
+                    const checked = (editUserForm.permissions || []).includes(modKey);
+                    return (
+                      <TouchableOpacity
+                        key={modKey}
+                        style={[styles.modeChip, checked && styles.modeChipActive]}
+                        onPress={() =>
+                          setEditUserForm((prev) => ({
+                            ...prev,
+                            permissions: checked
+                              ? prev.permissions.filter((x) => x !== modKey)
+                              : [...prev.permissions, modKey]
+                          }))
+                        }
+                      >
+                        <Text style={[styles.modeChipText, checked && styles.modeChipTextActive]}>
+                          {checked ? '✓ ' : '+ '}{label}
+                        </Text>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+
+                <TouchableOpacity
+                  style={[styles.modeChip, { marginTop: 4, alignSelf: 'flex-start' }, editUserForm.isActive && styles.modeChipActive]}
+                  onPress={() => setEditUserForm((prev) => ({ ...prev, isActive: !prev.isActive }))}
+                >
+                  <Text style={[styles.modeChipText, editUserForm.isActive && styles.modeChipTextActive]}>
+                    {editUserForm.isActive ? '✓ Enabled / Active' : 'Disabled / Suspended'}
+                  </Text>
+                </TouchableOpacity>
               </ScrollView>
             ) : (
               <>

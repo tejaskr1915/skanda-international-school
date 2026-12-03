@@ -404,13 +404,29 @@ export const AuditAnalyticsPanel: React.FC<{ branches: any[] }> = ({ branches })
     attendancePct: 96
   });
   const [events, setEvents] = useState<any[]>([]);
+  const [loading, setLoading] = useState(false);
+  const [filterError, setFilterError] = useState('');
 
   const loadAnalytics = async () => {
+    setLoading(true);
+    setFilterError('');
     try {
-      const res = await api.getAuditAnalytics({ branchId, institutionType, fromDate, toDate, category });
+      const res = await api.getAuditAnalytics({
+        branchId,
+        institutionType,
+        fromDate,
+        toDate,
+        category,
+        actionCategory: category
+      });
       if (res?.metrics) setMetrics(res.metrics);
-      if (Array.isArray(res?.events)) setEvents(res.events);
-    } catch {}
+      const list = Array.isArray(res?.logs) ? res.logs : Array.isArray(res?.events) ? res.events : [];
+      setEvents(list);
+    } catch (e: any) {
+      setFilterError(e?.message || 'Failed to load audit analytics.');
+    } finally {
+      setLoading(false);
+    }
   };
 
   useEffect(() => {
@@ -443,11 +459,14 @@ export const AuditAnalyticsPanel: React.FC<{ branches: any[] }> = ({ branches })
             <TouchableOpacity style={s.secondaryBtn} onPress={handleExportCsv}>
               <Text style={s.secondaryBtnText}>📥 Export CSV</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={s.primaryBtn} onPress={loadAnalytics}>
-              <Text style={s.primaryBtnText}>Apply Filters</Text>
+            <TouchableOpacity style={[s.primaryBtn, loading && { opacity: 0.7 }]} onPress={loadAnalytics} disabled={loading}>
+              <Text style={s.primaryBtnText}>{loading ? 'Loading...' : 'Apply Filters'}</Text>
             </TouchableOpacity>
           </View>
         </View>
+        {!!filterError && (
+          <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '700', marginBottom: 8 }}>⚠️ {filterError}</Text>
+        )}
 
         <View style={s.row2}>
           <View style={{ flex: 1 }}>

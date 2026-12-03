@@ -17,6 +17,8 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ onOpenLogin, activeR
   const isMobile = width < 768;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [hoveredNav, setHoveredNav] = useState<string | null>(null);
+  const isProgrammaticScrollRef = React.useRef(false);
+  const programmaticTimerRef = React.useRef<any>(null);
   const isApplyRoute = currentRoute.startsWith('/apply');
   const [activeNav, setActiveNav] = useState<string | null>(
     isApplyRoute ? null : (activeRoute || null)
@@ -32,7 +34,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ onOpenLogin, activeR
 
   // Only keep functional links that scroll to existing sections or active Phase 1 routes
   const menuItems = [
-    { label: 'Campuses', target: 'campus-finder' },
+    { label: 'Campuses', target: 'campuses' },
     { label: 'News', target: 'news' },
     { label: 'Gallery', target: 'gallery' },
     { label: 'About', target: 'about' },
@@ -53,7 +55,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ onOpenLogin, activeR
     let observer: IntersectionObserver | null = null;
 
     const updateActiveFromScroll = () => {
-      if (currentRoute.startsWith('/apply')) return;
+      if (currentRoute.startsWith('/apply') || isProgrammaticScrollRef.current) return;
       const triggerY = window.innerHeight * 0.4;
       let currentActive: string | null = null;
 
@@ -76,7 +78,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ onOpenLogin, activeR
       if (typeof IntersectionObserver !== 'undefined') {
         observer = new IntersectionObserver(
           (entries) => {
-            if (currentRoute.startsWith('/apply')) return;
+            if (currentRoute.startsWith('/apply') || isProgrammaticScrollRef.current) return;
             for (const entry of entries) {
               if (entry.isIntersecting) {
                 const matched = menuItems.find((m) => m.target === entry.target.id);
@@ -103,12 +105,27 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ onOpenLogin, activeR
       window.addEventListener('scroll', updateActiveFromScroll, { passive: true, capture: true });
     };
 
+    const handleCustomNav = (e: any) => {
+      const label = e?.detail?.label;
+      if (label) {
+        setActiveNav(label);
+        isProgrammaticScrollRef.current = true;
+        if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current);
+        programmaticTimerRef.current = setTimeout(() => {
+          isProgrammaticScrollRef.current = false;
+        }, 420);
+      }
+    };
+    window.addEventListener('skanda:nav-section', handleCustomNav as any);
+
     const timer = setTimeout(attachObservers, 100);
 
     return () => {
       clearTimeout(timer);
+      if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current);
       if (observer) observer.disconnect();
       window.removeEventListener('scroll', updateActiveFromScroll, { capture: true } as any);
+      window.removeEventListener('skanda:nav-section', handleCustomNav as any);
     };
   }, [currentRoute]);
 
@@ -120,17 +137,23 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ onOpenLogin, activeR
     }
     if (item.target) {
       if (Platform.OS === 'web' && typeof window !== 'undefined') {
+        isProgrammaticScrollRef.current = true;
+        if (programmaticTimerRef.current) clearTimeout(programmaticTimerRef.current);
+        programmaticTimerRef.current = setTimeout(() => {
+          isProgrammaticScrollRef.current = false;
+        }, 420);
+
         const scrollToSection = () => {
           const el = document.getElementById(item.target!);
           if (el) {
-            el.style.scrollMarginTop = '96px';
-            el.scrollIntoView({ behavior: 'smooth', block: 'start' });
+            el.style.scrollMarginTop = '84px';
+            el.scrollIntoView({ behavior: 'auto', block: 'start' });
           }
         };
 
         if ((currentRoute !== '/' && currentRoute !== '') || window.location.pathname !== '/') {
           navigateTo('/');
-          setTimeout(scrollToSection, 250);
+          setTimeout(scrollToSection, 180);
         } else {
           scrollToSection();
         }

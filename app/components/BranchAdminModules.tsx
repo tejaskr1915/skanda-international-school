@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import api from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
+import { PasswordInput } from './PasswordInput';
 
 interface BranchAdminModulesProps {
   tab: 'students' | 'teachers' | 'academic' | 'timetable' | 'gate' | 'reports' | 'users' | 'settings';
@@ -155,26 +156,14 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
         if (cfg?.gradesOrCourses?.length > 0) {
           setNsClass(cfg.gradesOrCourses[0].name);
           setStAssignedClass(cfg.gradesOrCourses[0].name);
-          setTtClass(cfg.gradesOrCourses[0].name);
+          setTtClass((prev) =>
+            cfg.gradesOrCourses.some((g: any) => g.name === prev) ? prev : cfg.gradesOrCourses[0].name
+          );
         }
       }).catch(() => {});
     }
     if (tab === 'students') {
       api.getBranchStudents().then((r) => setDbStudents(r?.students || [])).catch(() => {});
-    }
-    if (tab === 'timetable') {
-      api.getBranchTimetable(ttClass, ttSection).then((r) => {
-        const map: any = {};
-        for (const sl of (r?.slots || [])) {
-          map[`${sl.dayOfWeek}-${sl.periodNo}`] = {
-            subject: sl.subject,
-            teacherName: sl.teacherUserId,
-            teacherUserId: sl.teacherUserId,
-            room: 'Room 101'
-          };
-        }
-        setTtGrid(map);
-      }).catch(() => {});
     }
     if (tab === 'gate') {
       api
@@ -182,6 +171,28 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
         .then((r) => setGateLogs(r?.logs || r?.passes || []))
         .catch(() => setGateLogs([]));
     }
+  }, [tab, branchId]);
+
+  useEffect(() => {
+    if (!branchId || tab !== 'timetable') return;
+    let active = true;
+    setTtGrid({});
+    api.getBranchTimetable(ttClass, ttSection).then((r) => {
+      if (!active) return;
+      const map: any = {};
+      for (const sl of (r?.slots || [])) {
+        map[`${sl.dayOfWeek}-${sl.periodNo}`] = {
+          subject: sl.subject,
+          teacherName: sl.teacherName || sl.teacherUserId,
+          teacherUserId: sl.teacherUserId,
+          room: sl.room || 'Room 101'
+        };
+      }
+      setTtGrid(map);
+    }).catch(() => {
+      if (active) setTtGrid({});
+    });
+    return () => { active = false; };
   }, [tab, branchId, ttClass, ttSection]);
 
   const enrolledStudents = dbStudents.length > 0
@@ -582,20 +593,15 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 </View>
                 <View style={{ flexDirection: 'row', gap: 8 }}>
                   <TextInput style={[s.input, { flex: 1 }]} placeholder="10-Digit Phone *" value={stPhone} onChangeText={setStPhone} keyboardType="numeric" maxLength={10} />
-                  <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingRight: 8 }}>
-                    <TextInput
-                      style={{ flex: 1, paddingHorizontal: 10, paddingVertical: 8, fontSize: 13 }}
-                      placeholder="Password *"
-                      secureTextEntry={!stShowPwd}
-                      autoComplete="new-password"
-                      textContentType="newPassword"
-                      value={stPassword}
-                      onChangeText={setStPassword}
-                    />
-                    <TouchableOpacity onPress={() => setStShowPwd((v) => !v)}>
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>{stShowPwd ? 'Hide' : 'Show'}</Text>
-                    </TouchableOpacity>
-                  </View>
+                  <PasswordInput
+                    containerStyle={{ flex: 1, borderRadius: 8 }}
+                    inputStyle={{ paddingVertical: 8, fontSize: 13 }}
+                    placeholder="Password *"
+                    autoComplete="new-password"
+                    textContentType="newPassword"
+                    value={stPassword}
+                    onChangeText={setStPassword}
+                  />
                 </View>
 
                 {isTeachersOnly ? (
@@ -778,43 +784,75 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
       .map((sub: any) => sub.name);
     const subjectChoices = classSubjects.length > 0 ? classSubjects : ['Mathematics', 'Science', 'English', 'Social Science', 'Computer Science'];
 
+    const loadTimetableGrid = async () => {
+      try {
+        const r = await api.getBranchTimetable(ttClass, ttSection);
+        const map: any = {};
+        for (const sl of (r?.slots || [])) {
+          map[`${sl.dayOfWeek}-${sl.periodNo}`] = {
+            subject: sl.subject,
+            teacherName: sl.teacherName || sl.teacherUserId,
+            teacherUserId: sl.teacherUserId,
+            room: sl.room || 'Room 101'
+          };
+        }
+        setTtGrid(map);
+      } catch {}
+    };
+
     return (
       <View style={s.card}>
         <View style={s.headerRow}>
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={s.title}>🕒 Interactive Timetable & Available-Teacher Picker</Text>
             <Text style={s.sub}>Click any cell to assign subject, room & an available teacher for {ttClass} ({ttSection})</Text>
           </View>
-          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-            {branchClasses.map((c: string) => (
-              <TouchableOpacity key={c} style={[s.chip, ttClass === c && s.chipActive]} onPress={() => setTtClass(c)}>
-                <Text style={[s.chipText, ttClass === c && s.chipTextActive]}>{c}</Text>
-              </TouchableOpacity>
-            ))}
-            {['A', 'B', 'C'].map((sec) => (
-              <TouchableOpacity key={sec} style={[s.chip, ttSection === sec && s.chipActive]} onPress={() => setTtSection(sec)}>
-                <Text style={[s.chipText, ttSection === sec && s.chipTextActive]}>Sec {sec}</Text>
-              </TouchableOpacity>
-            ))}
-            <TouchableOpacity
-              style={s.primaryBtn}
-              onPress={async () => {
-                try {
-                  const slots = Object.entries(ttGrid).map(([k, v]) => {
-                    const [dayOfWeek, pNo] = k.split('-');
-                    return { dayOfWeek, periodNo: Number(pNo), subject: v.subject, teacherUserId: v.teacherUserId };
-                  });
-                  await api.saveBranchTimetable({ classOrCourse: ttClass, section: ttSection, slots });
-                  onNotify(`✅ Saved & published timetable for ${ttClass} - ${ttSection}.`);
-                } catch (e: any) {
-                  onNotify(`⚠️ ${e.message || 'Failed to save timetable.'}`);
-                }
-              }}
-            >
-              <Text style={s.primaryBtnText}>Save & Publish</Text>
-            </TouchableOpacity>
-          </View>
+          <TouchableOpacity
+            style={s.primaryBtn}
+            onPress={async () => {
+              try {
+                const slots = Object.entries(ttGrid).map(([k, v]) => {
+                  const [dayOfWeek, pNo] = k.split('-');
+                  const pMeta = PERIODS.find((p) => p.no === Number(pNo));
+                  return {
+                    dayOfWeek,
+                    periodNo: Number(pNo),
+                    timeRange: pMeta ? pMeta.label.replace(/^P\d+\s*\((.*)\)$/, '$1') : '09:00',
+                    subject: v.subject,
+                    teacherUserId: v.teacherUserId,
+                    room: v.room || 'Room 101'
+                  };
+                });
+                await api.saveBranchTimetable({ classOrCourse: ttClass, section: ttSection, slots });
+                await loadTimetableGrid();
+                onNotify(`✅ Saved & published timetable for ${ttClass} - ${ttSection}.`);
+              } catch (e: any) {
+                onNotify(`⚠️ ${e.message || 'Failed to save timetable.'}`);
+              }
+            }}
+          >
+            <Text style={s.primaryBtnText}>Save & Publish</Text>
+          </TouchableOpacity>
         </View>
+
+        <ScrollView
+          horizontal
+          showsHorizontalScrollIndicator={true}
+          style={Platform.OS === 'web' ? ({ overflowX: 'auto', marginBottom: 8 } as any) : { marginBottom: 8 }}
+          contentContainerStyle={{ gap: 8, paddingBottom: 6, alignItems: 'center' }}
+        >
+          {branchClasses.map((c: string) => (
+            <TouchableOpacity key={c} style={[s.chip, ttClass === c && s.chipActive]} onPress={() => setTtClass(c)}>
+              <Text style={[s.chipText, ttClass === c && s.chipTextActive]}>{c}</Text>
+            </TouchableOpacity>
+          ))}
+          <View style={{ width: 1, height: 22, backgroundColor: '#CBD5E1', marginHorizontal: 4 }} />
+          {['A', 'B', 'C'].map((sec) => (
+            <TouchableOpacity key={sec} style={[s.chip, ttSection === sec && s.chipActive]} onPress={() => setTtSection(sec)}>
+              <Text style={[s.chipText, ttSection === sec && s.chipTextActive]}>Sec {sec}</Text>
+            </TouchableOpacity>
+          ))}
+        </ScrollView>
 
         <ScrollView horizontal>
           <View>
@@ -841,7 +879,12 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                         setCellTeacher(val ? { id: val.teacherUserId, fullName: val.teacherName } : null);
                         try {
                           const r = await api.getAvailableTeachers(day, p.no);
-                          setAvailTeachers(r?.teachers || []);
+                          const list = r?.teachers || [];
+                          setAvailTeachers(list);
+                          if (!val) {
+                            const firstAvail = list.find((t: any) => t.isAvailable);
+                            if (firstAvail) setCellTeacher(firstAvail);
+                          }
                         } catch {
                           setAvailTeachers([]);
                         }
@@ -871,6 +914,12 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     </TouchableOpacity>
                   ))}
                 </View>
+                <TextInput
+                  style={s.input}
+                  value={cellSubject}
+                  onChangeText={setCellSubject}
+                  placeholder="Or type custom subject..."
+                />
                 <Text style={s.label}>Room / Lab</Text>
                 <TextInput style={s.input} value={cellRoom} onChangeText={setCellRoom} placeholder="Room 101 / Physics Lab" />
                 <Text style={s.label}>Available Teachers for {editCell?.day} {editCell?.label}</Text>
@@ -904,14 +953,18 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 <TouchableOpacity
                   style={s.primaryBtn}
                   onPress={() => {
-                    if (editCell && cellSubject && cellTeacher) {
+                    if (!cellSubject.trim() || !cellTeacher?.id) {
+                      onNotify('⚠️ Please select a subject and an available teacher.');
+                      return;
+                    }
+                    if (editCell) {
                       setTtGrid((prev) => ({
                         ...prev,
                         [`${editCell.day}-${editCell.periodNo}`]: {
-                          subject: cellSubject,
+                          subject: cellSubject.trim(),
                           teacherName: cellTeacher.fullName,
                           teacherUserId: cellTeacher.id,
-                          room: cellRoom
+                          room: cellRoom.trim() || 'Room 101'
                         }
                       }));
                     }

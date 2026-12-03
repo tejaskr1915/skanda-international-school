@@ -4,6 +4,7 @@ import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { SchoolLogoBadge } from '../components/SchoolLogoBadge';
+import { PasswordInput } from '../components/PasswordInput';
 
 export const UnifiedLoginScreen: React.FC = () => {
   const { portalLogin, navigateTo } = useAuth();
@@ -40,7 +41,7 @@ export const UnifiedLoginScreen: React.FC = () => {
         : 'e.g. 9876543210 or parent.blr@skanda.edu.in'
       : roleTab === 'TEACHER'
       ? 'e.g. teacher.blr@skanda.edu.in'
-      : 'e.g. principal.blr@skanda.edu.in or superadmin@skanda.edu.in';
+      : 'Enter your Admin ID or official email';
 
   const handleLogin = async () => {
     setError('');
@@ -131,22 +132,12 @@ export const UnifiedLoginScreen: React.FC = () => {
         />
 
         <Text style={styles.label}>Password</Text>
-        <View style={styles.passwordWrap}>
-          <TextInput
-            style={[styles.input, { flex: 1, marginBottom: 0, borderWidth: 0 }]}
-            value={password}
-            onChangeText={setPassword}
-            placeholder="Enter your password"
-            secureTextEntry={!showPassword}
-          />
-          <TouchableOpacity
-            style={styles.eyeBtn}
-            onPress={() => setShowPassword((v) => !v)}
-            accessibilityLabel="Toggle Password Visibility"
-          >
-            <Text style={{ fontSize: 16 }}>{showPassword ? '🙈' : '👁️'}</Text>
-          </TouchableOpacity>
-        </View>
+        <PasswordInput
+          containerStyle={{ marginBottom: 4 }}
+          value={password}
+          onChangeText={setPassword}
+          placeholder="Enter your password"
+        />
         <Text style={styles.helperCaption}>
           Show/hide password · 5 failed attempts lock login for 15 min
         </Text>
@@ -353,32 +344,18 @@ export const VerifyOtpResetScreen: React.FC = () => {
         </View>
 
         <Text style={styles.label}>New Password</Text>
-        <View style={styles.passwordWrap}>
-          <TextInput
-            style={[styles.input, { flex: 1, marginBottom: 0, borderWidth: 0 }]}
-            value={newPassword}
-            onChangeText={setNewPassword}
-            placeholder="Minimum 8 characters"
-            secureTextEntry={!showNew}
-          />
-          <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowNew((v) => !v)}>
-            <Text>{showNew ? '🙈' : '👁️'}</Text>
-          </TouchableOpacity>
-        </View>
+        <PasswordInput
+          value={newPassword}
+          onChangeText={setNewPassword}
+          placeholder="Minimum 8 characters"
+        />
 
         <Text style={[styles.label, { marginTop: 10 }]}>Confirm Password</Text>
-        <View style={styles.passwordWrap}>
-          <TextInput
-            style={[styles.input, { flex: 1, marginBottom: 0, borderWidth: 0 }]}
-            value={confirmPassword}
-            onChangeText={setConfirmPassword}
-            placeholder="Re-enter new password"
-            secureTextEntry={!showConfirm}
-          />
-          <TouchableOpacity style={styles.eyeBtn} onPress={() => setShowConfirm((v) => !v)}>
-            <Text>{showConfirm ? '🙈' : '👁️'}</Text>
-          </TouchableOpacity>
-        </View>
+        <PasswordInput
+          value={confirmPassword}
+          onChangeText={setConfirmPassword}
+          placeholder="Re-enter new password"
+        />
 
         <TouchableOpacity style={[styles.primaryBtn, { marginTop: 18 }]} onPress={handleReset} disabled={loading}>
           {loading ? <ActivityIndicator color="#FFFFFF" /> : <Text style={styles.primaryBtnText}>Reset Password ➜</Text>}
@@ -451,30 +428,27 @@ export const FirstLoginResetScreen: React.FC = () => {
         )}
 
         <Text style={styles.label}>Temporary Password</Text>
-        <TextInput
-          style={styles.input}
+        <PasswordInput
+          containerStyle={{ marginBottom: 10 }}
           value={tempPassword}
           onChangeText={setTempPassword}
           placeholder="Enter temporary password"
-          secureTextEntry
         />
 
         <Text style={styles.label}>New Password</Text>
-        <TextInput
-          style={styles.input}
+        <PasswordInput
+          containerStyle={{ marginBottom: 10 }}
           value={newPassword}
           onChangeText={setNewPassword}
           placeholder="Minimum 8 characters"
-          secureTextEntry
         />
 
         <Text style={styles.label}>Confirm Password</Text>
-        <TextInput
-          style={styles.input}
+        <PasswordInput
+          containerStyle={{ marginBottom: 12 }}
           value={confirmPassword}
           onChangeText={setConfirmPassword}
           placeholder="Re-enter new password"
-          secureTextEntry
         />
 
         <TouchableOpacity style={styles.primaryBtn} onPress={handleSave} disabled={loading}>

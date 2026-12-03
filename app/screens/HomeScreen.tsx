@@ -5,6 +5,7 @@ import {
   StyleSheet,
   ScrollView,
   TouchableOpacity,
+  Pressable,
   TextInput,
   Platform,
   Image,
@@ -141,6 +142,8 @@ export const HomeScreen: React.FC = () => {
   const [liveBranches, setLiveBranches] = useState<any[]>([]);
   const [branchesLoaded, setBranchesLoaded] = useState(false);
   const [publicAlumni, setPublicAlumni] = useState<any[]>([]);
+  const scrollViewRef = React.useRef<ScrollView>(null);
+  const [galleryY, setGalleryY] = useState(0);
 
   useEffect(() => {
     let mounted = true;
@@ -238,7 +241,7 @@ export const HomeScreen: React.FC = () => {
     <View style={styles.container}>
       <PublicHeader onOpenLogin={() => setLoginModalVisible(true)} showAlumni={publicAlumni.length > 0} />
 
-      <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
+      <ScrollView ref={scrollViewRef} style={styles.scroll} showsVerticalScrollIndicator={false}>
         {/* HERO BANNER SECTION (Fixed-Height 4-Slide Auto-Rotating Royal Blue Carousel) */}
         <View
           nativeID="hero-section"
@@ -279,13 +282,15 @@ export const HomeScreen: React.FC = () => {
                     <Text style={styles.heroPrimaryBtnText}>{HERO_SLIDES[activeSlide].primaryBtn}</Text>
                   </AnimatedButton>
 
-                  <TouchableOpacity
-                    style={styles.heroSecondaryBtn}
+                  <Pressable
+                    style={({ hovered }: any) => [
+                      styles.heroSecondaryBtn,
+                      hovered && styles.heroSecondaryBtnHovered
+                    ]}
                     onPress={() => setStatusModalVisible(true)}
-                    activeOpacity={0.88}
                   >
                     <Text style={styles.heroSecondaryBtnText}>{HERO_SLIDES[activeSlide].secondaryBtn}</Text>
-                  </TouchableOpacity>
+                  </Pressable>
                 </View>
               </View>
 
@@ -335,7 +340,7 @@ export const HomeScreen: React.FC = () => {
               <Text style={styles.tickerTagText}>Latest</Text>
             </View>
             <Text style={styles.tickerText}>
-              • Admissions 2026–2028 are now open for Nursery to Grade 12 & Undergraduate courses
+              • Admissions 2026–2027 are now open for Nursery to Grade 12 & Undergraduate courses
               • Campus Open Day & Interactive Orientation this Saturday
               • Merit Scholarships up to 50% available
             </Text>
@@ -416,7 +421,7 @@ export const HomeScreen: React.FC = () => {
         </View>
 
         {/* FIND A SCHOOL OR COLLEGE SECTION */}
-        <View style={styles.findCampusSection} nativeID="campus-finder" {...({ id: 'campus-finder' } as any)}>
+        <View style={styles.findCampusSection} nativeID="campuses" {...({ id: 'campuses' } as any)}>
           <View style={styles.sectionHeader}>
             <Text style={styles.sectionHeading}>Find a school or college</Text>
             <Text style={styles.sectionSubheading}>
@@ -1081,7 +1086,13 @@ export const HomeScreen: React.FC = () => {
         </View>
 
         {/* CAMPUS LIFE & GALLERY SECTION */}
-        <GallerySection />
+        <View
+          nativeID="gallery"
+          {...({ id: 'gallery' } as any)}
+          onLayout={(e) => setGalleryY(e.nativeEvent.layout.y)}
+        >
+          <GallerySection />
+        </View>
 
         {/* WHY FAMILIES CHOOSE SKANDA (Real School Photography) */}
         <View style={styles.whySection} nativeID="about" {...({ id: 'about' } as any)}>
@@ -1318,27 +1329,12 @@ export const HomeScreen: React.FC = () => {
                       400m synthetic athletic track, indoor swimming pool, floodlit basketball courts, and professional athletics coaching.
                     </Text>
                   </View>
-                  <View style={styles.infoItemCard}>
+                  <View style={[styles.infoItemCard, { marginBottom: 4 }]}>
                     <Text style={styles.infoItemTitle}>🎭 Performing Arts & Debate Clubs</Text>
                     <Text style={styles.infoItemDesc}>
                       Classical & contemporary dance ensembles, Model UN, theatre workshops, and annual inter-campus cultural galas.
                     </Text>
                   </View>
-
-                  <AnimatedButton
-                    style={styles.infoModalPrimaryBtn}
-                    onPress={() => {
-                      setInfoModalType(null);
-                      if (Platform.OS === 'web' && typeof document !== 'undefined') {
-                        setTimeout(() => {
-                          const el = document.getElementById('gallery');
-                          if (el) el.scrollIntoView({ behavior: 'smooth', block: 'start' });
-                        }, 150);
-                      }
-                    }}
-                  >
-                    <Text style={styles.infoModalPrimaryBtnText}>📸 Jump to Campus Gallery ➜</Text>
-                  </AnimatedButton>
                 </View>
               )}
 
@@ -1402,14 +1398,6 @@ export const HomeScreen: React.FC = () => {
                         <Text style={styles.infoItemTitle}>{job.role}</Text>
                         <Text style={styles.infoItemDesc}>{job.loc}</Text>
                       </View>
-                      <AnimatedButton
-                        style={styles.quickApplyCareerBtn}
-                        onPress={() => setCareerAppliedRole(job.role)}
-                      >
-                        <Text style={styles.quickApplyCareerText}>
-                          {careerAppliedRole === job.role ? 'Applied ✓' : 'Quick Apply / Submit Resume'}
-                        </Text>
-                      </AnimatedButton>
                     </View>
                   ))}
                 </View>
@@ -1472,47 +1460,7 @@ export const HomeScreen: React.FC = () => {
                     <Text style={styles.infoItemDesc}>{selectedNewsItem.venue}</Text>
                     <Text style={styles.infoItemDesc}>{selectedNewsItem.schedule}</Text>
                   </View>
-
-                  {newsCalendarAdded && (
-                    <View style={[styles.careerSuccessBanner, { marginTop: 12 }]}>
-                      <Text style={styles.careerSuccessText}>✅ Event added to your campus calendar reminders!</Text>
-                    </View>
-                  )}
                 </ScrollView>
-
-                <View
-                  style={{
-                    borderTopWidth: 1,
-                    borderTopColor: colors.borderDefault,
-                    backgroundColor: '#FFFFFF',
-                    paddingHorizontal: 24,
-                    paddingVertical: 14,
-                    flexDirection: 'row',
-                    gap: 10,
-                    alignItems: 'center'
-                  }}
-                >
-                  <AnimatedButton
-                    style={styles.infoModalPrimaryBtn}
-                    onPress={() => setNewsCalendarAdded(true)}
-                  >
-                    <Text style={styles.infoModalPrimaryBtnText}>
-                      {newsCalendarAdded ? '✅ Added to Calendar' : '📅 Add to Calendar'}
-                    </Text>
-                  </AnimatedButton>
-                  <TouchableOpacity
-                    style={{
-                      borderWidth: 1,
-                      borderColor: colors.borderDefault,
-                      paddingHorizontal: 18,
-                      paddingVertical: 11,
-                      borderRadius: borderRadius.md
-                    }}
-                    onPress={() => setSelectedNewsItem(null)}
-                  >
-                    <Text style={{ fontWeight: '700', color: colors.textPrimary }}>Close</Text>
-                  </TouchableOpacity>
-                </View>
               </>
             )}
           </View>
@@ -1680,18 +1628,21 @@ const styles = StyleSheet.create({
     fontWeight: '700'
   },
   heroSecondaryBtn: {
-    backgroundColor: 'rgba(255, 255, 255, 0.15)',
+    backgroundColor: '#DBEAFE',
     borderWidth: 1,
-    borderColor: 'rgba(255, 255, 255, 0.35)',
+    borderColor: '#93C5FD',
     paddingHorizontal: 24,
     paddingVertical: 14,
     borderRadius: borderRadius.md,
     ...shadows.card
   },
+  heroSecondaryBtnHovered: {
+    backgroundColor: '#BFDBFE'
+  },
   heroSecondaryBtnText: {
-    color: '#FFFFFF',
+    color: '#1D4ED8',
     fontSize: 15,
-    fontWeight: '600'
+    fontWeight: '700'
   },
   carouselNavRow: {
     maxWidth: 1200,
@@ -1846,8 +1797,8 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,
-    marginTop: 28,
-    marginBottom: 44,
+    marginTop: 16,
+    marginBottom: 20,
     zIndex: 1
   },
   statsGrid: {
@@ -1883,7 +1834,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,
-    marginTop: spacing.xxl,
+    marginTop: 16,
     overflow: 'hidden'
   },
   sectionHeader: {
@@ -2530,8 +2481,8 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,
-    paddingVertical: 10,
-    marginTop: spacing.xxl,
+    paddingVertical: 8,
+    marginTop: 18,
     overflow: 'visible'
   },
   quickGrid: {
@@ -2588,7 +2539,9 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,
-    marginTop: spacing.xxl,
+    paddingVertical: 16,
+    marginTop: 18,
+    backgroundColor: '#F8FAFC',
     overflow: 'hidden'
   },
   newsGrid: {
@@ -2638,7 +2591,7 @@ const styles = StyleSheet.create({
     width: '100%',
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,
-    marginTop: spacing.xxl,
+    marginTop: 18,
     overflow: 'hidden'
   },
   whyContentRow: {

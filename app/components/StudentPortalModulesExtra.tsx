@@ -302,49 +302,193 @@ export const PtmStudentModule: React.FC<StudentModuleProps> = () => {
 
 /* 4. LABS & LAB JOURNAL (BRD 5.3) */
 export const LabsStudentModule: React.FC<StudentModuleProps> = () => {
-  const [journals, setJournals] = useState<any[]>([
-    { id: 'lj-1', experiment: 'Exp 1: Ohm’s Law & Circuit Verification', lab: 'Physics Lab 1', status: 'Signed', marks: '18/20' },
-    { id: 'lj-2', experiment: 'Exp 2: Acid-Base Titration Analysis', lab: 'Chemistry Lab', status: 'Pending', marks: null }
-  ]);
+  const [subTab, setSubTab] = useState<'directory' | 'experiments' | 'equipment' | 'bookings'>('directory');
+  const [labs, setLabs] = useState<any[]>([]);
+  const [journals, setJournals] = useState<any[]>([]);
+  const [bookings, setBookings] = useState<any[]>([]);
   const [notes, setNotes] = useState('');
   const [activeExp, setActiveExp] = useState<any | null>(null);
+  const [bookLabName, setBookLabName] = useState('');
+  const [bookDate, setBookDate] = useState(new Date(Date.now() + 86400000).toISOString().split('T')[0]);
+  const [bookSlot, setBookSlot] = useState('03:30 PM - 04:30 PM');
+  const [notice, setNotice] = useState('');
+
+  const loadLabData = async () => {
+    try {
+      const [lRes, jRes, bRes] = await Promise.all([api.getLabs(), api.getLabJournals(), api.getLabBookings()]);
+      const labList = lRes?.labs || [];
+      setLabs(labList);
+      if (labList.length > 0 && !bookLabName) setBookLabName(labList[0].name);
+      if (Array.isArray(jRes?.journals)) setJournals(jRes.journals);
+      if (Array.isArray(bRes?.bookings)) setBookings(bRes.bookings);
+    } catch {}
+  };
+
+  useEffect(() => {
+    loadLabData();
+  }, []);
+
+  const allExperiments = labs.flatMap((l) => (l.experiments || []).map((e: any) => ({ ...e, labName: l.name, labType: l.labType })));
+  const allEquipment = labs.flatMap((l) => (l.equipment || []).map((eq: any) => ({ ...eq, labName: l.name })));
 
   const handleSubmitJournal = async () => {
     if (!activeExp || !notes.trim()) return;
     try {
       await api.submitLabJournal({ experimentId: activeExp.id, submissionNotes: notes.trim() });
+      await loadLabData();
+      setNotice('✅ Practical journal submitted for teacher sign-off!');
     } catch {}
-    setJournals((prev) => prev.map((j) => (j.id === activeExp.id ? { ...j, status: 'Submitted' } : j)));
     setActiveExp(null);
     setNotes('');
   };
 
   return (
     <View style={s.card} testID="module-labs">
-      <Text style={s.title}>🔬 Student Lab Schedule & Journals</Text>
-      <Text style={s.sub}>Submit lab observations & track teacher sign-off / practical marks</Text>
+      <Text style={s.title}>🔬 Campus Labs, Manuals & Practical Journals</Text>
+      <Text style={s.sub}>Explore lab schedules, experiment manuals, apparatus status, practice slot booking & journal grading.</Text>
 
-      {journals.map((j) => (
-        <View key={j.id} style={s.rowCard}>
-          <View>
-            <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>{j.experiment}</Text>
-            <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-              {j.lab} • Status: {j.status} {j.marks ? `• Marks: ${j.marks}` : ''}
-            </Text>
-          </View>
-          {j.status === 'Pending' && (
-            <TouchableOpacity style={s.primaryBtn} onPress={() => setActiveExp(j)}>
-              <Text style={s.primaryBtnText}>Submit Journal</Text>
-            </TouchableOpacity>
-          )}
+      {!!notice && (
+        <View style={{ backgroundColor: '#DCFCE7', padding: 10, borderRadius: 8, marginBottom: 10 }}>
+          <Text style={{ fontSize: 12, fontWeight: '700', color: '#166534' }}>{notice}</Text>
         </View>
-      ))}
+      )}
+
+      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap', marginBottom: 12 }}>
+        {[
+          ['directory', 'Lab Directory & Schedule'],
+          ['experiments', 'Experiments & Manuals'],
+          ['equipment', 'Equipment Status'],
+          ['bookings', 'Slot Booking & Journals']
+        ].map(([k, lbl]) => (
+          <TouchableOpacity
+            key={k}
+            style={[s.chip, subTab === k && s.chipActive]}
+            onPress={() => setSubTab(k as any)}
+          >
+            <Text style={[s.chipText, subTab === k && s.chipTextActive]}>{lbl}</Text>
+          </TouchableOpacity>
+        ))}
+      </View>
+
+      {subTab === 'directory' && (
+        <View style={{ gap: 8 }}>
+          {labs.map((l) => (
+            <View key={l.id} style={s.rowCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 14, fontWeight: '800', color: colors.brandDark }}>{l.name} ({l.labType})</Text>
+                <Text style={{ fontSize: 12, color: colors.textSecondary }}>
+                  Room: {l.roomNo} • Capacity: {l.capacity} seats
+                </Text>
+                <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '700', marginTop: 2 }}>
+                  Weekly Schedule: {(l.batches || []).map((b: any) => `${b.batchName}: ${b.scheduleSlot}`).join(' | ') || 'Mon–Fri Open Hours'}
+                </Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {subTab === 'experiments' && (
+        <View style={{ gap: 8 }}>
+          {allExperiments.map((exp) => (
+            <View key={exp.id} style={s.rowCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.brandDark }}>{exp.title}</Text>
+                <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '700' }}>{exp.labName} • Max Marks: {exp.maxMarks || 25}</Text>
+                <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>Aim & Safety: {exp.aim}</Text>
+              </View>
+              <TouchableOpacity style={s.primaryBtn} onPress={() => setActiveExp(exp)}>
+                <Text style={s.primaryBtnText}>Submit Journal</Text>
+              </TouchableOpacity>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {subTab === 'equipment' && (
+        <View style={{ gap: 8 }}>
+          {allEquipment.map((eq) => (
+            <View key={eq.id} style={s.rowCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 13.5, fontWeight: '800', color: colors.brandDark }}>{eq.name} ({eq.category})</Text>
+                <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                  {eq.labName} • Available Qty: {eq.quantity} • Status: {eq.calibrationStatus}
+                </Text>
+              </View>
+              <TouchableOpacity
+                style={[s.secondaryBtn, { borderColor: '#FCA5A5' }]}
+                onPress={async () => {
+                  try {
+                    await api.reportLabEquipmentDamage(eq.id, 'Reported by student during lab practical');
+                    await loadLabData();
+                    setNotice(`⚠️ Reported maintenance issue for ${eq.name}.`);
+                  } catch {}
+                }}
+              >
+                <Text style={[s.secondaryBtnText, { color: '#DC2626' }]}>Report Damage</Text>
+              </TouchableOpacity>
+            </View>
+          ))}
+        </View>
+      )}
+
+      {subTab === 'bookings' && (
+        <View style={{ gap: 10 }}>
+          <View style={{ backgroundColor: '#F8FAFC', padding: 12, borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', gap: 8 }}>
+            <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>📅 Book Open Lab Practice Slot</Text>
+            <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+              {labs.map((l) => (
+                <TouchableOpacity key={l.id} style={[s.chip, bookLabName === l.name && s.chipActive]} onPress={() => setBookLabName(l.name)}>
+                  <Text style={[s.chipText, bookLabName === l.name && s.chipTextActive]}>{l.name}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+              <TextInput style={[s.input, { width: 130, marginBottom: 0 }]} value={bookDate} onChangeText={setBookDate} placeholder="YYYY-MM-DD" />
+              <TextInput style={[s.input, { flex: 1, minWidth: 160, marginBottom: 0 }]} value={bookSlot} onChangeText={setBookSlot} placeholder="Time Slot" />
+              <TouchableOpacity
+                style={s.primaryBtn}
+                onPress={async () => {
+                  try {
+                    await api.bookLabSlot({ labName: bookLabName || labs[0]?.name || 'Physics Lab', date: bookDate, slotTime: bookSlot });
+                    await loadLabData();
+                    setNotice('✅ Lab practice slot booked!');
+                  } catch {}
+                }}
+              >
+                <Text style={s.primaryBtnText}>Book Slot</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+
+          {bookings.map((b) => (
+            <View key={b.id} style={s.rowCard}>
+              <View>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>{b.title}</Text>
+                <Text style={{ fontSize: 11, color: colors.textSecondary }}>{b.message}</Text>
+              </View>
+            </View>
+          ))}
+
+          <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark, marginTop: 4 }}>📒 My Submitted Practical Journals ({journals.length})</Text>
+          {journals.map((j) => (
+            <View key={j.id} style={s.rowCard}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>{j.experiment?.title || 'Lab Experiment'}</Text>
+                <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                  {j.experiment?.lab?.name || 'Lab'} • Status: {j.status} {j.totalMarks ? `• Marks: ${j.totalMarks}/25` : ''}
+                </Text>
+              </View>
+            </View>
+          ))}
+        </View>
+      )}
 
       <Modal visible={Boolean(activeExp)} transparent animationType="fade" onRequestClose={() => setActiveExp(null)}>
         <View style={s.modalOverlay}>
           <View style={s.modalCard}>
             <Text style={s.title}>Submit Lab Journal</Text>
-            <Text style={s.sub}>{activeExp?.experiment}</Text>
+            <Text style={s.sub}>{activeExp?.title || activeExp?.experiment}</Text>
             <Text style={s.label}>Observation, Calculations & Conclusion</Text>
             <TextInput
               style={[s.input, { height: 90, textAlignVertical: 'top' }]}

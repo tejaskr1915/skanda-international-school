@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { SchoolLogoBadge } from '../components/SchoolLogoBadge';
+import { PasswordInput } from '../components/PasswordInput';
 import { borderRadius, shadows } from '../theme/theme';
 
 interface SeedableTable {
@@ -319,19 +320,12 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
             />
 
             <Text style={s.label}>Setup Password *</Text>
-            <View style={s.pwdRow}>
-              <TextInput
-                style={s.pwdInput}
-                value={setupPass}
-                onChangeText={setSetupPass}
-                placeholder="Enter master setup password"
-                secureTextEntry={!showSetupPass}
-                autoComplete="off"
-              />
-              <TouchableOpacity onPress={() => setShowSetupPass((v) => !v)}>
-                <Text style={s.eyeText}>{showSetupPass ? 'Hide' : 'Show'}</Text>
-              </TouchableOpacity>
-            </View>
+            <PasswordInput
+              value={setupPass}
+              onChangeText={setSetupPass}
+              placeholder="Enter master setup password"
+              autoComplete="off"
+            />
 
             <TouchableOpacity style={s.primaryBtn} onPress={handleUnlock} disabled={unlockLoading}>
               <Text style={s.primaryBtnText}>
@@ -433,30 +427,21 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
               <Text style={s.label}>
                 {hasSuperAdmin ? 'New Password (leave blank to keep current)' : 'Password *'}
               </Text>
-              <View style={s.pwdRow}>
-                <TextInput
-                  style={s.pwdInput}
-                  value={password}
-                  onChangeText={setPassword}
-                  placeholder={hasSuperAdmin ? 'Optional new password' : 'Min 6 characters'}
-                  secureTextEntry={!showPwd}
-                  autoComplete="new-password"
-                />
-                <TouchableOpacity onPress={() => setShowPwd((v) => !v)}>
-                  <Text style={s.eyeText}>{showPwd ? 'Hide' : 'Show'}</Text>
-                </TouchableOpacity>
-              </View>
+              <PasswordInput
+                value={password}
+                onChangeText={setPassword}
+                placeholder={hasSuperAdmin ? 'Optional new password' : 'Min 6 characters'}
+                autoComplete="new-password"
+              />
             </View>
 
             {!hasSuperAdmin && (
               <View style={s.formField}>
                 <Text style={s.label}>Confirm Password *</Text>
-                <TextInput
-                  style={s.input}
+                <PasswordInput
                   value={confirmPassword}
                   onChangeText={setConfirmPassword}
                   placeholder="Re-enter password"
-                  secureTextEntry={!showPwd}
                   autoComplete="new-password"
                 />
               </View>

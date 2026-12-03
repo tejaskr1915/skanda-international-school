@@ -695,28 +695,58 @@ router.put('/fee-structures/:id', async (req, res) => {
 });
 
 /**
- * PUT /api/super-admin/users/:id
+ * PUT /api/super-admin/users/:id (and /admins/:id alias)
  */
-router.put('/users/:id', async (req, res) => {
+async function handleUpdateAdminUser(req, res) {
   try {
-    const { fullName, role, branchId, permissions, isActive } = req.body || {};
+    const { fullName, email, mobile, phone, role, branchId, permissions, isActive, password } = req.body || {};
+    const updateData = {};
+    if (fullName !== undefined) updateData.fullName = String(fullName).trim();
+    if (email !== undefined) updateData.email = String(email).trim().toLowerCase();
+    if (mobile !== undefined || phone !== undefined) {
+      updateData.mobile = String(mobile ?? phone ?? '').trim() || null;
+    }
+    if (role !== undefined) updateData.role = role;
+    if (branchId !== undefined) {
+      updateData.branchId = !branchId || branchId === 'ALL' ? null : branchId;
+    }
+    if (permissions !== undefined) updateData.permissions = permissions;
+    if (isActive !== undefined) updateData.isActive = !!isActive;
+    if (password !== undefined && String(password).trim().length > 0) {
+      if (String(password).length < 6) {
+        return res.status(400).json({ success: false, message: 'Password must be at least 6 characters.' });
+      }
+      updateData.passwordHash = await bcrypt.hash(String(password), 10);
+    }
+
     const updated = await prisma.user.update({
       where: { id: req.params.id },
-      data: {
-        ...(fullName !== undefined ? { fullName: fullName.trim() } : {}),
-        ...(role !== undefined ? { role } : {}),
-        ...(branchId !== undefined ? { branchId: branchId || null } : {}),
-        ...(permissions !== undefined ? { permissions } : {}),
-        ...(isActive !== undefined ? { isActive: !!isActive } : {})
-      },
+      data: updateData,
       include: { branch: { select: { id: true, name: true, code: true } } }
     });
+
+    if (typeof recordAuditEvent === 'function') {
+      recordAuditEvent({
+        actor: req.portalUser?.email || 'Super Admin',
+        role: 'SUPER_ADMIN',
+        branch: updated.branch?.code || 'ALL',
+        branchId: updated.branchId || null,
+        module: 'RBAC & Logins',
+        action: `Updated user ${updated.fullName} (${updated.email}, role: ${updated.role})`,
+        status: 'SUCCESS'
+      });
+    }
+
     const { passwordHash: _, ...rest } = updated;
     return res.json({ success: true, user: rest });
   } catch (error) {
-    return res.status(500).json({ success: false, message: 'Failed to update user.' });
+    console.error('Update user error:', error);
+    return res.status(500).json({ success: false, message: error?.message || 'Failed to update user.' });
   }
-});
+}
+
+router.put('/users/:id', handleUpdateAdminUser);
+router.put('/admins/:id', handleUpdateAdminUser);
 
 /**
  * DELETE /api/super-admin/grades/:id
@@ -888,7 +918,8 @@ function recordAuditEvent({ actor, role, branch, branchId, institutionType = 'AL
  */
 router.get('/audit-analytics', async (req, res) => {
   try {
-    const { branchId, institutionType = 'ALL', fromDate, toDate, category = 'All' } = req.query;
+    const { branchId, institutionType = 'ALL', fromDate, toDate, category, actionCategory } = req.query;
+    const effectiveCategory = category || actionCategory || 'All';
 
     const branches = await prisma.branch.findMany({
       select: { id: true, code: true, name: true, institutionMode: true, createdAt: true, updatedAt: true }
@@ -905,16 +936,26 @@ router.get('/audit-analytics', async (req, res) => {
     const normInst = String(institutionType || 'ALL').trim().toUpperCase();
     const isAllInst = !normInst || normInst === 'ALL';
 
+    // Handle IST/UTC day boundaries cleanly so events created on fromDate/toDate in IST are never excluded
     const parsedFrom = fromDate && /^\d{4}-\d{2}-\d{2}$/.test(String(fromDate).trim())
-      ? new Date(`${String(fromDate).trim()}T00:00:00.000Z`)
+      ? new Date(`${String(fromDate).trim()}T00:00:00.000+05:30`)
       : null;
     const parsedTo = toDate && /^\d{4}-\d{2}-\d{2}$/.test(String(toDate).trim())
-      ? new Date(`${String(toDate).trim()}T23:59:59.999Z`)
+      ? new Date(`${String(toDate).trim()}T23:59:59.999+05:30`)
       : null;
 
     const dateRangeWhere = parsedFrom || parsedTo
       ? {
           createdAt: {
+            ...(parsedFrom ? { gte: parsedFrom } : {}),
+            ...(parsedTo ? { lte: parsedTo } : {})
+          }
+        }
+      : {};
+
+    const paidAtRangeWhere = parsedFrom || parsedTo
+      ? {
+          paidAt: {
             ...(parsedFrom ? { gte: parsedFrom } : {}),
             ...(parsedTo ? { lte: parsedTo } : {})
           }
@@ -932,10 +973,17 @@ router.get('/audit-analytics', async (req, res) => {
     };
     const branchFilter = effectiveBranchId ? { branchId: effectiveBranchId } : {};
 
+    console.log('[audit-analytics] query:', req.query, 'where:', {
+      effectiveBranchId,
+      studentWhere,
+      appWhere,
+      dateRangeWhere
+    });
+
     const [students, feeInvoices, feeTransactions, applications, attendanceRecords, recentUsers] = await Promise.all([
       prisma.studentProfile.findMany({ where: studentWhere, select: { id: true, institutionType: true, branchId: true } }),
       prisma.feeInvoice.findMany({ where: branchFilter, select: { totalPaid: true, tuitionDue: true, transportDue: true, finesDue: true, createdAt: true, invoiceNo: true, branchId: true } }),
-      prisma.feeTransaction.findMany({ where: { ...branchFilter, ...dateRangeWhere }, select: { amount: true, receiptNo: true, createdAt: true, branchId: true } }),
+      prisma.feeTransaction.findMany({ where: { ...branchFilter, ...paidAtRangeWhere }, select: { amount: true, receiptNo: true, paidAt: true, branchId: true } }),
       prisma.application.findMany({ where: appWhere, select: { id: true, applicationNo: true, status: true, institutionType: true, branchId: true, createdAt: true } }),
       prisma.attendanceRecord.findMany({ where: branchFilter, select: { status: true } }),
       prisma.user.findMany({ where: branchFilter, orderBy: { updatedAt: 'desc' }, take: 20, include: { branch: { select: { code: true, name: true } } } })
@@ -946,15 +994,24 @@ router.get('/audit-analytics', async (req, res) => {
     const txCollected = feeTransactions.reduce((sum, t) => sum + (t.amount || 0), 0);
     const invCollected = feeInvoices.reduce((sum, i) => sum + (i.totalPaid || 0), 0);
     const feesCollected = Math.max(txCollected, invCollected);
-    const feeDues = feeInvoices.reduce((sum, i) => sum + (i.tuitionDue || 0) + (i.transportDue || 0) + (i.finesDue || 0), 0);
+    const feeDues = feeInvoices.reduce((sum, i) => {
+      const total = (i.tuitionDue || 0) + (i.transportDue || 0) + (i.finesDue || 0);
+      return sum + Math.max(0, total - (i.totalPaid || 0));
+    }, 0);
     const presentCount = attendanceRecords.filter((a) => a.status === 'PRESENT').length;
     const attendancePct = attendanceRecords.length > 0 ? Math.round((presentCount / attendanceRecords.length) * 100) : 96;
 
-    const rawCategory = String(category || 'All').trim().toLowerCase();
-    const matchesCategory = (mod) => {
+    const rawCategory = String(effectiveCategory || 'All').trim().toLowerCase();
+    const matchesEventCategory = (ev) => {
       if (!rawCategory || rawCategory === 'all') return true;
-      const m = String(mod || '').toLowerCase();
-      return m === rawCategory || m.includes(rawCategory) || rawCategory.includes(m);
+      const m = String(ev.module || '').toLowerCase();
+      const a = String(ev.action || '').toLowerCase();
+      return (
+        m === rawCategory ||
+        m.includes(rawCategory) ||
+        rawCategory.includes(m) ||
+        a.includes(rawCategory)
+      );
     };
     const matchesDate = (ts) => {
       if (!parsedFrom && !parsedTo) return true;
@@ -1014,7 +1071,7 @@ router.get('/audit-analytics', async (req, res) => {
           status: 'ACTIVE'
         }))
     ]
-      .filter((ev) => matchesCategory(ev.module) && matchesDate(ev.timestamp))
+      .filter((ev) => matchesEventCategory(ev) && matchesDate(ev.timestamp))
       .filter((ev) => isAllInst || ev.institutionType === 'ALL' || String(ev.institutionType).toUpperCase() === normInst)
       .sort((a, b) => new Date(b.timestamp).getTime() - new Date(a.timestamp).getTime());
 
@@ -1030,7 +1087,8 @@ router.get('/audit-analytics', async (req, res) => {
         enrolledCount: applications.filter((a) => a.status === 'ENROLLED').length,
         attendancePct
       },
-      events
+      events,
+      logs: events
     });
   } catch (error) {
     console.error('Audit analytics error:', error);
