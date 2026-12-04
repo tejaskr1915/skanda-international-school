@@ -94,7 +94,7 @@ const styles = StyleSheet.create({
     marginTop: spacing.xxl
   },
   footerContent: {
-    maxWidth: 1300,
+    maxWidth: 1520,
     width: '100%',
     alignSelf: 'center',
     flexDirection: 'row',
@@ -141,7 +141,7 @@ const styles = StyleSheet.create({
     fontWeight: '500'
   },
   bottomBar: {
-    maxWidth: 1300,
+    maxWidth: 1520,
     width: '100%',
     alignSelf: 'center',
     borderTopWidth: 1,

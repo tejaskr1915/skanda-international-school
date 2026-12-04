@@ -314,10 +314,10 @@ const styles = StyleSheet.create({
     flex: 1
   },
   contentWrapper: {
-    maxWidth: 1000,
+    maxWidth: 1320,
     width: '100%',
     alignSelf: 'center',
-    paddingHorizontal: spacing.lg,
+    paddingHorizontal: Platform.OS === 'web' ? 28 : 16,
     paddingTop: spacing.xl,
     paddingBottom: spacing.xxl
   },

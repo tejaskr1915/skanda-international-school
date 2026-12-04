@@ -98,6 +98,7 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ isStandalonePage
   const { width, height } = useWindowDimensions();
   const isMobile = width < 640;
   const isTablet = width >= 640 && width < 1024;
+  const padH = isMobile ? 14 : isTablet ? 20 : width < 1440 ? 28 : 36;
 
   const [selectedCategory, setSelectedCategory] = useState<GalleryCategory>('All');
   const [lightboxIndex, setLightboxIndex] = useState<number | null>(null);
@@ -129,7 +130,7 @@ export const GallerySection: React.FC<GallerySectionProps> = ({ isStandalonePage
 
   return (
     <View
-      style={[styles.sectionWrapper, isStandalonePage && styles.standaloneWrapper]}
+      style={[styles.sectionWrapper, { paddingHorizontal: padH }, isStandalonePage && styles.standaloneWrapper]}
       nativeID="gallery"
       {...({ id: 'gallery' } as any)}
     >
@@ -343,7 +344,7 @@ const styles = StyleSheet.create({
     paddingVertical: 36
   },
   sectionContainer: {
-    maxWidth: 1200,
+    maxWidth: 1520,
     width: '100%',
     alignSelf: 'center'
   },

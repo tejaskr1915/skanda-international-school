@@ -1124,7 +1124,7 @@ const styles = StyleSheet.create({
   noticeText: { color: '#1E3A8A', fontSize: 13, fontWeight: '700' },
   centerBox: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   body: { flex: 1, padding: spacing.lg },
-  contentWrap: { maxWidth: 1200, width: '100%', alignSelf: 'center', gap: 16 },
+  contentWrap: { width: '100%', gap: 16 },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
   kpiCard: {
     flex: 1,

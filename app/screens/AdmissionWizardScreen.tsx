@@ -3053,10 +3053,10 @@ const styles = StyleSheet.create({
     flex: 1
   },
   wizardCanvas: {
-    maxWidth: 960,
+    maxWidth: 1320,
     width: '100%',
     alignSelf: 'center',
-    paddingHorizontal: spacing.md,
+    paddingHorizontal: Platform.OS === 'web' ? 28 : 16,
     paddingTop: spacing.lg,
     paddingBottom: spacing.xxl
   },
@@ -3145,7 +3145,7 @@ const styles = StyleSheet.create({
   },
   colHalf: {
     flex: 1,
-    minWidth: 260
+    minWidth: Platform.OS === 'web' ? 320 : 260
   },
   colThird: {
     flex: 1,

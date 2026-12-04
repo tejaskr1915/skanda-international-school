@@ -14,7 +14,8 @@ interface PublicHeaderProps {
 export const PublicHeader: React.FC<PublicHeaderProps> = ({ onOpenLogin, activeRoute, showAlumni = false }) => {
   const { navigateTo, user, application, logout, currentRoute } = useAuth();
   const { width } = useWindowDimensions();
-  const isMobile = width < 768;
+  const isMobile = width < 900;
+  const headerPadH = width < 640 ? 14 : width < 1024 ? 20 : width < 1440 ? 28 : 36;
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const [hoveredNav, setHoveredNav] = useState<string | null>(null);
   const isProgrammaticScrollRef = React.useRef(false);
@@ -163,7 +164,7 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ onOpenLogin, activeR
 
   return (
     <View style={styles.headerContainer}>
-      <View style={styles.headerContent}>
+      <View style={[styles.headerContent, { paddingHorizontal: headerPadH }]}>
         {/* Brand Logo & Name */}
         <TouchableOpacity
           style={styles.logoRow}
@@ -238,13 +239,27 @@ export const PublicHeader: React.FC<PublicHeaderProps> = ({ onOpenLogin, activeR
               </TouchableOpacity>
             </View>
           ) : (
-            <TouchableOpacity
-              style={styles.loginButton}
-              onPress={onOpenLogin}
-              activeOpacity={0.88}
-            >
-              <Text style={styles.loginButtonText}>Login</Text>
-            </TouchableOpacity>
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
+              {width >= 480 && (
+                <Pressable
+                  style={({ hovered }: any) => [
+                    styles.applyNowButton,
+                    Platform.OS === 'web' ? ({ cursor: 'pointer', transition: 'background-color 150ms ease' } as any) : undefined,
+                    hovered && styles.applyNowButtonHovered
+                  ]}
+                  onPress={() => navigateTo('/apply')}
+                >
+                  <Text style={styles.applyNowButtonText}>Apply Now</Text>
+                </Pressable>
+              )}
+              <TouchableOpacity
+                style={styles.loginButton}
+                onPress={onOpenLogin}
+                activeOpacity={0.88}
+              >
+                <Text style={styles.loginButtonText}>Login</Text>
+              </TouchableOpacity>
+            </View>
           )}
 
           {/* Mobile Hamburger Button (< 768px) */}
@@ -347,7 +362,7 @@ const styles = StyleSheet.create({
     ...shadows.card
   },
   headerContent: {
-    maxWidth: 1300,
+    maxWidth: 1520,
     width: '100%',
     alignSelf: 'center',
     flexDirection: 'row',
@@ -448,6 +463,23 @@ const styles = StyleSheet.create({
     alignItems: 'center',
     gap: 10,
     flexShrink: 0
+  },
+  applyNowButton: {
+    backgroundColor: '#1D4ED8',
+    paddingHorizontal: 16,
+    paddingVertical: 9,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#1D4ED8'
+  },
+  applyNowButtonHovered: {
+    backgroundColor: '#1E40AF',
+    borderColor: '#1E40AF'
+  },
+  applyNowButtonText: {
+    fontSize: 14,
+    fontWeight: '700',
+    color: '#FFFFFF'
   },
   loginButton: {
     borderWidth: 1.5,

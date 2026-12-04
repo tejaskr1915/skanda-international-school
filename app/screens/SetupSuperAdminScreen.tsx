@@ -657,7 +657,7 @@ const s = StyleSheet.create({
     ...shadows.modal
   },
   consolePage: { flexGrow: 1, alignItems: 'center', padding: 20, backgroundColor: '#F4F7FB' },
-  consoleWrap: { width: '100%', maxWidth: 960, gap: 16 },
+  consoleWrap: { width: '100%', maxWidth: 1360, gap: 16 },
   consoleHeader: {
     backgroundColor: '#FFFFFF',
     borderRadius: borderRadius.xl,

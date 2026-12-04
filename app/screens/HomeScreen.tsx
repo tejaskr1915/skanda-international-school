@@ -68,7 +68,7 @@ export const HomeScreen: React.FC = () => {
   const { navigateTo } = useAuth();
   const { width } = useWindowDimensions();
   const isMobile = width < 640;
-  const isTablet = width < 960;
+  const isTablet = width >= 640 && width < 1024;
   const [loginModalVisible, setLoginModalVisible] = useState(false);
   const [statusModalVisible, setStatusModalVisible] = useState(false);
   const [infoModalType, setInfoModalType] = useState<'studentLife' | 'achievements' | 'careers' | null>(null);
@@ -265,7 +265,13 @@ export const HomeScreen: React.FC = () => {
                 <View style={styles.heroBadge}>
                   <Text style={styles.heroBadgeText}>{HERO_SLIDES[activeSlide].badge}</Text>
                 </View>
-                <Text style={[styles.heroTitle, isMobile && styles.heroTitleMobile]} numberOfLines={2}>
+                <Text
+                  style={[
+                    styles.heroTitle,
+                    { fontSize: isMobile ? 28 : isTablet ? 38 : 48, lineHeight: isMobile ? 34 : isTablet ? 44 : 56 }
+                  ]}
+                  numberOfLines={2}
+                >
                   {HERO_SLIDES[activeSlide].title}
                 </Text>
                 <Text style={[styles.heroSubtitle, isMobile && styles.heroSubtitleMobile]} numberOfLines={3}>
@@ -1195,7 +1201,7 @@ export const HomeScreen: React.FC = () => {
               borderTopColor: '#E2E8F0'
             }}
           >
-            <View style={{ maxWidth: 1160, width: '100%', alignSelf: 'center' }}>
+            <View style={{ maxWidth: 1520, width: '100%', alignSelf: 'center' }}>
               <View style={{ marginBottom: 24, alignItems: 'center' }}>
                 <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', letterSpacing: 1.2, textTransform: 'uppercase', marginBottom: 6 }}>
                   GLOBAL ALUMNI NETWORK
@@ -1546,7 +1552,7 @@ const styles = StyleSheet.create({
   },
   heroContent: {
     flex: 1,
-    maxWidth: 1200,
+    maxWidth: 1520,
     width: '100%',
     alignSelf: 'center',
     flexDirection: 'row',
@@ -1645,7 +1651,7 @@ const styles = StyleSheet.create({
     fontWeight: '700'
   },
   carouselNavRow: {
-    maxWidth: 1200,
+    maxWidth: 1520,
     width: '100%',
     alignSelf: 'center',
     flexDirection: 'row',
@@ -1691,7 +1697,7 @@ const styles = StyleSheet.create({
     borderWidth: 1
   },
   featuresSection: {
-    maxWidth: 1200,
+    maxWidth: 1520,
     width: '100%',
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,
@@ -1767,7 +1773,7 @@ const styles = StyleSheet.create({
     paddingHorizontal: 24
   },
   tickerInner: {
-    maxWidth: 1200,
+    maxWidth: 1520,
     width: '100%',
     alignSelf: 'center',
     flexDirection: 'row',
@@ -1793,7 +1799,7 @@ const styles = StyleSheet.create({
     flex: 1
   },
   statsSection: {
-    maxWidth: 1200,
+    maxWidth: 1520,
     width: '100%',
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,
@@ -1830,7 +1836,7 @@ const styles = StyleSheet.create({
     marginTop: 4
   },
   findCampusSection: {
-    maxWidth: 1200,
+    maxWidth: 1520,
     width: '100%',
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,
@@ -2477,7 +2483,7 @@ const styles = StyleSheet.create({
     textAlign: 'center'
   },
   quickLinksSection: {
-    maxWidth: 1200,
+    maxWidth: 1520,
     width: '100%',
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,
@@ -2535,7 +2541,7 @@ const styles = StyleSheet.create({
     color: colors.brandPrimary
   },
   newsSection: {
-    maxWidth: 1200,
+    maxWidth: 1520,
     width: '100%',
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,
@@ -2587,7 +2593,7 @@ const styles = StyleSheet.create({
     lineHeight: 18
   },
   whySection: {
-    maxWidth: 1200,
+    maxWidth: 1520,
     width: '100%',
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,
@@ -2686,7 +2692,7 @@ const styles = StyleSheet.create({
     lineHeight: 18
   },
   bottomCtaWrapper: {
-    maxWidth: 1200,
+    maxWidth: 1520,
     width: '100%',
     alignSelf: 'center',
     paddingHorizontal: spacing.lg,

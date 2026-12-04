@@ -494,7 +494,7 @@ const styles = StyleSheet.create({
   },
   sidebarBadgeText: { fontSize: 9, fontWeight: '800', color: colors.brandPrimary },
   mainScroll: { flex: 1 },
-  mainContent: { padding: spacing.lg, maxWidth: 1140, width: '100%', alignSelf: 'center' },
+  mainContent: { flex: 1, padding: Platform.OS === 'web' ? 24 : 14, width: '100%' },
   drawerOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(15, 23, 42, 0.5)' },
   drawerPanel: { width: 260, backgroundColor: '#FFFFFF', padding: spacing.md, height: '100%' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: spacing.md },

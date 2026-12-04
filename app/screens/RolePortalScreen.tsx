@@ -555,7 +555,7 @@ const styles = StyleSheet.create({
   noticeText: { color: '#1E3A8A', fontSize: 13, fontWeight: '700' },
   centerBox: { flex: 1, justifyContent: 'center', alignItems: 'center' },
   body: { flex: 1, padding: spacing.lg },
-  contentWrap: { maxWidth: 1200, width: '100%', alignSelf: 'center', gap: 16 },
+  contentWrap: { width: '100%', gap: 16 },
   alertBanner: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', padding: 14, borderRadius: 12 },
   alertBannerText: { color: '#991B1B', fontSize: 13, fontWeight: '800' },
   kpiGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },

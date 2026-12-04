@@ -711,10 +711,9 @@ const styles = StyleSheet.create({
     flex: 1
   },
   contentCanvas: {
-    maxWidth: 1060,
+    flex: 1,
     width: '100%',
-    alignSelf: 'center',
-    padding: spacing.lg
+    padding: Platform.OS === 'web' ? 24 : 14
   },
   statusBanner: {
     backgroundColor: colors.bgSurface,
