@@ -31,7 +31,7 @@ function getWhatsAppLogs() {
 }
 
 function getGreenApiConfig() {
-  const baseUrl = (process.env.GREEN_API_BASE_URL || 'https://7107.api.greenapi.com').replace(/\/+$/, '');
+  const baseUrl = (process.env.GREEN_API_BASE_URL || 'https://api.green-api.com').replace(/\/+$/, '');
   const instanceId = process.env.GREEN_API_INSTANCE_ID || '';
   const token = process.env.GREEN_API_TOKEN || '';
   const groupId = process.env.GREEN_API_GROUP_ID || '';

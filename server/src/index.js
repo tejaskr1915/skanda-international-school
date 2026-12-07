@@ -1,4 +1,9 @@
 require('dotenv').config();
+if (!process.env.DATABASE_URL && process.env.DB_HOST && process.env.DB_USER && process.env.DB_NAME) {
+  const dbPort = process.env.DB_PORT || '3306';
+  const dbPass = encodeURIComponent(process.env.DB_PASSWORD || '');
+  process.env.DATABASE_URL = `mysql://${process.env.DB_USER}:${dbPass}@${process.env.DB_HOST}:${dbPort}/${process.env.DB_NAME}`;
+}
 const express = require('express');
 const cors = require('cors');
 const path = require('path');
