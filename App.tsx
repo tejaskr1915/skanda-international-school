@@ -6,6 +6,7 @@ import { SetupSuperAdminScreen } from './app/screens/SetupSuperAdminScreen';
 import { HomeScreen } from './app/screens/HomeScreen';
 import { GalleryScreen } from './app/screens/GalleryScreen';
 import { ApplyLandingScreen } from './app/screens/ApplyLandingScreen';
+import { ApplicantVerifyScreen } from './app/screens/ApplicantVerifyScreen';
 import { AdmissionWizardScreen } from './app/screens/AdmissionWizardScreen';
 import { StudentDashboardScreen } from './app/screens/StudentDashboardScreen';
 import { SuperAdminScreen } from './app/screens/SuperAdminScreen';
@@ -104,6 +105,9 @@ const MainNavigator: React.FC = () => {
       }
       return <ApplyLandingScreen />;
     }
+    if (routePath === '/apply/verify') {
+      return <ApplicantVerifyScreen />;
+    }
 
     // 3. Multi-Step Wizard (/apply/step/1 through /apply/step/9)
     if (routePath.startsWith('/apply/step/')) {
@@ -192,7 +196,7 @@ const MainNavigator: React.FC = () => {
           placements: 'placement',
           copilot: 'copilot',
           reports: 'reports',
-          cms: 'cms',
+          cms: 'kpis',
           users: 'users',
           settings: 'settings'
         };
@@ -400,7 +404,7 @@ const styles = StyleSheet.create({
     backgroundColor: colors.bgPage,
     width: '100%',
     maxWidth: '100vw' as any,
-    overflow: 'hidden'
+    ...(Platform.OS === 'web' ? ({ overflowX: 'hidden' } as any) : {})
   },
   appContainer: {
     flex: 1,
@@ -408,6 +412,6 @@ const styles = StyleSheet.create({
     minHeight: Platform.OS === 'web' ? ('100vh' as any) : undefined,
     width: '100%',
     maxWidth: '100vw' as any,
-    overflow: 'hidden'
+    ...(Platform.OS === 'web' ? ({ overflowX: 'hidden' } as any) : {})
   }
 });

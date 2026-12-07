@@ -198,7 +198,12 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
 
           {/* Super Admin Branch Switcher */}
           {branches && branches.length > 0 && onSwitchBranch && (
-            <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ maxWidth: 320 }} contentContainerStyle={styles.switcherRow}>
+            <ScrollView
+              horizontal
+              showsHorizontalScrollIndicator={false}
+              style={{ maxWidth: 420, flexShrink: 1 }}
+              contentContainerStyle={[styles.switcherRow, { paddingRight: 6 }]}
+            >
               {branches.map((b: any) => {
                 const isSel = activeBranchId === b.id;
                 return (
@@ -207,7 +212,9 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
                     style={[styles.chipBtn, isSel && styles.chipBtnActive]}
                     onPress={() => onSwitchBranch(b.id)}
                   >
-                    <Text style={[styles.chipText, isSel && styles.chipTextActive]}>{b.code}</Text>
+                    <Text style={[styles.chipText, isSel && styles.chipTextActive]} numberOfLines={1}>
+                      {b.code}
+                    </Text>
                   </TouchableOpacity>
                 );
               })}
@@ -383,15 +390,17 @@ const styles = StyleSheet.create({
     gap: 6
   },
   searchInput: { flex: 1, fontSize: 12, color: colors.textPrimary, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}) },
-  switcherRow: { flexDirection: 'row', alignItems: 'center', gap: 4 },
+  switcherRow: { flexDirection: 'row', alignItems: 'center', gap: 6 },
   switcherLabel: { fontSize: 11, fontWeight: '700', color: colors.textSecondary, marginRight: 2 },
   chipBtn: {
-    paddingHorizontal: 10,
+    paddingHorizontal: 12,
     paddingVertical: 5,
     borderRadius: borderRadius.sm,
     borderWidth: 1,
     borderColor: colors.borderDefault,
-    backgroundColor: '#FFFFFF'
+    backgroundColor: '#FFFFFF',
+    flexShrink: 0,
+    ...(Platform.OS === 'web' ? ({ minWidth: 'auto', outlineStyle: 'none' } as any) : {})
   },
   chipBtnActive: { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
   chipText: { fontSize: 11, fontWeight: '700', color: colors.textSecondary },
@@ -402,7 +411,8 @@ const styles = StyleSheet.create({
     borderRadius: borderRadius.md,
     backgroundColor: '#F8FAFC',
     borderWidth: 1,
-    borderColor: colors.borderDefault
+    borderColor: colors.borderDefault,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {})
   },
   iconPillText: { fontSize: 12, fontWeight: '700', color: colors.textPrimary },
   bellBtn: {
@@ -412,7 +422,8 @@ const styles = StyleSheet.create({
     backgroundColor: '#EFF6FF',
     alignItems: 'center',
     justifyContent: 'center',
-    position: 'relative'
+    position: 'relative',
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {})
   },
   bellBadge: {
     position: 'absolute',

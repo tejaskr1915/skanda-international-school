@@ -1,564 +1,857 @@
-import React, { useState } from 'react';
-import { View, Text, TextInput, TouchableOpacity, Modal, ScrollView, StyleSheet } from 'react-native';
-import api from '../services/api';
-import { colors, borderRadius, spacing, shadows } from '../theme/theme';
+import React, { useMemo, useState } from 'react';
+import {
+  ActivityIndicator,
+  Modal,
+  Platform,
+  Pressable,
+  ScrollView,
+  StyleSheet,
+  Text,
+  TextInput,
+  View,
+} from 'react-native';
+import { api } from '../services/api';
 
-interface SuperAdminWizardModalProps {
+type InstitutionType = 'SCHOOL' | 'PU_COLLEGE' | 'DEGREE_COLLEGE' | 'MULTI_LEVEL';
+type AdmissionStatusType = 'OPEN' | 'WAITLIST' | 'CLOSED';
+
+interface Props {
   visible: boolean;
   onClose: () => void;
   onCreated: (branch: any) => void;
 }
 
-const SCHOOL_BOARDS = ['CBSE', 'ICSE_ISC', 'STATE'];
-const ALL_STANDARDS = [
-  'Nursery', 'LKG', 'UKG',
-  'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5', 'Grade 6',
-  'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'
+const INSTITUTION_TYPES: Array<{ value: InstitutionType; label: string; desc: string }> = [
+  { value: 'SCHOOL', label: 'School (K-12)', desc: 'Nursery to Grade 12' },
+  { value: 'PU_COLLEGE', label: 'PU College', desc: 'Pre-University 1st & 2nd Year' },
+  { value: 'DEGREE_COLLEGE', label: 'Degree College', desc: 'UG / PG Programmes' },
+  { value: 'MULTI_LEVEL', label: 'Multi-Level Campus', desc: 'School + PU / Degree' },
 ];
-const COLLEGE_DEPTS = ['BCA', 'B.Tech CSE', 'B.Tech ECE', 'BBA', 'B.Com', 'B.Sc', 'BA', 'MCA', 'MBA'];
-const FACILITY_OPTIONS = [
-  'Transport / Bus Fleet',
-  'Hostel Accommodation',
-  'Library',
-  'Science & Computer Labs',
-  'Sports & Extracurriculars',
-  'Smart Classrooms'
+
+const ADMISSION_STATUSES: Array<{ value: AdmissionStatusType; label: string }> = [
+  { value: 'OPEN', label: 'Open' },
+  { value: 'WAITLIST', label: 'Waitlist' },
+  { value: 'CLOSED', label: 'Closed' },
 ];
-const ADMISSION_STATUSES = ['Open', 'Limited Seats', 'Waitlist'] as const;
-const MEDIUM_OPTIONS = ['English', 'English / Kannada', 'English / Hindi'] as const;
 
-export const SuperAdminWizardModal: React.FC<SuperAdminWizardModalProps> = ({ visible, onClose, onCreated }) => {
-  const [step, setStep] = useState<1 | 2 | 3>(1);
-  const [error, setError] = useState('');
-  const [saving, setSaving] = useState(false);
+const TIME_PRESETS = [
+  '07:30',
+  '08:00',
+  '08:30',
+  '09:00',
+  '09:30',
+  '14:30',
+  '15:00',
+  '15:30',
+  '16:00',
+  '16:30',
+  '17:00',
+  '17:30',
+];
 
-  // Step 1 — Identity, Leadership & Timings
-  const [code, setCode] = useState('');
+const ACADEMIC_YEARS = ['2025-2026', '2026-2027', '2027-2028'];
+
+const webInputReset = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {};
+
+export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
   const [name, setName] = useState('');
+  const [code, setCode] = useState('');
+  const [institutionType, setInstitutionType] = useState<InstitutionType>('SCHOOL');
+  const [affiliationNo, setAffiliationNo] = useState('');
+
+  // Optional Principal / Campus Head section
+  const [showPrincipalSection, setShowPrincipalSection] = useState(false);
+  const [principalName, setPrincipalName] = useState('');
+  const [principalDesignation, setPrincipalDesignation] = useState('');
+  const [principalEmail, setPrincipalEmail] = useState('');
+  const [principalPhone, setPrincipalPhone] = useState('');
+
+  // Location & Contact
   const [city, setCity] = useState('');
   const [stateName, setStateName] = useState('Karnataka');
   const [pincode, setPincode] = useState('');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
-  const [affiliationNo, setAffiliationNo] = useState('');
-  const [principalName, setPrincipalName] = useState('');
-  const [campusTimings, setCampusTimings] = useState('8:30 AM - 3:30 PM');
-  const [academicSession, setAcademicSession] = useState('2026-2027');
-  const [admissionStatus, setAdmissionStatus] = useState<'Open' | 'Limited Seats' | 'Waitlist'>('Open');
-  const [mode, setMode] = useState<'SCHOOL' | 'COLLEGE' | 'BOTH'>('BOTH');
 
-  // Step 2 — Grade Range, Departments, Sections & Medium
-  const [selectedBoards, setSelectedBoards] = useState<string[]>(['CBSE']);
-  const [fromStd, setFromStd] = useState<string>('Nursery');
-  const [toStd, setToStd] = useState<string>('Grade 10');
-  const [selectedClasses, setSelectedClasses] = useState<string[]>(['Nursery', 'Grade 1', 'Grade 10']);
-  const [sectionsText, setSectionsText] = useState('A, B, C');
-  const [mediumOfInstruction, setMediumOfInstruction] = useState<string>('English');
-  const [selectedDepts, setSelectedDepts] = useState<string[]>(['B.Tech CSE', 'BCA']);
-  const [collegeDuration, setCollegeDuration] = useState('3-4 Years / 6-8 Semesters');
-  const [seatCap, setSeatCap] = useState('60');
+  // Timings & Academic Session
+  const [startTime, setStartTime] = useState('08:30');
+  const [endTime, setEndTime] = useState('15:30');
+  const [activeAcademicYear, setActiveAcademicYear] = useState('2026-2027');
+  const [admissionStatus, setAdmissionStatus] = useState<AdmissionStatusType>('OPEN');
 
-  // Step 3 — Subjects, Facilities & Fee Structure
-  const [customSubject, setCustomSubject] = useState('');
-  const [subjectCategory, setSubjectCategory] = useState<'Compulsory' | 'Language' | 'Elective'>('Compulsory');
-  const [subjectsList, setSubjectsList] = useState<{ gradeOrCourse: string; name: string; category: string; isCompulsory: boolean }[]>([
-    { gradeOrCourse: 'Grade 10', name: 'Mathematics Standard', category: 'Compulsory', isCompulsory: true },
-    { gradeOrCourse: 'Grade 10', name: 'Science & Lab', category: 'Compulsory', isCompulsory: true }
-  ]);
-  const [selectedFacilities, setSelectedFacilities] = useState<string[]>([
-    'Transport / Bus Fleet',
-    'Library',
-    'Science & Computer Labs',
-    'Smart Classrooms'
-  ]);
-  const [tuitionFee, setTuitionFee] = useState('85000');
-  const [admissionFee, setAdmissionFee] = useState('15000');
-  const [transportFee, setTransportFee] = useState('18000');
-  const [hostelFee, setHostelFee] = useState('65000');
-  const [libraryFee, setLibraryFee] = useState('2500');
-  const [installments, setInstallments] = useState('3');
+  const [submitting, setSubmitting] = useState(false);
+  const [errorMsg, setErrorMsg] = useState<string | null>(null);
 
-  const toggleItem = (list: string[], setList: (v: string[]) => void, item: string) => {
-    setList(list.includes(item) ? list.filter((x) => x !== item) : [...list, item]);
+  const resetForm = () => {
+    setName('');
+    setCode('');
+    setInstitutionType('SCHOOL');
+    setAffiliationNo('');
+    setShowPrincipalSection(false);
+    setPrincipalName('');
+    setPrincipalDesignation('');
+    setPrincipalEmail('');
+    setPrincipalPhone('');
+    setCity('');
+    setStateName('Karnataka');
+    setPincode('');
+    setAddress('');
+    setPhone('');
+    setEmail('');
+    setStartTime('08:30');
+    setEndTime('15:30');
+    setActiveAcademicYear('2026-2027');
+    setAdmissionStatus('OPEN');
+    setErrorMsg(null);
   };
 
-  const applyStandardRange = (fromVal: string, toVal: string) => {
-    setFromStd(fromVal);
-    setToStd(toVal);
-    const i1 = ALL_STANDARDS.indexOf(fromVal);
-    const i2 = ALL_STANDARDS.indexOf(toVal);
-    if (i1 !== -1 && i2 !== -1 && i1 <= i2) {
-      setSelectedClasses(ALL_STANDARDS.slice(i1, i2 + 1));
-    }
+  const handleClose = () => {
+    if (submitting) return;
+    resetForm();
+    onClose();
   };
 
-  const handleNext1 = () => {
-    setError('');
-    if (!code.trim() || !name.trim() || !city.trim()) {
-      setError('Branch Code, Branch Name, and City are required.');
-      return;
-    }
-    setStep(2);
+  const handleCodeChange = (val: string) => {
+    const cleaned = val
+      .toUpperCase()
+      .replace(/\s+/g, '-')
+      .replace(/[^A-Z0-9-]/g, '');
+    setCode(cleaned);
   };
+
+  const codeValid = useMemo(() => /^[A-Z0-9-]+$/.test(code.trim()) && code.trim().length >= 2, [code]);
+  const emailValid = useMemo(() => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim()), [email]);
+
+  const isFormValid = useMemo(() => {
+    return (
+      name.trim().length >= 3 &&
+      codeValid &&
+      city.trim().length >= 2 &&
+      stateName.trim().length >= 2 &&
+      pincode.trim().length >= 4 &&
+      address.trim().length >= 5 &&
+      phone.trim().length >= 7 &&
+      emailValid &&
+      startTime.trim().length >= 4 &&
+      endTime.trim().length >= 4
+    );
+  }, [name, codeValid, city, stateName, pincode, address, phone, emailValid, startTime, endTime]);
 
   const handleSubmit = async () => {
-    setError('');
-    setSaving(true);
+    if (!isFormValid || submitting) return;
+    setErrorMsg(null);
+    setSubmitting(true);
     try {
-      const parsedSections = sectionsText.split(',').map((s) => s.trim()).filter(Boolean);
-      const syllabi = [
-        ...(mode !== 'COLLEGE' ? selectedBoards.map((b) => ({ name: b, institutionType: 'SCHOOL' })) : []),
-        ...(mode !== 'SCHOOL' ? selectedDepts.map((d) => ({ name: d, institutionType: 'COLLEGE' })) : [])
-      ];
-      const gradesOrCourses = [
-        ...(mode !== 'COLLEGE' ? selectedClasses.map((c) => ({
-          name: c,
-          institutionType: 'SCHOOL',
-          seatCapacity: Number(seatCap) || 60,
-          sections: parsedSections.length > 0 ? parsedSections : ['A', 'B']
-        })) : []),
-        ...(mode !== 'SCHOOL' ? selectedDepts.map((d) => ({
-          name: d,
-          institutionType: 'COLLEGE',
-          seatCapacity: Number(seatCap) || 60,
-          sections: ['Sem 1']
-        })) : [])
-      ];
-      const feeStructures = gradesOrCourses.map((g) => ({
-        gradeOrCourse: g.name,
-        tuitionFee: Number(tuitionFee) || 85000,
-        admissionFee: Number(admissionFee) || 15000,
-        installmentCount: Number(installments) || 3,
-        transportFee: Number(transportFee) || 18000,
-        hostelFee: Number(hostelFee) || 65000,
-        libraryFee: Number(libraryFee) || 2500
-      }));
-
-      const res = await api.createCompleteBranch({
-        code: code.trim(),
+      const payload: Record<string, any> = {
         name: name.trim(),
+        code: code.trim().toUpperCase(),
+        institutionType,
+        affiliationNo: affiliationNo.trim() || undefined,
         city: city.trim(),
         state: stateName.trim(),
         pincode: pincode.trim(),
         address: address.trim(),
         phone: phone.trim(),
         email: email.trim(),
-        affiliationNo: affiliationNo.trim(),
-        principalName: principalName.trim(),
-        campusTimings: campusTimings.trim(),
-        academicSession: academicSession.trim(),
+        startTime: startTime.trim(),
+        endTime: endTime.trim(),
+        activeAcademicYear,
         admissionStatus,
-        mediumOfInstruction,
-        facilities: selectedFacilities,
-        institutionMode: mode,
-        syllabi,
-        gradesOrCourses,
-        subjects: subjectsList,
-        feeStructures
-      });
+      };
 
-      setStep(1);
-      setCode('');
-      setName('');
-      setCity('');
-      onCreated(res.branch);
-    } catch (e: any) {
-      setError(e.message || 'Failed to create campus branch.');
-      if ((e.message || '').toLowerCase().includes('already exists')) setStep(1);
-    } finally {
-      setSaving(false);
+      if (principalName.trim()) payload.principalName = principalName.trim();
+      if (principalDesignation.trim()) payload.principalDesignation = principalDesignation.trim();
+      if (principalEmail.trim()) payload.principalEmail = principalEmail.trim();
+      if (principalPhone.trim()) payload.principalPhone = principalPhone.trim();
+
+      const res = await api.createBranch(payload);
+      if (!res?.success || !res?.branch) {
+        setErrorMsg(res?.message || 'Failed to create branch. Please verify details.');
+        setSubmitting(false);
+        return;
+      }
+
+      const createdBranch = res.branch;
+      resetForm();
+      setSubmitting(false);
+      onCreated(createdBranch);
+    } catch (err: any) {
+      setErrorMsg(err?.message || 'Unable to create branch. Please check your connection.');
+      setSubmitting(false);
     }
   };
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
-      <View style={s.overlay}>
-        <View style={s.card}>
-          <View style={s.header}>
-            <View>
-              <Text style={s.title}>🏫 Create New Campus Branch (Step {step} of 3)</Text>
-              <Text style={s.sub}>
-                {step === 1
-                  ? 'Step 1 — Campus Identity, Contact & Institution Mode'
-                  : step === 2
-                    ? 'Step 2 — Boards, Departments, Classes & Initial Subjects'
-                    : 'Step 3 — Branch Fee Structure & Final Review'}
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
+      <View style={styles.backdrop}>
+        <View style={styles.card}>
+          {/* Header */}
+          <View style={styles.header}>
+            <View style={{ flex: 1 }}>
+              <Text style={styles.eyebrow}>STEP 1 OF 2 • CORE CAMPUS PROFILE</Text>
+              <Text style={styles.title}>Create New Branch</Text>
+              <Text style={styles.subtitle}>
+                Enter core campus details to provision the branch, then configure boards, grades, fees & portal settings.
               </Text>
             </View>
-            <TouchableOpacity onPress={onClose}>
-              <Text style={{ fontSize: 18, fontWeight: '800', color: colors.textSecondary }}>✕</Text>
-            </TouchableOpacity>
+            <Pressable onPress={handleClose} style={styles.closeBtn} accessibilityLabel="Close modal">
+              <Text style={styles.closeBtnText}>✕</Text>
+            </Pressable>
           </View>
 
-          <ScrollView style={s.body} contentContainerStyle={{ padding: 20 }}>
-            {!!error && (
-              <View style={s.errBox}>
-                <Text style={s.errText}>⚠️ {error}</Text>
-              </View>
-            )}
+          {errorMsg ? (
+            <View style={styles.errorBanner}>
+              <Text style={styles.errorText}>{errorMsg}</Text>
+            </View>
+          ) : null}
 
-            {step === 1 && (
-              <View>
-                <View style={s.row2}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Branch Code *</Text>
-                    <TextInput style={s.input} value={code} onChangeText={(v) => { setCode(v); setError(''); }} placeholder="e.g. MYS-01" />
-                  </View>
-                  <View style={{ flex: 2 }}>
-                    <Text style={s.label}>Branch Name *</Text>
-                    <TextInput style={s.input} value={name} onChangeText={(v) => { setName(v); setError(''); }} placeholder="e.g. Skanda Mysuru Campus" />
-                  </View>
-                </View>
-                <View style={s.row2}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Principal / Campus Head</Text>
-                    <TextInput style={s.input} value={principalName} onChangeText={setPrincipalName} placeholder="Dr. A. Sharma" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Affiliation / UDISE / AISHE No.</Text>
-                    <TextInput style={s.input} value={affiliationNo} onChangeText={setAffiliationNo} placeholder="e.g. CBSE-830142" />
-                  </View>
-                </View>
-                <View style={s.row2}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>City *</Text>
-                    <TextInput style={s.input} value={city} onChangeText={setCity} placeholder="City" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>State</Text>
-                    <TextInput style={s.input} value={stateName} onChangeText={setStateName} placeholder="State" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Pincode</Text>
-                    <TextInput style={s.input} value={pincode} onChangeText={setPincode} placeholder="560062" keyboardType="numeric" />
-                  </View>
-                </View>
-                <Text style={s.label}>Full Campus Address</Text>
-                <TextInput style={s.input} value={address} onChangeText={setAddress} placeholder="Street, Area, Landmark" />
-                <View style={s.row2}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Official Phone</Text>
-                    <TextInput style={s.input} value={phone} onChangeText={setPhone} placeholder="080-12345678" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Admissions Email</Text>
-                    <TextInput style={s.input} value={email} onChangeText={setEmail} placeholder="admissions@skanda.edu.in" autoCapitalize="none" />
-                  </View>
-                </View>
-                <View style={s.row2}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Campus Timings</Text>
-                    <TextInput style={s.input} value={campusTimings} onChangeText={setCampusTimings} placeholder="8:30 AM - 3:30 PM" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Active Academic Year</Text>
-                    <TextInput style={s.input} value={academicSession} onChangeText={setAcademicSession} />
-                  </View>
+          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator>
+            {/* Section 1: Campus Identity */}
+            <View style={styles.sectionBox}>
+              <Text style={styles.sectionTitle}>Campus Identity & Classification</Text>
+
+              <View style={styles.row2}>
+                <View style={styles.col}>
+                  <Text style={styles.label}>
+                    Branch Name <Text style={styles.req}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={[styles.input, webInputReset]}
+                    placeholder="e.g., Skanda Whitefield Campus"
+                    placeholderTextColor="#94A3B8"
+                    value={name}
+                    onChangeText={setName}
+                    autoComplete="off"
+                  />
                 </View>
 
-                <Text style={s.label}>Admission Status</Text>
-                <View style={s.chipRow}>
-                  {ADMISSION_STATUSES.map((st) => (
-                    <TouchableOpacity key={st} style={[s.chip, admissionStatus === st && s.chipActive]} onPress={() => setAdmissionStatus(st)}>
-                      <Text style={[s.chipText, admissionStatus === st && s.chipTextActive]}>{st}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-
-                <Text style={[s.label, { marginTop: 10 }]}>Institution Mode *</Text>
-                <View style={s.chipRow}>
-                  {(['SCHOOL', 'COLLEGE', 'BOTH'] as const).map((m) => (
-                    <TouchableOpacity key={m} style={[s.chip, mode === m && s.chipActive]} onPress={() => setMode(m)}>
-                      <Text style={[s.chipText, mode === m && s.chipTextActive]}>{m}</Text>
-                    </TouchableOpacity>
-                  ))}
+                <View style={styles.col}>
+                  <Text style={styles.label}>
+                    Branch Code <Text style={styles.req}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={[styles.input, webInputReset, code.length > 0 && !codeValid ? styles.inputError : null]}
+                    placeholder="e.g., SKD-WFD-01"
+                    placeholderTextColor="#94A3B8"
+                    value={code}
+                    onChangeText={handleCodeChange}
+                    autoCapitalize="characters"
+                    autoComplete="off"
+                  />
+                  <Text style={styles.helperText}>Uppercase letters, numbers & hyphens only (auto-formatted).</Text>
                 </View>
               </View>
-            )}
 
-            {step === 2 && (
-              <View>
-                {mode !== 'COLLEGE' && (
-                  <View style={{ marginBottom: 14 }}>
-                    <Text style={s.label}>Enabled School Boards</Text>
-                    <View style={s.chipRow}>
-                      {SCHOOL_BOARDS.map((b) => (
-                        <TouchableOpacity
-                          key={b}
-                          style={[s.chip, selectedBoards.includes(b) && s.chipActive]}
-                          onPress={() => toggleItem(selectedBoards, setSelectedBoards, b)}
-                        >
-                          <Text style={[s.chipText, selectedBoards.includes(b) && s.chipTextActive]}>{b}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                    <Text style={[s.label, { marginTop: 10 }]}>Medium of Instruction</Text>
-                    <View style={s.chipRow}>
-                      {MEDIUM_OPTIONS.map((med) => (
-                        <TouchableOpacity
-                          key={med}
-                          style={[s.chip, mediumOfInstruction === med && s.chipActive]}
-                          onPress={() => setMediumOfInstruction(med)}
-                        >
-                          <Text style={[s.chipText, mediumOfInstruction === med && s.chipTextActive]}>{med}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-
-                    <Text style={[s.label, { marginTop: 10 }]}>Standard / Grade Range (Auto-Generate)</Text>
-                    <View style={s.row2}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 11, color: colors.textSecondary, marginBottom: 4 }}>From Standard</Text>
-                        <View style={s.chipRow}>
-                          {['Nursery', 'LKG', 'Grade 1', 'Grade 6'].map((std) => (
-                            <TouchableOpacity key={std} style={[s.chip, fromStd === std && s.chipActive]} onPress={() => applyStandardRange(std, toStd)}>
-                              <Text style={[s.chipText, fromStd === std && s.chipTextActive]}>{std}</Text>
-                            </TouchableOpacity>
-                          ))}
-                        </View>
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <Text style={{ fontSize: 11, color: colors.textSecondary, marginBottom: 4 }}>To Standard</Text>
-                        <View style={s.chipRow}>
-                          {['Grade 5', 'Grade 10', 'Grade 12'].map((std) => (
-                            <TouchableOpacity key={std} style={[s.chip, toStd === std && s.chipActive]} onPress={() => applyStandardRange(fromStd, std)}>
-                              <Text style={[s.chipText, toStd === std && s.chipTextActive]}>{std}</Text>
-                            </TouchableOpacity>
-                          ))}
-                        </View>
-                      </View>
-                    </View>
-
-                    <Text style={[s.label, { marginTop: 10 }]}>Selected Classes ({selectedClasses.length})</Text>
-                    <View style={s.chipRow}>
-                      {ALL_STANDARDS.map((c) => (
-                        <TouchableOpacity
-                          key={c}
-                          style={[s.chip, selectedClasses.includes(c) && s.chipActive]}
-                          onPress={() => toggleItem(selectedClasses, setSelectedClasses, c)}
-                        >
-                          <Text style={[s.chipText, selectedClasses.includes(c) && s.chipTextActive]}>{c}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                    <Text style={[s.label, { marginTop: 10 }]}>Sections per Class (comma-separated)</Text>
-                    <TextInput style={s.input} value={sectionsText} onChangeText={setSectionsText} placeholder="A, B, C" />
-                  </View>
-                )}
-
-                {mode !== 'SCHOOL' && (
-                  <View style={{ marginBottom: 14 }}>
-                    <Text style={s.label}>College Departments & Degree Courses</Text>
-                    <View style={s.chipRow}>
-                      {COLLEGE_DEPTS.map((d) => (
-                        <TouchableOpacity
-                          key={d}
-                          style={[s.chip, selectedDepts.includes(d) && s.chipActive]}
-                          onPress={() => toggleItem(selectedDepts, setSelectedDepts, d)}
-                        >
-                          <Text style={[s.chipText, selectedDepts.includes(d) && s.chipTextActive]}>{d}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                    <Text style={[s.label, { marginTop: 10 }]}>Duration (Years / Semesters)</Text>
-                    <TextInput style={s.input} value={collegeDuration} onChangeText={setCollegeDuration} />
-                  </View>
-                )}
-
-                <Text style={s.label}>Default Seat Capacity per Class / Course</Text>
-                <TextInput style={s.input} value={seatCap} onChangeText={setSeatCap} keyboardType="numeric" />
-              </View>
-            )}
-
-            {step === 3 && (
-              <View>
-                <Text style={s.label}>Initial Subjects (Compulsory, Language & Elective)</Text>
-                <View style={s.chipRow}>
-                  {(['Compulsory', 'Language', 'Elective'] as const).map((cat) => (
-                    <TouchableOpacity key={cat} style={[s.chip, subjectCategory === cat && s.chipActive]} onPress={() => setSubjectCategory(cat)}>
-                      <Text style={[s.chipText, subjectCategory === cat && s.chipTextActive]}>{cat}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-                <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
-                  <TextInput style={[s.input, { flex: 1 }]} value={customSubject} onChangeText={setCustomSubject} placeholder="e.g. Physics, Sanskrit, AI" />
-                  <TouchableOpacity
-                    style={s.primaryBtn}
-                    onPress={() => {
-                      if (!customSubject.trim()) return;
-                      const targetGrade = selectedClasses[0] || selectedDepts[0] || 'Grade 10';
-                      setSubjectsList((prev) => [
-                        ...prev,
-                        { gradeOrCourse: targetGrade, name: customSubject.trim(), category: subjectCategory, isCompulsory: subjectCategory === 'Compulsory' }
-                      ]);
-                      setCustomSubject('');
-                    }}
-                  >
-                    <Text style={s.primaryBtnText}>+ Add</Text>
-                  </TouchableOpacity>
-                </View>
-                <View style={{ marginBottom: 10 }}>
-                  {subjectsList.map((sub, i) => (
-                    <View key={i} style={{ flexDirection: 'row', justifyContent: 'space-between', marginBottom: 3 }}>
-                      <Text style={{ fontSize: 12, color: colors.textSecondary }}>
-                        • {sub.gradeOrCourse}: {sub.name} ({sub.category})
-                      </Text>
-                      <TouchableOpacity onPress={() => setSubjectsList((prev) => prev.filter((_, idx) => idx !== i))}>
-                        <Text style={{ fontSize: 11, color: '#DC2626', fontWeight: '700' }}>Remove</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                </View>
-
-                <Text style={s.label}>Available Campus Facilities</Text>
-                <View style={[s.chipRow, { marginBottom: 12 }]}>
-                  {FACILITY_OPTIONS.map((fac) => (
-                    <TouchableOpacity
-                      key={fac}
-                      style={[s.chip, selectedFacilities.includes(fac) && s.chipActive]}
-                      onPress={() => toggleItem(selectedFacilities, setSelectedFacilities, fac)}
+              <Text style={[styles.label, { marginTop: 10 }]}>
+                Institution Type <Text style={styles.req}>*</Text>
+              </Text>
+              <View style={styles.pillGrid}>
+                {INSTITUTION_TYPES.map((item) => {
+                  const active = institutionType === item.value;
+                  return (
+                    <Pressable
+                      key={item.value}
+                      onPress={() => setInstitutionType(item.value)}
+                      style={[styles.typeCard, active && styles.typeCardActive]}
                     >
-                      <Text style={[s.chipText, selectedFacilities.includes(fac) && s.chipTextActive]}>{fac}</Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
+                      <Text style={[styles.typeLabel, active && styles.typeLabelActive]}>{item.label}</Text>
+                      <Text style={[styles.typeDesc, active && styles.typeDescActive]}>{item.desc}</Text>
+                    </Pressable>
+                  );
+                })}
+              </View>
 
-                <View style={s.row2}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Annual Tuition Fee (₹)</Text>
-                    <TextInput style={s.input} value={tuitionFee} onChangeText={setTuitionFee} keyboardType="numeric" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Admission Fee (₹)</Text>
-                    <TextInput style={s.input} value={admissionFee} onChangeText={setAdmissionFee} keyboardType="numeric" />
-                  </View>
-                </View>
-                <View style={s.row2}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Transport Fee (₹)</Text>
-                    <TextInput style={s.input} value={transportFee} onChangeText={setTransportFee} keyboardType="numeric" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Hostel Fee (₹)</Text>
-                    <TextInput style={s.input} value={hostelFee} onChangeText={setHostelFee} keyboardType="numeric" />
-                  </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={s.label}>Library Fee (₹)</Text>
-                    <TextInput style={s.input} value={libraryFee} onChangeText={setLibraryFee} keyboardType="numeric" />
-                  </View>
-                </View>
-                <Text style={s.label}>Installment Count</Text>
-                <TextInput style={s.input} value={installments} onChangeText={setInstallments} keyboardType="numeric" />
+              <View style={{ marginTop: 10 }}>
+                <Text style={styles.label}>Affiliation / UDISE / AISHE / Board Code (Optional)</Text>
+                <TextInput
+                  style={[styles.input, webInputReset]}
+                  placeholder="e.g., CBSE-830912 / UDISE-2920010"
+                  placeholderTextColor="#94A3B8"
+                  value={affiliationNo}
+                  onChangeText={setAffiliationNo}
+                  autoComplete="off"
+                />
+              </View>
+            </View>
 
-                <View style={s.reviewBox}>
-                  <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark, marginBottom: 6 }}>
-                    Campus Blueprint Summary
+            {/* Section 2: Optional Principal / Campus Head */}
+            <View style={styles.sectionBox}>
+              <Pressable
+                onPress={() => setShowPrincipalSection((v) => !v)}
+                style={styles.collapsibleHeader}
+              >
+                <View style={{ flex: 1 }}>
+                  <Text style={styles.sectionTitle}>Campus Leadership / Principal (Optional)</Text>
+                  <Text style={styles.helperText}>
+                    Skip if Principal is not yet assigned — can be added later in Edit Branch.
                   </Text>
-                  <Text style={s.reviewLine}>Branch: {name} ({code.toUpperCase()}) • {city}, {stateName} {pincode}</Text>
-                  <Text style={s.reviewLine}>Principal: {principalName || 'TBD'} • Timings: {campusTimings}</Text>
-                  <Text style={s.reviewLine}>Mode: {mode} • Status: {admissionStatus} • Medium: {mediumOfInstruction}</Text>
-                  <Text style={s.reviewLine}>
-                    Facilities ({selectedFacilities.length}): {selectedFacilities.join(', ')}
+                </View>
+                <View style={styles.toggleBadge}>
+                  <Text style={styles.toggleBadgeText}>{showPrincipalSection ? 'Hide −' : 'Add Details +'}</Text>
+                </View>
+              </Pressable>
+
+              {showPrincipalSection ? (
+                <View style={{ marginTop: 12 }}>
+                  <View style={styles.row2}>
+                    <View style={styles.col}>
+                      <Text style={styles.label}>Principal / Head Name</Text>
+                      <TextInput
+                        style={[styles.input, webInputReset]}
+                        placeholder="e.g., Dr. Ananya Rao"
+                        placeholderTextColor="#94A3B8"
+                        value={principalName}
+                        onChangeText={setPrincipalName}
+                        autoComplete="off"
+                      />
+                    </View>
+                    <View style={styles.col}>
+                      <Text style={styles.label}>Designation</Text>
+                      <TextInput
+                        style={[styles.input, webInputReset]}
+                        placeholder="e.g., Principal / Dean"
+                        placeholderTextColor="#94A3B8"
+                        value={principalDesignation}
+                        onChangeText={setPrincipalDesignation}
+                        autoComplete="off"
+                      />
+                    </View>
+                  </View>
+
+                  <View style={[styles.row2, { marginTop: 10 }]}>
+                    <View style={styles.col}>
+                      <Text style={styles.label}>Principal Email</Text>
+                      <TextInput
+                        style={[styles.input, webInputReset]}
+                        placeholder="principal@skanda.edu.in"
+                        placeholderTextColor="#94A3B8"
+                        value={principalEmail}
+                        onChangeText={setPrincipalEmail}
+                        keyboardType="email-address"
+                        autoCapitalize="none"
+                        autoComplete="off"
+                      />
+                    </View>
+                    <View style={styles.col}>
+                      <Text style={styles.label}>Principal Phone</Text>
+                      <TextInput
+                        style={[styles.input, webInputReset]}
+                        placeholder="e.g., +91 98450 12345"
+                        placeholderTextColor="#94A3B8"
+                        value={principalPhone}
+                        onChangeText={setPrincipalPhone}
+                        keyboardType="phone-pad"
+                        autoComplete="off"
+                      />
+                    </View>
+                  </View>
+                </View>
+              ) : null}
+            </View>
+
+            {/* Section 3: Location & Contact */}
+            <View style={styles.sectionBox}>
+              <Text style={styles.sectionTitle}>Location & Contact Details</Text>
+
+              <View style={styles.row3}>
+                <View style={styles.col}>
+                  <Text style={styles.label}>
+                    City <Text style={styles.req}>*</Text>
                   </Text>
-                  <Text style={s.reviewLine}>
-                    Tuition: ₹{tuitionFee} | Admission: ₹{admissionFee} | Library: ₹{libraryFee} | Installments: {installments}
+                  <TextInput
+                    style={[styles.input, webInputReset]}
+                    placeholder="e.g., Bengaluru"
+                    placeholderTextColor="#94A3B8"
+                    value={city}
+                    onChangeText={setCity}
+                    autoComplete="off"
+                  />
+                </View>
+                <View style={styles.col}>
+                  <Text style={styles.label}>
+                    State <Text style={styles.req}>*</Text>
                   </Text>
+                  <TextInput
+                    style={[styles.input, webInputReset]}
+                    placeholder="e.g., Karnataka"
+                    placeholderTextColor="#94A3B8"
+                    value={stateName}
+                    onChangeText={setStateName}
+                    autoComplete="off"
+                  />
+                </View>
+                <View style={styles.col}>
+                  <Text style={styles.label}>
+                    Pincode <Text style={styles.req}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={[styles.input, webInputReset]}
+                    placeholder="e.g., 560066"
+                    placeholderTextColor="#94A3B8"
+                    value={pincode}
+                    onChangeText={setPincode}
+                    keyboardType="numeric"
+                    autoComplete="off"
+                  />
                 </View>
               </View>
-            )}
+
+              <View style={{ marginTop: 10 }}>
+                <Text style={styles.label}>
+                  Full Campus Address <Text style={styles.req}>*</Text>
+                </Text>
+                <TextInput
+                  style={[styles.input, styles.textArea, webInputReset]}
+                  placeholder="Street, Landmark, Locality..."
+                  placeholderTextColor="#94A3B8"
+                  value={address}
+                  onChangeText={setAddress}
+                  multiline
+                  numberOfLines={2}
+                  autoComplete="off"
+                />
+              </View>
+
+              <View style={[styles.row2, { marginTop: 10 }]}>
+                <View style={styles.col}>
+                  <Text style={styles.label}>
+                    Official Phone <Text style={styles.req}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={[styles.input, webInputReset]}
+                    placeholder="e.g., +91 80 4123 4567"
+                    placeholderTextColor="#94A3B8"
+                    value={phone}
+                    onChangeText={setPhone}
+                    keyboardType="phone-pad"
+                    autoComplete="off"
+                  />
+                </View>
+                <View style={styles.col}>
+                  <Text style={styles.label}>
+                    Admissions Email <Text style={styles.req}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={[styles.input, webInputReset, email.length > 0 && !emailValid ? styles.inputError : null]}
+                    placeholder="admissions.wfd@skanda.edu.in"
+                    placeholderTextColor="#94A3B8"
+                    value={email}
+                    onChangeText={setEmail}
+                    keyboardType="email-address"
+                    autoCapitalize="none"
+                    autoComplete="off"
+                  />
+                </View>
+              </View>
+            </View>
+
+            {/* Section 4: Timings & Academic Session */}
+            <View style={styles.sectionBox}>
+              <Text style={styles.sectionTitle}>Campus Timings & Academic Session</Text>
+
+              <View style={styles.row2}>
+                <View style={styles.col}>
+                  <Text style={styles.label}>
+                    Start Time (24h) <Text style={styles.req}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={[styles.input, webInputReset]}
+                    placeholder="08:30"
+                    placeholderTextColor="#94A3B8"
+                    value={startTime}
+                    onChangeText={setStartTime}
+                    autoComplete="off"
+                  />
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }}>
+                    <View style={styles.chipRow}>
+                      {TIME_PRESETS.slice(0, 5).map((t) => (
+                        <Pressable
+                          key={`s-${t}`}
+                          onPress={() => setStartTime(t)}
+                          style={[styles.miniChip, startTime === t && styles.miniChipActive]}
+                        >
+                          <Text style={[styles.miniChipText, startTime === t && styles.miniChipTextActive]}>{t}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </ScrollView>
+                </View>
+
+                <View style={styles.col}>
+                  <Text style={styles.label}>
+                    End Time (24h) <Text style={styles.req}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={[styles.input, webInputReset]}
+                    placeholder="15:30"
+                    placeholderTextColor="#94A3B8"
+                    value={endTime}
+                    onChangeText={setEndTime}
+                    autoComplete="off"
+                  />
+                  <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginTop: 6 }}>
+                    <View style={styles.chipRow}>
+                      {TIME_PRESETS.slice(5).map((t) => (
+                        <Pressable
+                          key={`e-${t}`}
+                          onPress={() => setEndTime(t)}
+                          style={[styles.miniChip, endTime === t && styles.miniChipActive]}
+                        >
+                          <Text style={[styles.miniChipText, endTime === t && styles.miniChipTextActive]}>{t}</Text>
+                        </Pressable>
+                      ))}
+                    </View>
+                  </ScrollView>
+                </View>
+              </View>
+
+              <View style={[styles.row2, { marginTop: 12 }]}>
+                <View style={styles.col}>
+                  <Text style={styles.label}>Active Academic Year</Text>
+                  <View style={styles.chipRow}>
+                    {ACADEMIC_YEARS.map((yr) => {
+                      const active = activeAcademicYear === yr;
+                      return (
+                        <Pressable
+                          key={yr}
+                          onPress={() => setActiveAcademicYear(yr)}
+                          style={[styles.pillBtn, active && styles.pillBtnActive]}
+                        >
+                          <Text style={[styles.pillBtnText, active && styles.pillBtnTextActive]}>{yr}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+
+                <View style={styles.col}>
+                  <Text style={styles.label}>Admission Status</Text>
+                  <View style={styles.chipRow}>
+                    {ADMISSION_STATUSES.map((st) => {
+                      const active = admissionStatus === st.value;
+                      return (
+                        <Pressable
+                          key={st.value}
+                          onPress={() => setAdmissionStatus(st.value)}
+                          style={[styles.pillBtn, active && styles.pillBtnActive]}
+                        >
+                          <Text style={[styles.pillBtnText, active && styles.pillBtnTextActive]}>{st.label}</Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
+                </View>
+              </View>
+            </View>
           </ScrollView>
 
-          <View style={s.footer}>
-            {step > 1 && (
-              <TouchableOpacity style={s.secondaryBtn} onPress={() => setStep((sVal) => (sVal - 1) as any)}>
-                <Text style={s.secondaryBtnText}>← Back</Text>
-              </TouchableOpacity>
-            )}
-            <View style={{ flex: 1 }} />
-            {step === 1 && (
-              <TouchableOpacity style={s.primaryBtn} onPress={handleNext1}>
-                <Text style={s.primaryBtnText}>Next: Boards & Classes ➜</Text>
-              </TouchableOpacity>
-            )}
-            {step === 2 && (
-              <TouchableOpacity style={s.primaryBtn} onPress={() => setStep(3)}>
-                <Text style={s.primaryBtnText}>Next: Fee Structure & Review ➜</Text>
-              </TouchableOpacity>
-            )}
-            {step === 3 && (
-              <TouchableOpacity style={s.primaryBtn} onPress={handleSubmit} disabled={saving}>
-                <Text style={s.primaryBtnText}>{saving ? 'Creating...' : 'Create Complete Campus Branch'}</Text>
-              </TouchableOpacity>
-            )}
+          {/* Footer */}
+          <View style={styles.footer}>
+            <Pressable onPress={handleClose} style={styles.cancelBtn} disabled={submitting}>
+              <Text style={styles.cancelBtnText}>Cancel</Text>
+            </Pressable>
+            <Pressable
+              onPress={handleSubmit}
+              disabled={!isFormValid || submitting}
+              style={[styles.submitBtn, (!isFormValid || submitting) && styles.submitBtnDisabled]}
+            >
+              {submitting ? (
+                <ActivityIndicator color="#FFFFFF" size="small" />
+              ) : (
+                <Text style={styles.submitBtnText}>Create Branch & Continue to Setup →</Text>
+              )}
+            </Pressable>
           </View>
         </View>
       </View>
     </Modal>
   );
-};
+}
 
-const s = StyleSheet.create({
-  overlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.6)', justifyContent: 'center', alignItems: 'center', padding: spacing.md },
+const styles = StyleSheet.create({
+  backdrop: {
+    flex: 1,
+    backgroundColor: 'rgba(15, 23, 42, 0.58)',
+    justifyContent: 'center',
+    alignItems: 'center',
+    padding: 16,
+  },
   card: {
     width: '100%',
-    maxWidth: 680,
-    maxHeight: '88%',
+    maxWidth: 880,
+    maxHeight: '92%',
     backgroundColor: '#FFFFFF',
-    borderRadius: borderRadius.xl,
+    borderRadius: 16,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
     overflow: 'hidden',
-    ...shadows.modal
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.16,
+    shadowRadius: 24,
+    elevation: 10,
   },
   header: {
-    padding: 18,
-    backgroundColor: '#EFF6FF',
-    borderBottomWidth: 1,
-    borderBottomColor: '#DBEAFE',
     flexDirection: 'row',
+    alignItems: 'flex-start',
     justifyContent: 'space-between',
-    alignItems: 'center'
+    paddingHorizontal: 22,
+    paddingVertical: 16,
+    backgroundColor: '#F8FAFC',
+    borderBottomWidth: 1,
+    borderBottomColor: '#E2E8F0',
+    gap: 12,
   },
-  title: { fontSize: 16, fontWeight: '900', color: colors.brandDark },
-  sub: { fontSize: 12, color: colors.brandPrimary, fontWeight: '600', marginTop: 2 },
-  body: { flex: 1 },
-  footer: {
-    padding: 14,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderDefault,
+  eyebrow: {
+    fontSize: 11,
+    fontWeight: '700',
+    color: '#1D4ED8',
+    letterSpacing: 0.8,
+    marginBottom: 4,
+  },
+  title: {
+    fontSize: 20,
+    fontWeight: '800',
+    color: '#0F172A',
+  },
+  subtitle: {
+    fontSize: 13,
+    color: '#475569',
+    marginTop: 2,
+  },
+  closeBtn: {
+    width: 34,
+    height: 34,
+    borderRadius: 17,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  closeBtnText: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  errorBanner: {
+    marginHorizontal: 22,
+    marginTop: 12,
+    padding: 12,
+    borderRadius: 10,
+    backgroundColor: '#FEF2F2',
+    borderWidth: 1,
+    borderColor: '#FECACA',
+  },
+  errorText: {
+    color: '#B91C1C',
+    fontSize: 13,
+    fontWeight: '600',
+  },
+  body: {
+    flex: 1,
+  },
+  bodyContent: {
+    padding: 22,
+    gap: 16,
+  },
+  sectionBox: {
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 16,
+  },
+  sectionTitle: {
+    fontSize: 15,
+    fontWeight: '700',
+    color: '#0F172A',
+    marginBottom: 10,
+  },
+  collapsibleHeader: {
     flexDirection: 'row',
     alignItems: 'center',
-    gap: 10
+    justifyContent: 'space-between',
+    gap: 12,
   },
-  row2: { flexDirection: 'row', gap: 10, flexWrap: 'wrap' },
-  label: { fontSize: 12, fontWeight: '700', color: colors.textPrimary, marginBottom: 4 },
-  input: {
+  toggleBadge: {
+    backgroundColor: '#EFF6FF',
     borderWidth: 1,
-    borderColor: colors.borderDefault,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: 10,
-    paddingVertical: 8,
-    fontSize: 13,
-    backgroundColor: '#FFFFFF',
-    marginBottom: 10
-  },
-  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 8 },
-  chip: {
+    borderColor: '#BFDBFE',
     paddingHorizontal: 12,
-    paddingVertical: 7,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: colors.borderDefault,
-    backgroundColor: '#FFFFFF'
+    paddingVertical: 6,
+    borderRadius: 8,
   },
-  chipActive: { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
-  chipText: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
-  chipTextActive: { color: '#FFFFFF' },
-  reviewBox: { backgroundColor: '#EFF6FF', padding: 14, borderRadius: borderRadius.md, borderWidth: 1, borderColor: '#BFDBFE', marginTop: 8 },
-  reviewLine: { fontSize: 12, color: colors.brandDark, marginBottom: 4 },
-  errBox: { backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', padding: 10, borderRadius: borderRadius.md, marginBottom: 12 },
-  errText: { color: '#B91C1C', fontSize: 12, fontWeight: '700' },
-  primaryBtn: { backgroundColor: colors.brandPrimary, paddingHorizontal: 16, paddingVertical: 10, borderRadius: borderRadius.md },
-  primaryBtnText: { color: '#FFFFFF', fontSize: 13, fontWeight: '800' },
-  secondaryBtn: { borderWidth: 1, borderColor: colors.borderDefault, paddingHorizontal: 14, paddingVertical: 9, borderRadius: borderRadius.md },
-  secondaryBtnText: { color: colors.brandDark, fontSize: 12, fontWeight: '700' }
+  toggleBadgeText: {
+    fontSize: 12,
+    fontWeight: '700',
+    color: '#1D4ED8',
+  },
+  row2: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  row3: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 12,
+  },
+  col: {
+    flex: 1,
+    minWidth: 210,
+  },
+  label: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#334155',
+    marginBottom: 6,
+  },
+  req: {
+    color: '#DC2626',
+  },
+  input: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 14,
+    color: '#0F172A',
+  },
+  inputError: {
+    borderColor: '#DC2626',
+    backgroundColor: '#FEF2F2',
+  },
+  textArea: {
+    minHeight: 62,
+    textAlignVertical: 'top',
+  },
+  helperText: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 4,
+  },
+  pillGrid: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 10,
+  },
+  typeCard: {
+    flex: 1,
+    minWidth: 160,
+    padding: 10,
+    borderRadius: 10,
+    borderWidth: 1.5,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+  },
+  typeCardActive: {
+    borderColor: '#1D4ED8',
+    backgroundColor: '#EFF6FF',
+  },
+  typeLabel: {
+    fontSize: 13,
+    fontWeight: '700',
+    color: '#0F172A',
+  },
+  typeLabelActive: {
+    color: '#1D4ED8',
+  },
+  typeDesc: {
+    fontSize: 11.5,
+    color: '#64748B',
+    marginTop: 2,
+  },
+  typeDescActive: {
+    color: '#1E40AF',
+  },
+  chipRow: {
+    flexDirection: 'row',
+    flexWrap: 'wrap',
+    gap: 8,
+  },
+  miniChip: {
+    paddingHorizontal: 10,
+    paddingVertical: 5,
+    borderRadius: 7,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+  },
+  miniChipActive: {
+    borderColor: '#1D4ED8',
+    backgroundColor: '#1D4ED8',
+  },
+  miniChipText: {
+    fontSize: 12,
+    fontWeight: '600',
+    color: '#334155',
+  },
+  miniChipTextActive: {
+    color: '#FFFFFF',
+  },
+  pillBtn: {
+    paddingHorizontal: 12,
+    paddingVertical: 8,
+    borderRadius: 8,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+  },
+  pillBtnActive: {
+    borderColor: '#1D4ED8',
+    backgroundColor: '#1D4ED8',
+  },
+  pillBtnText: {
+    fontSize: 12.5,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  pillBtnTextActive: {
+    color: '#FFFFFF',
+  },
+  footer: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    justifyContent: 'flex-end',
+    gap: 12,
+    paddingHorizontal: 22,
+    paddingVertical: 14,
+    backgroundColor: '#F8FAFC',
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
+  },
+  cancelBtn: {
+    paddingHorizontal: 16,
+    paddingVertical: 10,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+  },
+  cancelBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#334155',
+  },
+  submitBtn: {
+    paddingHorizontal: 20,
+    paddingVertical: 11,
+    borderRadius: 9,
+    backgroundColor: '#1D4ED8',
+    minWidth: 240,
+    alignItems: 'center',
+  },
+  submitBtnDisabled: {
+    backgroundColor: '#93C5FD',
+  },
+  submitBtnText: {
+    fontSize: 13.5,
+    fontWeight: '700',
+    color: '#FFFFFF',
+  },
 });
+
+export default SuperAdminWizardModal;

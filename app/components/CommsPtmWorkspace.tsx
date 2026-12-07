@@ -15,11 +15,12 @@ interface CommsPtmWorkspaceProps {
   mode: 'admin' | 'teacher' | 'parent';
   studentId?: string;
   parentPhone?: string;
+  whatsappOnly?: boolean;
 }
 
 type AdminSubTab = 'ptm' | 'campaigns' | 'whatsapp';
 
-export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, studentId, parentPhone }) => {
+export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, studentId, parentPhone, whatsappOnly }) => {
   const [loading, setLoading] = useState(true);
   const [notice, setNotice] = useState('');
   const [subTab, setSubTab] = useState<AdminSubTab>('ptm');
@@ -136,24 +137,25 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
         </View>
       ) : null}
 
-      <AnimatedHoverCard style={styles.heroBanner}>
-        <Text style={styles.heroTitle}>💬 Smart PTM Booker, DLT Campaigns & WhatsApp Parent Bot</Text>
-        <Text style={styles.heroSub}>
-          {mode === 'admin'
-            ? 'Manage 10-minute atomic PTM slots, DLT-validated SMS/WhatsApp campaigns & test the conversational Parent Bot.'
-            : mode === 'teacher'
-              ? 'Publish availability windows to auto-generate non-overlapping 10-minute PTM slots.'
-              : 'Book 10-minute PTM slots with your child’s teachers or chat with the WhatsApp Parent Assistant.'}
-        </Text>
-      </AnimatedHoverCard>
+      {!whatsappOnly && (
+        <AnimatedHoverCard style={styles.heroBanner}>
+          <Text style={styles.heroTitle}>💬 Smart PTM Slot Booker & DLT SMS / WhatsApp Campaigns</Text>
+          <Text style={styles.heroSub}>
+            {mode === 'admin'
+              ? 'Manage 10-minute atomic PTM slots and dispatch DLT-validated SMS & WhatsApp campaigns.'
+              : mode === 'teacher'
+                ? 'Publish availability windows to auto-generate non-overlapping 10-minute PTM slots.'
+                : 'Book 10-minute PTM slots with your child’s teachers or chat with the WhatsApp Parent Assistant.'}
+          </Text>
+        </AnimatedHoverCard>
+      )}
 
-      {mode === 'admin' && (
+      {mode === 'admin' && !whatsappOnly && (
         <View style={styles.subTabRow}>
           {(
             [
-              { id: 'ptm', label: `🗓️ PTM Booker (${events.length})` },
-              { id: 'campaigns', label: `📢 DLT SMS/WhatsApp (${templates.length})` },
-              { id: 'whatsapp', label: '🤖 WhatsApp Bot Simulator' }
+              { id: 'ptm', label: `1. Smart PTM Slot Booker (${events.length})` },
+              { id: 'campaigns', label: `2. DLT SMS & WhatsApp Campaigns (${templates.length})` }
             ] as { id: AdminSubTab; label: string }[]
           ).map((t) => (
             <TouchableOpacity
@@ -170,7 +172,7 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
       {loading && <ActivityIndicator size="large" color="#1D4ED8" style={{ marginVertical: 20 }} />}
 
       {/* PTM BOOKER SECTION */}
-      {(mode !== 'admin' || subTab === 'ptm') && (
+      {!whatsappOnly && (mode !== 'admin' || subTab === 'ptm') && (
         <View style={styles.sectionStack}>
           {(mode === 'admin' || mode === 'teacher') && (
             <AnimatedHoverCard style={styles.card}>
@@ -225,7 +227,7 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
       )}
 
       {/* ADMIN: DLT CAMPAIGNS */}
-      {mode === 'admin' && subTab === 'campaigns' && (
+      {mode === 'admin' && !whatsappOnly && subTab === 'campaigns' && (
         <View style={styles.sectionStack}>
           <AnimatedHoverCard style={styles.card}>
             <Text style={styles.cardTitle}>Send DLT-Validated Bulk SMS / WhatsApp Campaign</Text>
@@ -332,7 +334,7 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
       )}
 
       {/* WHATSAPP BOT SIMULATOR (ADMIN & PARENT) */}
-      {(mode === 'parent' || (mode === 'admin' && subTab === 'whatsapp')) && (
+      {(mode === 'parent' || (mode === 'admin' && (whatsappOnly || subTab === 'whatsapp'))) && (
         <AnimatedHoverCard style={styles.card}>
           <Text style={styles.cardTitle}>🤖 Interactive WhatsApp Parent Bot Simulator</Text>
           <TextInput

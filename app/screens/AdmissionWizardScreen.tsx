@@ -1,3966 +1,1415 @@
-import React, { useState, useEffect } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
-  View,
+  ActivityIndicator,
+  Platform,
+  ScrollView,
+  StyleSheet,
   Text,
   TextInput,
   TouchableOpacity,
-  StyleSheet,
-  ScrollView,
-  ActivityIndicator,
-  Alert,
-  Platform
+  View,
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
-import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { PublicHeader } from '../components/PublicHeader';
 import { StudentHeader } from '../components/StudentHeader';
 import { PublicFooter } from '../components/PublicFooter';
 import { StudentFooter } from '../components/StudentFooter';
 import { AdmissionStepper } from '../components/AdmissionStepper';
 import { CurriculumModal } from '../components/CurriculumModal';
-import { LoginModal } from '../components/LoginModal';
 import { generateApplicationPdf } from '../utils/pdfGenerator';
 
 interface WizardProps {
   initialStep?: number;
 }
 
+const STEP_NAMES = [
+  'Student Details',
+  'Programme',
+  'Board Selection',
+  'Curriculum & Subjects',
+  'Parent / Guardian',
+  'Previous Education',
+  'Facilities & Documents',
+  'Review & Submit',
+];
+
+const LEVEL_CARDS = [
+  { key: 'Pre-Primary', icon: '🧸', title: 'Pre-Primary', desc: 'Nursery, LKG, UKG', typeIdx: 0 },
+  { key: 'Primary', icon: '📖', title: 'Primary', desc: 'Grade 1 to 5', typeIdx: 0 },
+  { key: 'Secondary', icon: '🏫', title: 'Secondary', desc: 'Grade 6 to 10', typeIdx: 0 },
+  { key: 'PU', icon: '📚', title: 'Senior Secondary (PU)', desc: 'Grade 11–12 / 1st & 2nd PU', typeIdx: 1 },
+  { key: 'UG', icon: '🎓', title: 'Undergraduate (UG)', desc: 'B.Tech, B.E., BCA, BBA, B.Com, B.Sc', typeIdx: 2 },
+  { key: 'PG', icon: '🏛️', title: 'Postgraduate (PG)', desc: 'M.Tech, MBA, MCA, M.Sc', typeIdx: 3 },
+];
+
+const STAGE_CLASSES: Record<string, string[]> = {
+  'Pre-Primary': ['Nursery', 'LKG', 'UKG'],
+  Primary: ['Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5'],
+  Secondary: ['Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10'],
+};
+
+const ALL_SCHOOL_CLASSES = [...STAGE_CLASSES['Pre-Primary'], ...STAGE_CLASSES.Primary, ...STAGE_CLASSES.Secondary, 'Grade 11', 'Grade 12'];
+
+const COURSE_LIST: Record<number, string[]> = {
+  1: ['Grade 11', 'Grade 12', '1st PU', '2nd PU'],
+  2: ['B.Tech', 'B.E.', 'BCA', 'BBA', 'B.Com', 'B.Sc'],
+  3: ['M.Tech', 'MBA', 'MCA', 'M.Sc'],
+};
+
+const SPECIALIZATIONS: Record<string, string[]> = {
+  'B.Tech': ['Computer Science', 'Electronics', 'Mechanical', 'AI & Data Science'],
+  'B.E.': ['Computer Science', 'Electronics', 'Mechanical', 'Civil', 'AI & Data Science'],
+  BCA: ['Cloud Computing', 'Data Science'],
+  BBA: ['Finance', 'Marketing', 'HR'],
+  'B.Com': ['Accounting', 'Taxation'],
+  'B.Sc': ['PCM', 'Computer Science'],
+  'M.Tech': ['VLSI', 'Data Science'],
+  MBA: ['Finance', 'Marketing', 'HR', 'Business Analytics'],
+  MCA: ['General', 'AI & ML'],
+  'M.Sc': ['Maths', 'Physics', 'Chemistry'],
+};
+
+const COMPETITIVE_EXAM_MAP: Record<string, string[]> = {
+  'Science – PCMB': ['CET', 'NEET', 'JEE (Main) & Advanced', 'None'],
+  'Science – PCMC': ['CET', 'JEE (Main) & Advanced', 'None'],
+  'Commerce – CEBA': ['CA Foundation', 'CUET', 'CLAT', 'None'],
+  'Commerce – SEBA': ['CA Foundation', 'CUET', 'CLAT', 'None'],
+  'Arts – HEPS': ['CLAT', 'CUET', 'None'],
+};
+
+const webNoOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {};
+
 export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }) => {
-  const {
-    user,
-    application,
-    setAuthSession,
-    refreshApplication,
-    updateApplicationLocally,
-    navigateTo
-  } = useAuth();
+  const { user, application, updateApplicationLocally, navigateTo } = useAuth();
 
-  const [currentStep, setCurrentStep] = useState<number>(initialStep);
-  const [loading, setLoading] = useState<boolean>(false);
-  const [savingDraft, setSavingDraft] = useState<boolean>(false);
-  const [statusMessage, setStatusMessage] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [currentStep, setCurrentStep] = useState<number>(Math.min(8, Math.max(1, initialStep)));
+  const [saving, setSaving] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const [banner, setBanner] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);
+  const [submittedApp, setSubmittedApp] = useState<any>(null);
 
-  // Modals
-  const [loginModalOpen, setLoginModalOpen] = useState(false);
   const [curriculumModalOpen, setCurriculumModalOpen] = useState(false);
   const [previewBoardKey, setPreviewBoardKey] = useState<'CBSE' | 'ICSE_ISC' | 'STATE' | null>(null);
 
-  // Academic metadata
-  const [boardMetadata, setBoardMetadata] = useState<any>(null);
-  const [classOptions, setClassOptions] = useState<any[]>([]);
-
-  // -------------------------------------------------------------
-  // FORM STATES PER STEP
-  // -------------------------------------------------------------
-  // Step 1: Verify & Register
-  const [s1FullName, setS1FullName] = useState(user?.fullName || '');
-  const [s1Mobile, setS1Mobile] = useState(user?.mobile || '');
-  const [s1Email, setS1Email] = useState(user?.email || '');
-  const [s1Password, setS1Password] = useState('');
-  const [s1ConfirmPassword, setS1ConfirmPassword] = useState('');
-  const [s1ShowCreatePassword, setS1ShowCreatePassword] = useState(false);
-  const [s1ShowConfirmPassword, setS1ShowConfirmPassword] = useState(false);
-  const [s1OtpNotice, setS1OtpNotice] = useState<string | null>(null);
-  const [s1OtpStepActive, setS1OtpStepActive] = useState<boolean>(false);
-  const [s1OtpInput, setS1OtpInput] = useState<string>('');
-  const [s3WaitlistConfirmed, setS3WaitlistConfirmed] = useState<boolean>(false);
-  const [errors, setErrors] = useState<Record<string, string>>({});
-
-  // Pre-selected Campus Branch (from URL ?branchId=... or localStorage or saved application)
-  const [selectedBranchId, setSelectedBranchId] = useState<string>(() => {
-    if (Platform.OS === 'web' && typeof window !== 'undefined') {
-      const q = new URLSearchParams(window.location.search).get('branchId');
-      if (q) {
-        window.localStorage.setItem('skanda_preselected_branch_id', q);
-        return q;
-      }
-      const saved = window.localStorage.getItem('skanda_preselected_branch_id');
-      if (saved) return saved;
-    }
-    return application?.branchId || '';
-  });
-  const [branchConfig, setBranchConfig] = useState<any>(null);
-
-  const clearError = (field: string) => {
-    setErrors(prev => {
-      if (!prev[field]) return prev;
-      const next = { ...prev };
-      delete next[field];
-      return next;
-    });
-  };
+  // Step 1: Student Details
+  const [fname, setFname] = useState('');
+  const [mname, setMname] = useState('');
+  const [lname, setLname] = useState('');
+  const [dob, setDob] = useState('');
+  const [gender, setGender] = useState('');
+  const [category, setCategory] = useState('General');
+  const [bloodGroup, setBloodGroup] = useState('');
+  const [aadhaarNumber, setAadhaarNumber] = useState('');
+  const [nationality, setNationality] = useState('Indian');
+  const [address, setAddress] = useState('');
 
   // Step 2: Programme
-  const [s2Type, setS2Type] = useState<'SCHOOL' | 'COLLEGE'>(application?.institutionType || 'SCHOOL');
-  const [s2Class, setS2Class] = useState(application?.classOrCourse || '');
-  const [s2AcademicYear, setS2AcademicYear] = useState(application?.academicYear || '2026-2027');
-  const [s2Mode, setS2Mode] = useState(application?.mode === 'Residential' ? 'Day Scholar' : (application?.mode || ''));
+  const [typeIdx, setTypeIdx] = useState<number | null>(null);
+  const [stage, setStage] = useState<string | null>(null);
+  const [cls, setCls] = useState<string | null>(null);
+  const [entryType, setEntryType] = useState<'Regular' | 'Lateral entry' | 'Mid-year transfer'>('Regular');
+  const [comingFrom, setComingFrom] = useState('');
+  const [lastCompletedYear, setLastCompletedYear] = useState('');
+  const [previousTechRegNo, setPreviousTechRegNo] = useState('');
+  const [publicExamRegNo, setPublicExamRegNo] = useState('');
+  const [academicYear, setAcademicYear] = useState('2026-2027');
+  const [attendanceMode, setAttendanceMode] = useState<'Regular Full-Time' | 'Part-Time' | 'Online' | ''>('Regular Full-Time');
+  const [hostelRequired, setHostelRequired] = useState<boolean>(false);
+  const [transportRequired, setTransportRequired] = useState<boolean>(false);
 
-  // Step 3: Board Selection (School) OR Department Selection (College)
-  const [s3Board, setS3Board] = useState<'CBSE' | 'ICSE_ISC' | 'STATE' | ''>(application?.board || '');
-  const [s3Department, setS3Department] = useState<string>(application?.specializationOrStream || '');
+  // Step 3: Board Selection
+  const [board, setBoard] = useState<string | null>(null);
 
-  const collegeDepartments = [
-    {
-      id: 'BCA',
-      name: 'Department of Computer Applications',
-      degree: 'BCA (Bachelor of Computer Applications)',
-      seatsLeft: 22,
-      annualFee: '₹1,25,000',
-      badge: '22 Seats Left',
-      badgeTone: 'green',
-      highlights: ['3 Years / 6 Semesters • Software Dev, Cloud & Web Stack']
-    },
-    {
-      id: 'CSE',
-      name: 'Department of Computer Science & Engineering',
-      degree: 'B.Tech (Computer Science & Engineering)',
-      seatsLeft: 18,
-      annualFee: '₹1,65,000',
-      badge: '18 Seats Left',
-      badgeTone: 'green',
-      highlights: ['4 Years / 8 Semesters • AI/ML, Cloud & Full-Stack Labs']
-    },
-    {
-      id: 'ECE',
-      name: 'Department of Electronics & Communication',
-      degree: 'B.Tech (Electronics & Communication)',
-      seatsLeft: 14,
-      annualFee: '₹1,50,000',
-      badge: '14 Seats Left',
-      badgeTone: 'green',
-      highlights: ['4 Years / 8 Semesters • VLSI, IoT & Robotics Labs']
-    },
-    {
-      id: 'BBA',
-      name: 'Department of Management Studies',
-      degree: 'BBA (Bachelor of Business Administration)',
-      seatsLeft: 24,
-      annualFee: '₹1,15,000',
-      badge: '24 Seats Left',
-      badgeTone: 'green',
-      highlights: ['3 Years / 6 Semesters • Finance, Marketing & HR']
-    },
-    {
-      id: 'BCOM',
-      name: 'Department of Commerce & Accounting',
-      degree: 'B.Com / B.Com (Honors)',
-      seatsLeft: 26,
-      annualFee: '₹1,05,000',
-      badge: '26 Seats Left',
-      badgeTone: 'green',
-      highlights: ['3 Years / 6 Semesters • FinTech, Taxation & Corporate Law']
-    },
-    {
-      id: 'SCIENCES',
-      name: 'Department of Pure & Applied Sciences',
-      degree: 'B.Sc (Computer Science / Biotechnology / Data Science)',
-      seatsLeft: 12,
-      annualFee: '₹1,20,000',
-      badge: '12 Seats Left',
-      badgeTone: 'amber',
-      highlights: ['3 Years / 6 Semesters • Biotech, Physics & Data Science Labs']
-    },
-    {
-      id: 'ARTS',
-      name: 'Department of Arts & Humanities',
-      degree: 'BA (Psychology, Journalism & Economics)',
-      seatsLeft: 20,
-      annualFee: '₹95,000',
-      badge: '20 Seats Left',
-      badgeTone: 'green',
-      highlights: ['3 Years / 6 Semesters • Psychology, Media & Public Policy']
-    },
-    {
-      id: 'PG',
-      name: 'Postgraduate Studies',
-      degree: 'MCA / MBA / M.Sc (Postgraduate Programmes)',
-      seatsLeft: 15,
-      annualFee: '₹1,45,000',
-      badge: '15 Seats Left',
-      badgeTone: 'green',
-      highlights: ['2 Years / 4 Semesters • Advanced Computing, Management & Research']
+  // Step 4: Curriculum & Subjects + Competitive Exams
+  const [langOrStream, setLangOrStream] = useState<string | null>(null);
+  const [competitiveExams, setCompetitiveExams] = useState<string[]>([]);
+
+  // Step 5: Parent / Guardian
+  const [fatherName, setFatherName] = useState('');
+  const [fatherOccupation, setFatherOccupation] = useState('');
+  const [motherName, setMotherName] = useState('');
+  const [motherOccupation, setMotherOccupation] = useState('');
+  const [guardianName, setGuardianName] = useState('');
+  const [annualIncome, setAnnualIncome] = useState('');
+  const [parentMobile, setParentMobile] = useState('');
+  const [parentEmail, setParentEmail] = useState('');
+  const [emergencyContact, setEmergencyContact] = useState('');
+
+  // Step 6: Previous Education
+  const [skipPrevEdu, setSkipPrevEdu] = useState(false);
+  const [lastSchool, setLastSchool] = useState('');
+  const [lastBoard, setLastBoard] = useState('');
+  const [passingYear, setPassingYear] = useState('');
+  const [marksPct, setMarksPct] = useState('');
+  const [prevMedium, setPrevMedium] = useState('English');
+  const [reasonLeaving, setReasonLeaving] = useState('');
+  const [tcNumber, setTcNumber] = useState('');
+
+  // Step 7: Facilities & Documents
+  const [libraryOpted, setLibraryOpted] = useState(true);
+  const [uploadedDocs, setUploadedDocs] = useState<Record<string, any>>({});
+
+  // Step 8: Declaration
+  const [declared, setDeclared] = useState(false);
+
+  const scrollViewRef = useRef<ScrollView>(null);
+
+  const scrollPageToTop = () => {
+    scrollViewRef.current?.scrollTo({ y: 0, animated: false });
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+      document.documentElement.scrollTop = 0;
+      document.body.scrollTop = 0;
     }
-  ];
+  };
 
-  // Step 4: Curriculum & Subjects
-  const [s4SubjectsData, setS4SubjectsData] = useState<any>(null);
-  const [s4SelectedLanguage, setS4SelectedLanguage] = useState<string>(application?.selectedSubjects?.secondLanguage || '');
-  const [s4SelectedStream, setS4SelectedStream] = useState<string>(application?.selectedSubjects?.stream || '');
-  const [s4SelectedElective, setS4SelectedElective] = useState<string>(application?.selectedSubjects?.elective || '');
-
-  // Step 5: Student Details
-  const initialFirstName = application?.studentDetails?.firstName || '';
-  const initialMiddleName = application?.studentDetails?.middleName || '';
-  const initialLastName = application?.studentDetails?.lastName || '';
-  const [s5FirstName, setS5FirstName] = useState(initialFirstName);
-  const [s5MiddleName, setS5MiddleName] = useState(initialMiddleName);
-  const [s5LastName, setS5LastName] = useState(initialLastName);
-  const [s5Dob, setS5Dob] = useState(application?.studentDetails?.dob || '');
-  const [s5Gender, setS5Gender] = useState(application?.studentDetails?.gender || '');
-  const [s5BloodGroup, setS5BloodGroup] = useState(application?.studentDetails?.bloodGroup || '');
-  const [s5Nationality, setS5Nationality] = useState(application?.studentDetails?.nationality || '');
-  const [s5Category, setS5Category] = useState(application?.studentDetails?.category || '');
-  const [s5IdNumber, setS5IdNumber] = useState(application?.studentDetails?.aadhaarNumber || application?.studentDetails?.idNumber || '');
-  const [s5Address, setS5Address] = useState(application?.studentDetails?.address?.street || '');
-  const [s5AgeValidation, setS5AgeValidation] = useState<{ valid: boolean; age?: number; message?: string }>({ valid: true });
-
-  // Step 6: Parent Details
-  const [s6FatherName, setS6FatherName] = useState(application?.parentDetails?.fatherName || '');
-  const [s6MotherName, setS6MotherName] = useState(application?.parentDetails?.motherName || '');
-  const [s6GuardianName, setS6GuardianName] = useState(application?.parentDetails?.guardianName || '');
-  const [s6FatherOccupation, setS6FatherOccupation] = useState(application?.parentDetails?.fatherOccupation || '');
-  const [s6MotherOccupation, setS6MotherOccupation] = useState(application?.parentDetails?.motherOccupation || '');
-  const [s6ParentMobile, setS6ParentMobile] = useState(application?.parentDetails?.mobile || user?.mobile || '');
-  const [s6ParentEmail, setS6ParentEmail] = useState(application?.parentDetails?.email || user?.email || '');
-  const [s6EmergencyContact, setS6EmergencyContact] = useState(application?.parentDetails?.emergencyContact || '');
-  const [s6AnnualIncome, setS6AnnualIncome] = useState(application?.parentDetails?.annualIncome || '');
-
-  // Step 7: Previous Education
-  const isNurseryAdmission = ['Nursery', 'Pre-KG', 'LKG', 'UKG', 'Kindergarten', 'Pre-Primary'].includes(s2Class);
-  const [s7SkippedForNursery, setS7SkippedForNursery] = useState<boolean>(
-    isNurseryAdmission || !!application?.previousEducation?.skippedForNursery
-  );
-  const [s7LastSchool, setS7LastSchool] = useState(application?.previousEducation?.lastSchool || '');
-  const [s7Board, setS7Board] = useState(application?.previousEducation?.board || '');
-  const [s7PassingYear, setS7PassingYear] = useState(application?.previousEducation?.passingYear || '');
-  const [s7Marks, setS7Marks] = useState(application?.previousEducation?.percentageMarks || '');
-  const [s7Medium, setS7Medium] = useState(application?.previousEducation?.medium || '');
-  const [s7Reason, setS7Reason] = useState(application?.previousEducation?.reasonForLeaving || '');
-  const [s7TcDetails, setS7TcDetails] = useState(application?.previousEducation?.tcNumber || '');
-
-  // Step 8: Facilities (Conditional enforcement)
-  const [s8HostelOpted, setS8HostelOpted] = useState<boolean>(!!application?.facilities?.hostel?.opted);
-  const [s8RoomType, setS8RoomType] = useState<string>(application?.facilities?.hostel?.roomType || '');
-  const [s8TransportOpted, setS8TransportOpted] = useState<boolean>(!!application?.facilities?.transport?.opted);
-  const [s8PickupArea, setS8PickupArea] = useState<string>(application?.facilities?.transport?.pickupArea || '');
-  const [s8LibraryOpted, setS8LibraryOpted] = useState<boolean>(
-    application?.facilities?.library !== undefined ? !!application.facilities.library : false
-  );
-
-  // Step 9: Documents & Final Review
-  const [s9PhotoUploaded, setS9PhotoUploaded] = useState<boolean>(!!application?.documents?.photo);
-  const [s9IdUploaded, setS9IdUploaded] = useState<boolean>(!!application?.documents?.idProof);
-  const [s9MarksheetUploaded, setS9MarksheetUploaded] = useState<boolean>(!!application?.documents?.marksheet);
-  const [s9TcUploaded, setS9TcUploaded] = useState<boolean>(!!application?.documents?.tc);
-  const [s9Declaration, setS9Declaration] = useState<boolean>(false);
-  const [submissionSuccess, setSubmissionSuccess] = useState<boolean>(false);
-
-  // Load branch-specific configuration when selectedBranchId is set
   useEffect(() => {
-    if (application?.branchId && !selectedBranchId) {
-      setSelectedBranchId(application.branchId);
-      if (Platform.OS === 'web' && typeof window !== 'undefined') {
-        window.localStorage.setItem('skanda_preselected_branch_id', application.branchId);
-      }
-      return;
-    }
-    if (!selectedBranchId) {
-      setBranchConfig(null);
-      return;
-    }
-    let mounted = true;
-    api.getPublicBranchConfig(selectedBranchId).then((res) => {
-      if (!mounted || !res?.success || !res.branch) return;
-      setBranchConfig(res.branch);
-      const mode = res.branch.institutionMode;
-      if (mode === 'SCHOOL') setS2Type('SCHOOL');
-      else if (mode === 'COLLEGE') setS2Type('COLLEGE');
-    }).catch(() => {});
-    return () => { mounted = false; };
-  }, [selectedBranchId, application?.branchId]);
+    setCurrentStep(Math.min(8, Math.max(1, initialStep)));
+  }, [initialStep]);
 
-  // Load initial academic metadata
   useEffect(() => {
-    async function loadMeta() {
-      try {
-        const meta = await api.getAcademicMetadata();
-        if (meta.success) {
-          setBoardMetadata(meta.boards);
-          setClassOptions(meta.classes || []);
-        }
-      } catch (e) {
-        console.warn('Failed to load metadata:', e);
-      }
-    }
-    loadMeta();
-  }, []);
+    scrollPageToTop();
+  }, [currentStep]);
 
-  // Submitted Route Guard: If application is already submitted, lock access and redirect to dashboard
+  // Show resume banner if resumed=1
   useEffect(() => {
-    if (application && application.status !== 'DRAFT') {
-      navigateTo('/student/dashboard', { replace: true });
-    }
-  }, [application]);
-
-  // Sync Nursery admission with previous education skip state
-  useEffect(() => {
-    if (isNurseryAdmission) {
-      setS7SkippedForNursery(true);
-    }
-  }, [s2Class]);
-
-  // Sync state if application updates
-  useEffect(() => {
-    if (application) {
-      if (application.currentStep && application.currentStep > 1 && currentStep === 1) {
-        setCurrentStep(application.currentStep);
-      }
-      if (application.institutionType) setS2Type(application.institutionType);
-      if (application.classOrCourse) setS2Class(application.classOrCourse);
-      if (application.academicYear) setS2AcademicYear(application.academicYear);
-      if (application.mode) setS2Mode(application.mode === 'Residential' ? 'Day Scholar' : application.mode);
-      if (application.specializationOrStream) setS3Department(application.specializationOrStream);
-      if (application.board) setS3Board(application.board);
-      if (application.selectedSubjects) {
-        if (application.selectedSubjects.secondLanguage) setS4SelectedLanguage(application.selectedSubjects.secondLanguage);
-        if (application.selectedSubjects.stream) setS4SelectedStream(application.selectedSubjects.stream);
-        if (application.selectedSubjects.elective) setS4SelectedElective(application.selectedSubjects.elective);
-      }
-      if (application.studentDetails) {
-        if (application.studentDetails.firstName) {
-          setS5FirstName(application.studentDetails.firstName);
-        } else if (application.studentDetails.fullName) {
-          setS5FirstName(application.studentDetails.fullName.split(' ')[0] || '');
-        }
-        if (application.studentDetails.lastName) {
-          setS5LastName(application.studentDetails.lastName);
-        } else if (application.studentDetails.fullName) {
-          setS5LastName(application.studentDetails.fullName.split(' ').slice(1).join(' ') || '');
-        }
-        if (application.studentDetails.dob) setS5Dob(application.studentDetails.dob);
-        if (application.studentDetails.gender) setS5Gender(application.studentDetails.gender);
-        if (application.studentDetails.bloodGroup) setS5BloodGroup(application.studentDetails.bloodGroup);
-        if (application.studentDetails.nationality) setS5Nationality(application.studentDetails.nationality);
-        if (application.studentDetails.category) setS5Category(application.studentDetails.category);
-        if (application.studentDetails.aadhaarNumber || application.studentDetails.idNumber) {
-          setS5IdNumber(application.studentDetails.aadhaarNumber || application.studentDetails.idNumber);
-        }
-        if (application.studentDetails.address?.street) setS5Address(application.studentDetails.address.street);
-      }
-      if (application.parentDetails) {
-        if (application.parentDetails.fatherName) setS6FatherName(application.parentDetails.fatherName);
-        if (application.parentDetails.motherName) setS6MotherName(application.parentDetails.motherName);
-        if (application.parentDetails.guardianName) setS6GuardianName(application.parentDetails.guardianName);
-        if (application.parentDetails.fatherOccupation) setS6FatherOccupation(application.parentDetails.fatherOccupation);
-        if (application.parentDetails.motherOccupation) setS6MotherOccupation(application.parentDetails.motherOccupation);
-        if (application.parentDetails.mobile) setS6ParentMobile(application.parentDetails.mobile);
-        if (application.parentDetails.email) setS6ParentEmail(application.parentDetails.email);
-        if (application.parentDetails.emergencyContact) setS6EmergencyContact(application.parentDetails.emergencyContact);
-        if (application.parentDetails.annualIncome) setS6AnnualIncome(application.parentDetails.annualIncome);
-      }
-      if (application.previousEducation) {
-        if (application.previousEducation.skippedForNursery !== undefined) {
-          setS7SkippedForNursery(!!application.previousEducation.skippedForNursery);
-        }
-        if (application.previousEducation.lastSchool) setS7LastSchool(application.previousEducation.lastSchool);
-        if (application.previousEducation.board) setS7Board(application.previousEducation.board);
-        if (application.previousEducation.passingYear) setS7PassingYear(application.previousEducation.passingYear);
-        if (application.previousEducation.percentageMarks) setS7Marks(application.previousEducation.percentageMarks);
-        if (application.previousEducation.medium) setS7Medium(application.previousEducation.medium);
-        if (application.previousEducation.reasonForLeaving) setS7Reason(application.previousEducation.reasonForLeaving);
-        if (application.previousEducation.tcNumber) setS7TcDetails(application.previousEducation.tcNumber);
-      }
-      if (application.facilities) {
-        setS8HostelOpted(!!application.facilities.hostel?.opted);
-        if (application.facilities.hostel?.roomType) setS8RoomType(application.facilities.hostel.roomType);
-        setS8TransportOpted(!!application.facilities.transport?.opted);
-        if (application.facilities.transport?.pickupArea) setS8PickupArea(application.facilities.transport.pickupArea);
-        if (application.facilities.library !== undefined) setS8LibraryOpted(!!application.facilities.library);
-      }
-      if (application.documents) {
-        if (application.documents.photo) setS9PhotoUploaded(true);
-        if (application.documents.idProof) setS9IdUploaded(true);
-        if (application.documents.marksheet) setS9MarksheetUploaded(true);
-        if (application.documents.tc) setS9TcUploaded(true);
-      }
-    }
-  }, [application]);
-
-  // Load subjects dynamically when class, board, or college department changes
-  useEffect(() => {
-    async function loadSubjects() {
-      if (!s2Class && !s3Department) return;
-      try {
-        const res = await api.getAcademicSubjects(s2Class, s3Board, s3Department, s2Type);
-        if (res.success) {
-          setS4SubjectsData(res.subjectsData);
-        }
-      } catch (err) {
-        console.warn('Error loading subjects:', err);
-      }
-    }
-    loadSubjects();
-  }, [s2Class, s3Board, s3Department, s2Type]);
-
-  // Live age eligibility validation
-  useEffect(() => {
-    if (s5Dob && s2Class) {
-      const birthDate = new Date(s5Dob);
-      if (!isNaN(birthDate.getTime())) {
-        const targetDate = new Date('2026-06-01');
-        let age = targetDate.getFullYear() - birthDate.getFullYear();
-        const m = targetDate.getMonth() - birthDate.getMonth();
-        if (m < 0 || (m === 0 && targetDate.getDate() < birthDate.getDate())) {
-          age--;
-        }
-
-        const classMeta = classOptions.find(c => c.value === s2Class);
-        if (classMeta) {
-          if (age < classMeta.minAge) {
-            setS5AgeValidation({
-              valid: false,
-              age,
-              message: `Applicant is ${age} years old by June 1, 2026. Minimum age for ${s2Class} is ${classMeta.minAge} years.`
-            });
-            return;
-          }
-        }
-        setS5AgeValidation({ valid: true, age });
-      }
-    }
-  }, [s5Dob, s2Class, classOptions]);
-
-  // -------------------------------------------------------------
-  // COMPREHENSIVE INLINE FORM VALIDATION FUNCTIONS (STEPS 1-9)
-  // -------------------------------------------------------------
-  const validateStep1 = () => {
-    const errs: Record<string, string> = {};
-    if (!s1FullName.trim()) {
-      errs.s1FullName = 'Full name is required.';
-    } else if (!/^[A-Za-z\s.]{2,}$/.test(s1FullName.trim())) {
-      errs.s1FullName = 'Please enter a valid name (at least 2 alphabetic characters).';
-    }
-
-    const cleanMobile = s1Mobile.replace(/\D/g, '');
-    if (!cleanMobile) {
-      errs.s1Mobile = '10-digit mobile number is required.';
-    } else if (!/^[6-9]\d{9}$/.test(cleanMobile)) {
-      errs.s1Mobile = 'Enter a valid 10-digit Indian mobile number starting with 6, 7, 8, or 9.';
-    }
-
-    if (!s1Email.trim()) {
-      errs.s1Email = 'Email address is required.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s1Email.trim())) {
-      errs.s1Email = 'Please enter a valid email address (e.g. name@domain.com).';
-    }
-
-    const pwdRegex = /^(?=.*[A-Za-z])(?=.*\d).{8,}$/;
-    if (!s1Password) {
-      errs.s1Password = 'Password is required.';
-    } else if (!pwdRegex.test(s1Password)) {
-      errs.s1Password = 'Password must be min. 8 characters with at least 1 letter and 1 number.';
-    }
-
-    if (!s1ConfirmPassword) {
-      errs.s1ConfirmPassword = 'Confirm password is required.';
-    } else if (s1Password !== s1ConfirmPassword) {
-      errs.s1ConfirmPassword = 'Passwords do not match.';
-    }
-
-    return errs;
-  };
-
-  const validateStep2 = () => {
-    const errs: Record<string, string> = {};
-    if (!s2Type) errs.s2Type = 'Please select institution type (School or College).';
-    if (!s2AcademicYear) errs.s2AcademicYear = 'Academic year is required.';
-    if (!s2Mode || s2Mode === 'Residential') errs.s2Mode = 'Please select Mode of Attendance (Day Scholar, Day Boarding, or Regular Full-Time).';
-    return errs;
-  };
-
-  const validateStep3 = () => {
-    const errs: Record<string, string> = {};
-    if (s2Type === 'COLLEGE') {
-      if (!s3Department) {
-        errs.s3Department = 'Please select a College Department to proceed.';
-      }
-    } else {
-      if (!s3Board) {
-        errs.s3Board = 'Please select an Affiliated Board (CBSE, ICSE, or State).';
-      } else if (s3Board === 'STATE' && !s3WaitlistConfirmed) {
-        errs.s3Waitlist = 'State Board is currently on Waitlist. Please confirm waitlist opt-in to proceed.';
-      }
-    }
-    return errs;
-  };
-
-  const validateStep4 = () => {
-    const errs: Record<string, string> = {};
-    if (s2Type === 'COLLEGE') {
-      if (s4SubjectsData?.electives && s4SubjectsData.electives.length > 0 && !s4SelectedElective) {
-        errs.s4SelectedElective = 'Please select an Elective Specialization track.';
-      }
-    } else {
-      if (s4SubjectsData?.languageChoices && s4SubjectsData.languageChoices.length > 0) {
-        if (!s4SelectedLanguage) {
-          errs.s4SelectedLanguage = 'Please select your mandatory Second Language choice.';
-        }
-      }
-      if (s4SubjectsData?.streams && s4SubjectsData.streams.length > 0) {
-        if (!s4SelectedStream) {
-          errs.s4SelectedStream = 'Please select a Senior Secondary Stream & Electives combination.';
-        }
-      }
-    }
-    return errs;
-  };
-
-  const validateStep5 = () => {
-    const errs: Record<string, string> = {};
-    if (!s5FirstName.trim()) {
-      errs.s5FirstName = 'First name is required.';
-    } else if (!/^[A-Za-z\s]{2,}$/.test(s5FirstName.trim())) {
-      errs.s5FirstName = 'First name must be at least 2 alphabetic characters.';
-    }
-    if (!s5LastName.trim()) {
-      errs.s5LastName = 'Last name is required.';
-    } else if (!/^[A-Za-z\s]{1,}$/.test(s5LastName.trim())) {
-      errs.s5LastName = 'Last name must contain at least 1 alphabetic character.';
-    }
-    if (!s5Gender) {
-      errs.s5Gender = 'Please select student gender.';
-    }
-    if (!s5BloodGroup.trim()) {
-      errs.s5BloodGroup = 'Blood group is required (e.g. O+, A+, B+).';
-    }
-    if (!s5Dob.trim()) {
-      errs.s5Dob = 'Date of birth is required.';
-    } else if (isNaN(new Date(s5Dob).getTime())) {
-      errs.s5Dob = 'Please select a valid date of birth.';
-    } else if (!s5AgeValidation.valid) {
-      errs.s5Dob = s5AgeValidation.message || 'Age requirement not met for the selected class.';
-    }
-    if (!s5Nationality.trim()) {
-      errs.s5Nationality = 'Nationality is required.';
-    }
-    if (!s5Category) {
-      errs.s5Category = 'Please select a Category (General, OBC, SC, or ST).';
-    }
-    const cleanAadhaar = s5IdNumber.replace(/\D/g, '');
-    if (!/^\d{12}$/.test(cleanAadhaar)) {
-      errs.s5IdNumber = 'Aadhaar Number must be exactly 12 digits.';
-    }
-    if (!s5Address.trim()) {
-      errs.s5Address = 'Residential address is required.';
-    } else if (s5Address.trim().length < 10) {
-      errs.s5Address = 'Residential address must be at least 10 characters.';
-    }
-    return errs;
-  };
-
-  const validateStep6 = () => {
-    const errs: Record<string, string> = {};
-    if (!s6FatherName.trim() && !s6MotherName.trim() && !s6GuardianName.trim()) {
-      errs.s6ParentName = 'At least one Parent or Guardian name is required.';
-    }
-    if (!s6FatherOccupation.trim() && !s6MotherOccupation.trim()) {
-      errs.s6ParentOccupation = 'Parent or Guardian occupation is required.';
-    }
-    const cleanPhone = s6ParentMobile.replace(/\D/g, '');
-    if (!cleanPhone) {
-      errs.s6ParentMobile = 'Parent mobile number is required.';
-    } else if (!/^[6-9]\d{9}$/.test(cleanPhone)) {
-      errs.s6ParentMobile = 'Please enter a valid 10-digit Indian mobile number (starting with 6-9).';
-    }
-    if (!s6ParentEmail.trim()) {
-      errs.s6ParentEmail = 'Parent email address is required.';
-    } else if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(s6ParentEmail.trim())) {
-      errs.s6ParentEmail = 'Please enter a valid email address.';
-    }
-
-    // Emergency Contact: Strictly 10 digits
-    const cleanEmergency = s6EmergencyContact.replace(/\D/g, '');
-    if (!cleanEmergency || cleanEmergency.length !== 10) {
-      errs.s6EmergencyContact = 'Emergency contact must be exactly 10 digits.';
-    }
-    return errs;
-  };
-
-  const validateStep7 = () => {
-    const errs: Record<string, string> = {};
-    const isNursery = isNurseryAdmission || s7SkippedForNursery;
-    if (isNursery) {
-      return errs; // Bypass all previous school/marksheet/TC validation rules
-    }
-    const isGrade2OrHigher = !['Nursery', 'LKG', 'UKG', 'Grade 1'].includes(s2Class);
-    if (isGrade2OrHigher) {
-      if (!s7LastSchool.trim()) {
-        errs.s7LastSchool = 'Previous school or college name is required.';
-      }
-      if (!s7Board.trim()) {
-        errs.s7Board = 'Previous affiliated board / university is required.';
-      }
-      if (!s7PassingYear.trim()) {
-        errs.s7PassingYear = 'Passing year is required.';
-      } else if (!/^\d{4}$/.test(s7PassingYear.trim()) || parseInt(s7PassingYear) < 2000 || parseInt(s7PassingYear) > 2026) {
-        errs.s7PassingYear = 'Please enter a valid 4-digit passing year (e.g. 2025).';
-      }
-      if (!s7Marks.trim()) {
-        errs.s7Marks = 'Marks percentage or CGPA is required.';
-      }
-    }
-    return errs;
-  };
-
-  const validateStep8 = () => {
-    const errs: Record<string, string> = {};
-    if (s8HostelOpted && (!s8RoomType || !s8RoomType.trim())) {
-      errs.s8RoomType = 'Please select a Room Type when hostel accommodation is opted.';
-    }
-    if (s8TransportOpted && (!s8PickupArea || s8PickupArea.trim().length < 3)) {
-      errs.s8PickupArea = 'Please specify your Preferred Pickup Area (minimum 3 characters).';
-    }
-    return errs;
-  };
-
-  const validateStep9 = () => {
-    const errs: Record<string, string> = {};
-    const isNursery = isNurseryAdmission || s7SkippedForNursery;
-    const isGrade2OrHigher = !isNursery && !['Nursery', 'LKG', 'UKG', 'Grade 1'].includes(s2Class);
-    if (!s9PhotoUploaded) {
-      errs.s9Photo = 'Student passport photograph is mandatory (max 5MB, JPG/PNG).';
-    }
-    if (!s9IdUploaded) {
-      errs.s9Id = 'Identity proof / Birth certificate is mandatory (max 5MB, PDF/JPG/PNG).';
-    }
-    if (isGrade2OrHigher && !s9MarksheetUploaded) {
-      errs.s9Marksheet = 'Previous marksheet / report card is mandatory for Grade 2 and higher.';
-    }
-    if (!s9Declaration) {
-      errs.s9Declaration = 'You must check the declaration box before submitting.';
-    }
-    return errs;
-  };
-
-  // -------------------------------------------------------------
-  // STEP ACTION HANDLERS
-  // -------------------------------------------------------------
-
-  // STEP 1: Verify & Register
-  const handleStep1Submit = async () => {
-    setStatusMessage(null);
-    const errs = validateStep1();
-    if (Object.keys(errs).length > 0) {
-      setErrors(errs);
-      setStatusMessage({ text: 'Please resolve the highlighted errors to proceed.', type: 'error' });
-      return;
-    }
-    setErrors({});
-
-    const cleanMobile = s1Mobile.replace(/\D/g, '');
-    setLoading(true);
-    try {
-      const res = await api.registerStep1({
-        fullName: s1FullName.trim(),
-        mobile: cleanMobile,
-        email: s1Email.trim(),
-        password: s1Password
-      });
-
-      if (res.success) {
-        setAuthSession(res.token, res.user, res.application);
-        if (res.otpPreview) {
-          setS1OtpNotice(res.otpPreview);
-        }
-        setS1OtpStepActive(true);
-        setStatusMessage({
-          text: `Account created! Verification OTP sent to +91 ${cleanMobile}. Please verify OTP to proceed.`,
-          type: 'info'
+    if (Platform.OS === 'web' && typeof window !== 'undefined') {
+      const qs = new URLSearchParams(window.location.search);
+      if (qs.get('resumed') === '1') {
+        setBanner({
+          text: `Welcome back! Resuming your saved application from Step ${initialStep}.`,
+          type: 'success',
         });
       }
-    } catch (err: any) {
-      setStatusMessage({ text: err.message || 'Registration failed. Try logging in if already registered.', type: 'error' });
-    } finally {
-      setLoading(false);
     }
-  };
+  }, [initialStep]);
 
-  // STEP 1: OTP Verify
-  const handleStep1OtpVerify = async () => {
-    setStatusMessage(null);
-    const cleanMobile = s1Mobile.replace(/\D/g, '');
-    const trimmedOtp = s1OtpInput.trim();
-    if (!trimmedOtp || trimmedOtp.length < 6) {
-      setErrors({ s1Otp: 'Please enter the complete 6-digit OTP code.' });
-      return;
+  // Hydrate from saved application
+  useEffect(() => {
+    if (!application) return;
+    const sd = (application.studentDetails || {}) as any;
+    if (sd.firstName) setFname(sd.firstName);
+    else if (sd.fullName) setFname(sd.fullName.split(' ')[0] || '');
+    if (sd.middleName) setMname(sd.middleName);
+    if (sd.lastName) setLname(sd.lastName);
+    if (sd.dob) setDob(sd.dob);
+    if (sd.gender) setGender(sd.gender);
+    if (sd.category) setCategory(sd.category);
+    if (sd.bloodGroup) setBloodGroup(sd.bloodGroup);
+    if (application.aadhaarNumber || sd.aadhaarNumber) {
+      setAadhaarNumber(application.aadhaarNumber || sd.aadhaarNumber);
     }
-    clearError('s1Otp');
+    if (sd.nationality) setNationality(sd.nationality);
+    if (sd.address) setAddress(sd.address);
 
-    setLoading(true);
-    try {
-      const res = await api.verifyOtp(cleanMobile, trimmedOtp);
-      if (res.success) {
-        setAuthSession(res.token, res.user, res.application);
-        setStatusMessage({ text: 'Mobile OTP verified successfully! Proceeding to Step 2.', type: 'success' });
-        setCurrentStep(2);
+    if (application.academicYear) setAcademicYear(application.academicYear);
+    if (application.course || application.classOrCourse) {
+      const savedCls = application.course || application.classOrCourse || '';
+      setCls(savedCls);
+      if (COURSE_LIST[1].includes(savedCls)) setTypeIdx(1);
+      else if (COURSE_LIST[2].includes(savedCls)) setTypeIdx(2);
+      else if (COURSE_LIST[3].includes(savedCls)) setTypeIdx(3);
+      else {
+        setTypeIdx(0);
+        if (STAGE_CLASSES['Pre-Primary'].includes(savedCls)) setStage('Pre-Primary');
+        else if (STAGE_CLASSES.Primary.includes(savedCls)) setStage('Primary');
+        else setStage('Secondary');
       }
-    } catch (err: any) {
-      setErrors({ s1Otp: err.message || 'Invalid or expired OTP. Please try again.' });
-      setStatusMessage({ text: err.message || 'Invalid OTP.', type: 'error' });
-    } finally {
-      setLoading(false);
     }
-  };
+    if (sd.entryType) setEntryType(sd.entryType);
+    if (sd.comingFrom) setComingFrom(sd.comingFrom);
+    if (sd.lastCompletedYear) setLastCompletedYear(sd.lastCompletedYear);
+    if (application.previousTechRegNo) setPreviousTechRegNo(application.previousTechRegNo);
+    if (application.publicExamRegNo) setPublicExamRegNo(application.publicExamRegNo);
+    if (application.attendanceMode) setAttendanceMode(application.attendanceMode as any);
+    if (application.hostelRequired !== undefined) setHostelRequired(Boolean(application.hostelRequired));
+    if (application.transportRequired !== undefined) setTransportRequired(Boolean(application.transportRequired));
 
-  // Generic Save Step
-  const handleSaveStep = async (stepNum: number, payload: any, advanceToNext: boolean = true) => {
-    setStatusMessage(null);
-    if (!user) {
-      setStatusMessage({ text: 'Please verify account in Step 1 first.', type: 'error' });
+    if (application.board) setBoard(application.board);
+    if (application.specializationOrStream) setLangOrStream(application.specializationOrStream);
+    if (Array.isArray(application.competitiveExams)) setCompetitiveExams(application.competitiveExams);
+
+    const pd = (application.parentDetails || {}) as any;
+    if (pd.fatherName) setFatherName(pd.fatherName);
+    if (pd.fatherOccupation) setFatherOccupation(pd.fatherOccupation);
+    if (pd.motherName) setMotherName(pd.motherName);
+    if (pd.motherOccupation) setMotherOccupation(pd.motherOccupation);
+    if (pd.guardianName) setGuardianName(pd.guardianName);
+    if (pd.annualIncome) setAnnualIncome(pd.annualIncome);
+    if (pd.mobile || user?.mobile) setParentMobile(pd.mobile || user?.mobile || '');
+    if (pd.email || user?.email) setParentEmail(pd.email || user?.email || '');
+    if (pd.emergencyContact) setEmergencyContact(pd.emergencyContact);
+
+    const pe = (application.previousEducation || {}) as any;
+    if (pe.skipped) setSkipPrevEdu(true);
+    if (pe.lastSchool) setLastSchool(pe.lastSchool);
+    if (pe.lastBoard) setLastBoard(pe.lastBoard);
+    if (pe.passingYear) setPassingYear(pe.passingYear);
+    if (pe.marksPct) setMarksPct(pe.marksPct);
+    if (pe.prevMedium) setPrevMedium(pe.prevMedium);
+    if (pe.reasonLeaving) setReasonLeaving(pe.reasonLeaving);
+    if (pe.tcNumber) setTcNumber(pe.tcNumber);
+
+    const fac = (application.facilities || {}) as any;
+    if (fac.library !== undefined) setLibraryOpted(Boolean(fac.library));
+    if (application.documents && typeof application.documents === 'object') {
+      setUploadedDocs(application.documents as any);
+    }
+  }, [application?.id]);
+
+  const schoolIdx = cls ? ALL_SCHOOL_CLASSES.indexOf(cls) : -1;
+  const isPrePrimary = typeIdx === 0 && schoolIdx >= 0 && schoolIdx < 3;
+  const isStreamLevel = typeIdx === 1 || (typeIdx === 0 && schoolIdx >= 13);
+  const isLateral = entryType === 'Lateral entry' || entryType === 'Mid-year transfer';
+
+  const calculatedAge = useMemo(() => {
+    if (!dob || !/^\d{4}-\d{2}-\d{2}$/.test(dob)) return '';
+    const d = new Date(dob);
+    if (isNaN(d.getTime())) return '';
+    const n = new Date();
+    let a = n.getFullYear() - d.getFullYear();
+    if (n < new Date(n.getFullYear(), d.getMonth(), d.getDate())) a--;
+    return a >= 0 ? String(a) : '';
+  }, [dob]);
+
+  const availableBoards = useMemo(() => {
+    if (!cls) return [];
+    if (typeIdx === 0) {
+      const list = [
+        { code: 'CBSE', title: 'Central Board of Secondary Education', range: 'Nursery to Grade 12', fee: '₹85,000', badge: '34 Seats Left', tone: 'g' },
+      ];
+      if (schoolIdx >= 3) {
+        list.push({ code: 'ICSE_ISC', title: 'Council for Indian School Certificate', range: 'Grade 1 to 12', fee: '₹1,10,000', badge: '8 Seats Left', tone: 'w' });
+      }
+      if (schoolIdx >= 3 && schoolIdx <= 12) {
+        list.push({ code: 'STATE', title: 'Karnataka State Education Board', range: 'Grade 1 to 10', fee: '₹48,000', badge: 'Waitlist Only', tone: 'r' });
+      }
+      return list;
+    }
+    if (typeIdx === 1) {
+      const isPu = /PU/.test(cls);
+      const list: any[] = [];
+      if (isPu) {
+        list.push({ code: 'STATE', title: 'Department of Pre-University Education (PU Board)', range: '1st PU & 2nd PU', fee: '₹40,000', badge: '60 Seats Left', tone: 'g' });
+      }
+      list.push({ code: 'CBSE', title: 'Central Board of Secondary Education', range: 'Grade 11 & 12', fee: '₹95,000', badge: '20 Seats Left', tone: 'g' });
+      if (!isPu) {
+        list.push({ code: 'ICSE_ISC', title: 'ISC Senior Secondary', range: 'Grade 11 & 12', fee: '₹1,15,000', badge: '6 Seats Left', tone: 'w' });
+      }
+      return list;
+    }
+    // UG / PG
+    const list = [
+      { code: 'Bangalore University', title: 'Bangalore University Affiliated Degree', range: 'BCA, BBA, B.Com, B.Sc, M.Sc', fee: '₹70,000', badge: '25 Seats Left', tone: 'g' },
+      { code: 'VTU', title: 'Visvesvaraya Technological University', range: 'B.Tech, B.E., M.Tech, MBA, MCA', fee: '₹1,20,000', badge: '10 Seats Left', tone: 'w' },
+      { code: 'Skanda Autonomous', title: 'Skanda Autonomous University Programmes', range: 'B.Tech, B.E., BCA, BBA, MBA, MCA', fee: '₹1,50,000', badge: 'Open', tone: 'g' },
+    ];
+    return list.filter((x) => x.range.includes(cls));
+  }, [typeIdx, cls, schoolIdx]);
+
+  const coreSubjects = useMemo(() => {
+    if (isPrePrimary) return ['Language & Stories', 'Numbers & Counting', 'Art & Craft', 'Rhymes & Music', 'Play & Motor Skills'];
+    if (typeIdx === 0 && schoolIdx < 5) return ['English', 'Mathematics', 'Environmental Studies (EVS)', 'Art & Craft', 'Physical Education'];
+    if (typeIdx === 0 && schoolIdx < 13) return ['English Language & Literature', 'Mathematics', 'Science', 'Social Science', 'ICT Basics'];
+    if (isStreamLevel) return ['English', 'Subjects of the chosen combination'];
+    return [`Core papers of ${cls || 'Programme'}`, 'Project work', 'Communication skills'];
+  }, [typeIdx, schoolIdx, isPrePrimary, isStreamLevel, cls]);
+
+  const step4Options = useMemo(() => {
+    if (isPrePrimary) return { label: 'Select Medium of Instruction *', options: ['English', 'Kannada', 'Hindi'] };
+    if (typeIdx === 0 && schoolIdx < 13) {
+      return {
+        label: 'Select Second Language Choice *',
+        options: ['Hindi Course-A', 'Kannada (State Language)', 'Sanskrit', ...(schoolIdx >= 8 ? ['French', 'German'] : [])],
+      };
+    }
+    if (isStreamLevel) {
+      return {
+        label: 'Select Stream & Subject Combination *',
+        options: ['Science – PCMB', 'Science – PCMC', 'Commerce – CEBA', 'Commerce – SEBA', 'Arts – HEPS'],
+      };
+    }
+    return {
+      label: 'Select Specialisation *',
+      options: (cls && SPECIALIZATIONS[cls]) || ['General'],
+    };
+  }, [typeIdx, schoolIdx, isPrePrimary, isStreamLevel, cls]);
+
+  const competitiveExamChoices = useMemo(() => {
+    if (!isStreamLevel || !langOrStream) return [];
+    return COMPETITIVE_EXAM_MAP[langOrStream] || [];
+  }, [isStreamLevel, langOrStream]);
+
+  // Reset invalid competitive exam selections when stream changes
+  useEffect(() => {
+    if (!isStreamLevel || !langOrStream) {
+      if (competitiveExams.length > 0) setCompetitiveExams([]);
       return;
     }
+    const allowed = COMPETITIVE_EXAM_MAP[langOrStream] || [];
+    setCompetitiveExams((prev) => prev.filter((ex) => allowed.includes(ex)));
+  }, [langOrStream, isStreamLevel]);
 
-    if (advanceToNext) setLoading(true);
-    else setSavingDraft(true);
+  const requiredDocs = useMemo(() => {
+    if (isPrePrimary) {
+      return [
+        { key: 'Child Photo', desc: 'Passport size JPG/PNG (max 5MB)', req: true },
+        { key: 'Birth Certificate', desc: 'Mandatory proof of age', req: true },
+        { key: 'Immunisation Record', desc: 'Latest vaccination card', req: true },
+        { key: 'Parent ID Proof', desc: 'Aadhaar card', req: true },
+      ];
+    }
+    const list = [
+      { key: 'Student Photo', desc: 'Passport size JPG/PNG (max 5MB)', req: true },
+      { key: 'Identity Proof', desc: 'Aadhaar card or Birth Certificate', req: true },
+      { key: typeIdx === 0 ? 'Previous Marksheet' : typeIdx === 1 ? '10th Marksheet' : '12th / Previous Degree Marksheet', desc: 'Last academic session report card', req: typeIdx !== 0 },
+      { key: 'Transfer Certificate (TC)', desc: 'Institution leaving certificate with seal', req: isLateral },
+    ];
+    if (isLateral) {
+      list.push({ key: 'Completed-Year Marksheets', desc: 'All years or semesters finished', req: true });
+      list.push({ key: 'Bridge / Equivalence Form', desc: 'Signed by previous institution', req: true });
+    }
+    return list;
+  }, [isPrePrimary, typeIdx, isLateral]);
 
-    try {
-      const res = await api.saveStep(stepNum, {
-        ...payload,
-        ...(selectedBranchId ? { branchId: selectedBranchId } : {})
-      });
-      if (res.success) {
-        updateApplicationLocally(res.application);
-        setStatusMessage({ text: `Step ${stepNum} auto-saved successfully.`, type: 'success' });
-        if (advanceToNext) {
-          setCurrentStep(Math.min(9, stepNum + 1));
+  const validateCurrentStep = (): string | null => {
+    if (currentStep === 1) {
+      if (!fname.trim()) return 'First Name is required.';
+      if (!/^\d{4}-\d{2}-\d{2}$/.test(dob.trim())) return 'Valid Date of Birth (YYYY-MM-DD) is required.';
+      if (!gender) return 'Gender is required.';
+      if (!/^\d{12}$/.test(aadhaarNumber.trim())) return 'Aadhaar Number is mandatory and must be exactly 12 digits.';
+      if (!address.trim()) return 'Residential Address is required.';
+    }
+    if (currentStep === 2) {
+      if (typeIdx === null || !cls) return 'Select a Programme Level and Class / Course to continue.';
+      if (entryType === 'Lateral entry') {
+        if (!comingFrom.trim() || !lastCompletedYear.trim() || !previousTechRegNo.trim() || !publicExamRegNo.trim()) {
+          return 'For Lateral Entry, Coming From, Last Completed Year/Semester, Previous Technical Course Reg. No., and Public Exam Reg. No. (e.g., DCET) are all mandatory.';
         }
       }
-    } catch (err: any) {
-      setStatusMessage({ text: err.message || `Failed to save Step ${stepNum}.`, type: 'error' });
-    } finally {
-      setLoading(false);
-      setSavingDraft(false);
+      if (typeIdx >= 2 && !attendanceMode) return 'Select Mode of Attendance to continue.';
     }
+    if (currentStep === 3 && !board) return 'Select a Board / University Affiliation to continue.';
+    if (currentStep === 4 && !langOrStream) return 'Select the option marked * to continue.';
+    if (currentStep === 5) {
+      if (!/^\d{10}$/.test(parentMobile.replace(/\D/g, ''))) return 'Valid 10-digit Parent Mobile Number is required.';
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentEmail.trim())) return 'Valid Parent Email Address is required.';
+      if (!/^\d{10}$/.test(emergencyContact.replace(/\D/g, ''))) return 'Valid 10-digit Emergency Contact is required.';
+    }
+    if (currentStep === 6 && !(isPrePrimary && skipPrevEdu)) {
+      if (!lastSchool.trim()) return 'Last School / Institution Name is required.';
+    }
+    return null;
   };
 
-  // STEP 2: Programme
-  const handleStep2Submit = () => {
-    const errs = validateStep2();
-    if (Object.keys(errs).length > 0) {
-      setErrors(errs);
-      setStatusMessage({ text: 'Please resolve the highlighted errors in Step 2.', type: 'error' });
-      return;
-    }
-    setErrors({});
-    handleSaveStep(2, {
-      institutionType: s2Type,
-      classOrCourse: s2Class,
-      academicYear: s2AcademicYear,
-      mode: s2Mode || 'Day Scholar'
-    });
-  };
+  const buildPayload = (advance: boolean) => ({
+    completedStep: currentStep,
+    advance,
+    institutionType: typeIdx !== null && typeIdx >= 2 ? 'COLLEGE' : 'SCHOOL',
+    classOrCourse: cls,
+    course: cls,
+    academicYear,
+    board: board === 'CBSE' || board === 'ICSE_ISC' || board === 'STATE' ? board : null,
+    specializationOrStream: langOrStream || board,
+    mode: attendanceMode || 'Regular Full-Time',
+    attendanceMode: attendanceMode || 'Regular Full-Time',
+    aadhaarNumber: aadhaarNumber.trim(),
+    previousTechRegNo: previousTechRegNo.trim() || null,
+    publicExamRegNo: publicExamRegNo.trim() || null,
+    hostelRequired,
+    transportRequired,
+    competitiveExams,
+    selectedSubjects: coreSubjects,
+    studentDetails: {
+      firstName: fname.trim(),
+      middleName: mname.trim(),
+      lastName: lname.trim(),
+      fullName: [fname.trim(), mname.trim(), lname.trim()].filter(Boolean).join(' '),
+      dob: dob.trim(),
+      gender,
+      category,
+      bloodGroup: bloodGroup.trim(),
+      aadhaarNumber: aadhaarNumber.trim(),
+      nationality: nationality.trim() || 'Indian',
+      address: address.trim(),
+      entryType,
+      comingFrom: comingFrom.trim(),
+      lastCompletedYear: lastCompletedYear.trim(),
+    },
+    parentDetails: {
+      fatherName: fatherName.trim(),
+      fatherOccupation: fatherOccupation.trim(),
+      motherName: motherName.trim(),
+      motherOccupation: motherOccupation.trim(),
+      guardianName: guardianName.trim(),
+      annualIncome: annualIncome.trim(),
+      mobile: parentMobile.replace(/\D/g, ''),
+      email: parentEmail.trim(),
+      emergencyContact: emergencyContact.replace(/\D/g, ''),
+    },
+    previousEducation: {
+      skipped: isPrePrimary && skipPrevEdu,
+      lastSchool: lastSchool.trim(),
+      lastBoard: lastBoard.trim(),
+      passingYear: passingYear.trim(),
+      marksPct: marksPct.trim(),
+      prevMedium: prevMedium.trim(),
+      reasonLeaving: reasonLeaving.trim(),
+      tcNumber: tcNumber.trim(),
+    },
+    facilities: {
+      hostel: { opted: hostelRequired },
+      transport: { opted: transportRequired },
+      library: libraryOpted,
+    },
+    documents: uploadedDocs,
+  });
 
-  // STEP 3: Board (School) OR Department (College)
-  const handleStep3Submit = () => {
-    const errs = validateStep3();
-    if (Object.keys(errs).length > 0) {
-      setErrors(errs);
-      setStatusMessage({
-        text: s2Type === 'COLLEGE'
-          ? 'Please select a College Department to proceed.'
-          : 'Please select an affiliated board and confirm waitlist if applicable.',
-        type: 'error'
-      });
-      return;
-    }
-    setErrors({});
-    if (s2Type === 'COLLEGE') {
-      handleSaveStep(3, {
-        institutionType: 'COLLEGE',
-        department: s3Department,
-        specializationOrStream: s3Department,
-        classOrCourse: s2Class
-      });
-    } else {
-      handleSaveStep(3, {
-        institutionType: 'SCHOOL',
-        board: s3Board,
-        classOrCourse: s2Class
-      });
-    }
-  };
-
-  // STEP 4: Curriculum & Subjects (School) OR Course & Semester Subjects (College)
-  const handleStep4Submit = () => {
-    const errs = validateStep4();
-    if (Object.keys(errs).length > 0) {
-      setErrors(errs);
-      setStatusMessage({
-        text: s2Type === 'COLLEGE'
-          ? 'Please select your Elective Specialization track.'
-          : 'Please select your language or stream choices.',
-        type: 'error'
-      });
-      return;
-    }
-    setErrors({});
-    handleSaveStep(4, {
-      selectedSubjects: {
-        compulsory: s4SubjectsData?.compulsory || [],
-        secondLanguage: s4SelectedLanguage,
-        stream: s4SelectedStream,
-        elective: s4SelectedElective
+  const persistStep = async (advance: boolean, targetStep?: number) => {
+    setBanner(null);
+    if (advance) {
+      const err = validateCurrentStep();
+      if (err) {
+        setBanner({ text: err, type: 'error' });
+        return;
       }
-    });
-  };
-
-  // STEP 5: Student Details
-  const handleStep5Submit = () => {
-    const errs = validateStep5();
-    if (Object.keys(errs).length > 0) {
-      setErrors(errs);
-      setStatusMessage({ text: 'Please complete all required student fields.', type: 'error' });
-      return;
     }
-    setErrors({});
-    const cleanAadhaar = s5IdNumber.replace(/\D/g, '').slice(0, 12);
-    const fullName = [s5FirstName.trim(), s5MiddleName.trim(), s5LastName.trim()].filter(Boolean).join(' ');
-    handleSaveStep(5, {
-      firstName: s5FirstName.trim(),
-      middleName: s5MiddleName.trim(),
-      lastName: s5LastName.trim(),
-      fullName,
-      dob: s5Dob.trim(),
-      gender: s5Gender,
-      bloodGroup: s5BloodGroup.trim(),
-      nationality: s5Nationality.trim(),
-      category: s5Category,
-      aadhaarNumber: cleanAadhaar,
-      idNumber: cleanAadhaar,
-      address: { street: s5Address.trim() }
-    });
-  };
-
-  // STEP 6: Parent Details
-  const handleStep6Submit = () => {
-    const errs = validateStep6();
-    if (Object.keys(errs).length > 0) {
-      setErrors(errs);
-      setStatusMessage({ text: 'Please complete all required parent/guardian fields.', type: 'error' });
-      return;
-    }
-    setErrors({});
-    const cleanPhone = s6ParentMobile.replace(/\D/g, '').slice(0, 10);
-    const cleanEmergency = s6EmergencyContact.replace(/\D/g, '').slice(0, 10);
-    handleSaveStep(6, {
-      fatherName: s6FatherName.trim(),
-      motherName: s6MotherName.trim(),
-      guardianName: s6GuardianName.trim(),
-      fatherOccupation: s6FatherOccupation.trim(),
-      motherOccupation: s6MotherOccupation.trim(),
-      mobile: cleanPhone,
-      email: s6ParentEmail.trim(),
-      emergencyContact: cleanEmergency,
-      annualIncome: s6AnnualIncome.trim()
-    });
-  };
-
-  // STEP 7: Previous Education
-  const handleStep7Submit = () => {
-    const isNursery = isNurseryAdmission || s7SkippedForNursery;
-    const errs = validateStep7();
-    if (Object.keys(errs).length > 0) {
-      setErrors(errs);
-      setStatusMessage({ text: 'Please provide valid previous education details.', type: 'error' });
-      return;
-    }
-    setErrors({});
-    handleSaveStep(7, {
-      skippedForNursery: isNursery,
-      lastSchool: isNursery ? 'N/A (First-Time Nursery Admission)' : s7LastSchool.trim(),
-      board: isNursery ? 'N/A' : s7Board.trim(),
-      passingYear: isNursery ? '' : s7PassingYear.trim(),
-      percentageMarks: isNursery ? '' : s7Marks.trim(),
-      medium: isNursery ? '' : s7Medium.trim(),
-      reasonForLeaving: isNursery ? '' : s7Reason.trim(),
-      tcNumber: isNursery ? '' : s7TcDetails.trim()
-    });
-  };
-
-  // STEP 8: Facilities (Strict Conditional Enforcement)
-  const handleStep8Submit = () => {
-    const errs = validateStep8();
-    if (Object.keys(errs).length > 0) {
-      setErrors(errs);
-      setStatusMessage({ text: 'Please provide required details for selected amenities.', type: 'error' });
-      return;
-    }
-    setErrors({});
-    handleSaveStep(8, {
-      hostel: {
-        opted: s8HostelOpted,
-        roomType: s8HostelOpted ? s8RoomType : null
-      },
-      transport: {
-        opted: s8TransportOpted,
-        pickupArea: s8TransportOpted ? s8PickupArea.trim() : null
-      },
-      library: s8LibraryOpted
-    });
-  };
-
-  // STEP 9: Final Submit
-  const handleFinalSubmit = async () => {
-    setStatusMessage(null);
-    const errs = validateStep9();
-    if (Object.keys(errs).length > 0) {
-      setErrors(errs);
-      setStatusMessage({ text: 'Please upload mandatory documents and accept declaration before submitting.', type: 'error' });
-      return;
-    }
-    setErrors({});
-
-    setLoading(true);
+    setSaving(true);
     try {
-      // First save step 9 documents metadata
-      await api.saveStep(9, {
-        documents: {
-          photo: s9PhotoUploaded ? 'student-photo-2026.jpg' : null,
-          idProof: s9IdUploaded ? 'student-aadhaar-doc.pdf' : null,
-          marksheet: s9MarksheetUploaded ? 'previous-marksheet.pdf' : null,
-          tc: s9TcUploaded ? 'transfer-certificate.pdf' : null
-        }
-      });
+      if (application?.id) {
+        const res = await api.saveAdmissionStep(application.id, buildPayload(advance));
+        if (res?.application) updateApplicationLocally(res.application);
+      }
+      if (advance) {
+        const next = targetStep || Math.min(8, currentStep + 1);
+        setCurrentStep(next);
+        navigateTo(`/apply/step/${next}`, { replace: true });
+        scrollPageToTop();
+      } else {
+        setBanner({ text: 'Draft saved to MySQL ✓', type: 'success' });
+      }
+    } catch (e: any) {
+      setBanner({ text: e?.message || 'Failed to save progress.', type: 'error' });
+    } finally {
+      setSaving(false);
+    }
+  };
 
-      // Submit application
+  const handleSubmitFinal = async () => {
+    if (!declared) {
+      setBanner({ text: 'Please accept the declaration before submitting.', type: 'error' });
+      return;
+    }
+    setSubmitting(true);
+    setBanner(null);
+    try {
+      if (application?.id) {
+        await api.saveAdmissionStep(application.id, buildPayload(false));
+      }
       const res = await api.submitApplication();
-      if (res.success) {
-        updateApplicationLocally(res.application);
-        setSubmissionSuccess(true);
-        setStatusMessage({ text: '🎉 Application submitted successfully! Welcome to Skanda International School.', type: 'success' });
-        // Lock Back-Navigation: replace history so back gesture / back button cannot return to form steps
-        navigateTo('/student/dashboard', { replace: true });
-      }
-    } catch (err: any) {
-      setStatusMessage({ text: err.message || 'Submission failed. Please check all fields.', type: 'error' });
+      setSubmittedApp(res?.application || application);
+      if (res?.application) updateApplicationLocally(res.application);
+      setBanner({ text: 'Application submitted successfully!', type: 'success' });
+    } catch (e: any) {
+      setBanner({ text: e?.message || 'Submission failed. Please verify all required steps.', type: 'error' });
     } finally {
-      setLoading(false);
+      setSubmitting(false);
     }
   };
+
+  const toggleCompetitiveExam = (ex: string) => {
+    if (ex === 'None') {
+      setCompetitiveExams(['None']);
+      return;
+    }
+    setCompetitiveExams((prev) => {
+      const withoutNone = prev.filter((x) => x !== 'None');
+      return withoutNone.includes(ex) ? withoutNone.filter((x) => x !== ex) : [...withoutNone, ex];
+    });
+  };
+
+  if (submittedApp) {
+    return (
+      <View style={styles.root}>
+        {user ? <StudentHeader /> : <PublicHeader activeNav="apply" />}
+        <ScrollView contentContainerStyle={styles.scrollContent}>
+          <View style={styles.container}>
+            <View style={styles.card}>
+              <Text style={styles.title}>✅ Application Submitted</Text>
+              <Text style={styles.subtitle}>
+                Your application ID is <Text style={{ fontWeight: '800', color: '#0F172A' }}>{submittedApp.applicationNo}</Text>.
+              </Text>
+              <Text style={styles.bodyText}>
+                Programme: {cls || 'N/A'} • Board/University: {board || 'N/A'} • Academic Year: {academicYear}
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 10, marginTop: 18, flexWrap: 'wrap' }}>
+                <TouchableOpacity
+                  style={[styles.primaryBtn, webNoOutline]}
+                  onPress={() => generateApplicationPdf(submittedApp)}
+                >
+                  <Text style={styles.primaryBtnText}>📥 Download Application PDF</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[styles.secondaryBtn, webNoOutline]}
+                  onPress={() => navigateTo('/student/dashboard')}
+                >
+                  <Text style={styles.secondaryBtnText}>Go to Applicant Dashboard →</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </ScrollView>
+        {user ? <StudentFooter /> : <PublicFooter />}
+      </View>
+    );
+  }
 
   return (
-    <View style={styles.container}>
-      {user ? <StudentHeader /> : <PublicHeader onOpenLogin={() => setLoginModalOpen(true)} />}
+    <View style={styles.root}>
+      {user ? <StudentHeader /> : <PublicHeader activeNav="apply" />}
+      <ScrollView ref={scrollViewRef} contentContainerStyle={styles.scrollContent}>
+        <View style={styles.container}>
+          <TouchableOpacity style={[styles.backOverviewBtn, webNoOutline]} onPress={() => navigateTo('/apply')}>
+            <Text style={styles.backOverviewText}>← Back to Admissions Overview</Text>
+          </TouchableOpacity>
 
-      <ScrollView style={styles.scroll} showsVerticalScrollIndicator={false}>
-        <View style={styles.wizardCanvas}>
-          {/* Top Horizontal Stepper */}
           <AdmissionStepper
             currentStep={currentStep}
-            institutionType={s2Type}
-            onSelectStep={(targetStep) => {
-              if (user || targetStep === 1) {
-                setCurrentStep(targetStep);
-                setStatusMessage(null);
+            maxUnlockedStep={Math.max(currentStep, application?.currentStep || 1)}
+            onSelectStep={(s) => {
+              if (s <= Math.max(currentStep, application?.currentStep || 1)) {
+                setCurrentStep(s);
+                navigateTo(`/apply/step/${s}`, { replace: true });
+                scrollPageToTop();
               }
             }}
-            maxUnlockedStep={user ? Math.max(currentStep, application?.currentStep || 1) : 1}
           />
 
-          {/* Selected Campus Branch Banner */}
-          {branchConfig && (
-            <View style={{
-              backgroundColor: '#EFF6FF',
-              borderColor: '#BFDBFE',
-              borderWidth: 1,
-              borderRadius: 12,
-              paddingHorizontal: 16,
-              paddingVertical: 11,
-              marginBottom: 16,
-              flexDirection: 'row',
-              alignItems: 'center',
-              justifyContent: 'space-between',
-              flexWrap: 'wrap',
-              gap: 8
-            }}>
-              <Text style={{ color: '#1E3A8A', fontSize: 13.5, fontWeight: '700' }}>
-                🏫 Applying to: {branchConfig.name} • {branchConfig.institutionMode} • {branchConfig.city}
-              </Text>
-              <Text style={{ color: '#1D4ED8', fontSize: 12, fontWeight: '600' }}>
-                Campus Code: {branchConfig.code}
+          {banner ? (
+            <View style={[styles.banner, banner.type === 'error' ? styles.bannerErr : styles.bannerOk]}>
+              <Text style={[styles.bannerText, banner.type === 'error' ? { color: '#B91C1C' } : { color: '#047857' }]}>
+                {banner.text}
               </Text>
             </View>
-          )}
+          ) : null}
 
-          {/* Status / Alert Banner */}
-          {statusMessage && (
-            <View
-              style={[
-                styles.alertBox,
-                statusMessage.type === 'error' && styles.alertError,
-                statusMessage.type === 'success' && styles.alertSuccess
-              ]}
-            >
-              <Text
-                style={[
-                  styles.alertText,
-                  statusMessage.type === 'error' && styles.alertTextError,
-                  statusMessage.type === 'success' && styles.alertTextSuccess
-                ]}
-              >
-                {statusMessage.type === 'error' ? '⚠️ ' : '✅ '}
-                {statusMessage.text}
-              </Text>
-            </View>
-          )}
+          <View style={styles.card}>
+            {/* STEP 1: STUDENT DETAILS */}
+            {currentStep === 1 && (
+              <View style={styles.stepBody}>
+                <Text style={styles.title}>Apply Step 1: Student Details</Text>
+                <Text style={styles.subtitle}>Enter the details exactly as they appear on the birth certificate or marksheet.</Text>
 
-          <View
-            key={currentStep}
-            {...(Platform.OS === 'web' ? ({ className: 'skanda-fade-up' } as any) : {})}
-          >
-          {/* ========================================================================= */}
-          {/* STEP 1: VERIFY & REGISTER ACCOUNT */}
-          {/* ========================================================================= */}
-          {currentStep === 1 && (
-            <View style={styles.stepCard}>
-              <View style={styles.stepHeader}>
-                <Text style={styles.stepTitle}>Apply Step 1: Verify</Text>
-                <Text style={styles.stepSubtitle}>
-                  Create your admissions account to generate your SIS application number and auto-save your progress.
-                </Text>
-              </View>
-
-              {user && (
-                <View style={styles.infoBanner}>
-                  <View style={{ flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between', flexWrap: 'wrap', gap: 8 }}>
-                    <Text style={styles.infoBannerText}>
-                      ✅ Logged in as <Text style={{ fontWeight: '700' }}>{user.fullName}</Text> (+91 {user.mobile}) •{' '}
-                      Application No: <Text style={{ fontWeight: '700' }}>{application?.applicationNo || 'SIS-2026-XXXX'}</Text>
-                    </Text>
-                    {(user.isVerified || application?.id) && (
-                      <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1, borderColor: '#86EFAC' }}>
-                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#15803D' }}>🔒 Account Verified & Locked</Text>
-                      </View>
-                    )}
+                <View style={styles.row3}>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>First Name *</Text>
+                    <TextInput style={[styles.input, webNoOutline]} placeholder="First name" value={fname} onChangeText={setFname} />
                   </View>
-                  <TouchableOpacity
-                    style={[styles.inlineActionBtn, { marginTop: 8 }]}
-                    onPress={() => setCurrentStep(2)}
-                  >
-                    <Text style={styles.inlineActionText}>Continue to Step 2 ➜</Text>
-                  </TouchableOpacity>
-                </View>
-              )}
-
-              <View style={styles.formGrid}>
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Applicant Full Name *</Text>
-                  <TextInput
-                    style={[
-                      styles.textInput,
-                      errors.s1FullName && styles.inputError,
-                      Boolean(user && (user.isVerified || application?.id)) && { backgroundColor: '#F1F5F9', opacity: 0.78 }
-                    ]}
-                    editable={!Boolean(user && (user.isVerified || application?.id))}
-                    placeholder="e.g. Jane Doe"
-                    placeholderTextColor={colors.textMuted}
-                    value={s1FullName}
-                    onChangeText={(val) => {
-                      setS1FullName(val);
-                      clearError('s1FullName');
-                    }}
-                  />
-                  {errors.s1FullName && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s1FullName}</Text>
-                  )}
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Middle Name (Optional)</Text>
+                    <TextInput style={[styles.input, webNoOutline]} placeholder="Middle name" value={mname} onChangeText={setMname} />
+                  </View>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Last Name (Optional)</Text>
+                    <TextInput style={[styles.input, webNoOutline]} placeholder="Last name (optional)" value={lname} onChangeText={setLname} />
+                  </View>
                 </View>
 
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>10-Digit Mobile Number *</Text>
-                  <TextInput
-                    style={[
-                      styles.textInput,
-                      errors.s1Mobile && styles.inputError,
-                      Boolean(user && (user.isVerified || application?.id)) && { backgroundColor: '#F1F5F9', opacity: 0.78 }
-                    ]}
-                    editable={!Boolean(user && (user.isVerified || application?.id))}
-                    placeholder="e.g. 9876543210"
-                    placeholderTextColor={colors.textMuted}
-                    keyboardType="numeric"
-                    maxLength={10}
-                    value={s1Mobile}
-                    onChangeText={(val) => {
-                      setS1Mobile(val);
-                      clearError('s1Mobile');
-                    }}
-                  />
-                  {errors.s1Mobile && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s1Mobile}</Text>
-                  )}
-                </View>
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.label}>Email Address *</Text>
-                <TextInput
-                  style={[
-                    styles.textInput,
-                    errors.s1Email && styles.inputError,
-                    Boolean(user && (user.isVerified || application?.id)) && { backgroundColor: '#F1F5F9', opacity: 0.78 }
-                  ]}
-                  editable={!Boolean(user && (user.isVerified || application?.id))}
-                  placeholder="e.g. jane.doe@example.com"
-                  placeholderTextColor={colors.textMuted}
-                  keyboardType="email-address"
-                  autoCapitalize="none"
-                  value={s1Email}
-                  onChangeText={(val) => {
-                    setS1Email(val);
-                    clearError('s1Email');
-                  }}
-                />
-                {errors.s1Email && (
-                  <Text style={styles.inlineErrorText}>⚠️ {errors.s1Email}</Text>
-                )}
-              </View>
-
-              <View style={styles.formGrid}>
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Create Password *</Text>
-                  <View style={[styles.passwordRow, errors.s1Password && styles.inputError]}>
+                <View style={styles.row2}>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Date of Birth * (YYYY-MM-DD)</Text>
+                    <TextInput style={[styles.input, webNoOutline]} placeholder="YYYY-MM-DD" value={dob} onChangeText={setDob} />
+                    {calculatedAge !== '' ? <Text style={styles.ageHint}>Calculated age: {calculatedAge} yrs</Text> : null}
+                  </View>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Aadhaar Number * (12 Digits)</Text>
                     <TextInput
-                      style={[
-                        styles.passwordInput,
-                        Boolean(user && (user.isVerified || application?.id)) && { opacity: 0.7 }
-                      ]}
-                      editable={!Boolean(user && (user.isVerified || application?.id))}
-                      placeholder="Min. 8 chars, 1 letter, 1 number"
-                      placeholderTextColor={colors.textMuted}
-                      secureTextEntry={!s1ShowCreatePassword}
-                      value={s1Password}
-                      onChangeText={(val) => {
-                        setS1Password(val);
-                        clearError('s1Password');
-                      }}
+                      style={[styles.input, webNoOutline]}
+                      placeholder="12-digit Aadhaar number"
+                      keyboardType="numeric"
+                      maxLength={12}
+                      value={aadhaarNumber}
+                      onChangeText={(v) => setAadhaarNumber(v.replace(/\D/g, ''))}
                     />
-                    <TouchableOpacity
-                      onPress={() => setS1ShowCreatePassword(!s1ShowCreatePassword)}
-                      style={styles.eyeBtn}
-                      accessibilityLabel="Toggle Password Visibility"
-                    >
-                      {Platform.OS === 'web' ? (
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          {s1ShowCreatePassword ? (
-                            <>
-                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                              <circle cx="12" cy="12" r="3" />
-                            </>
-                          ) : (
-                            <>
-                              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                              <line x1="1" y1="1" x2="23" y2="23" />
-                            </>
-                          )}
-                        </svg>
-                      ) : (
-                        <Text style={styles.eyeText}>{s1ShowCreatePassword ? 'Show' : 'Hide'}</Text>
-                      )}
-                    </TouchableOpacity>
                   </View>
-                  {errors.s1Password && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s1Password}</Text>
-                  )}
                 </View>
 
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Confirm Password *</Text>
-                  <View style={[styles.passwordRow, errors.s1ConfirmPassword && styles.inputError]}>
-                    <TextInput
-                      style={[
-                        styles.passwordInput,
-                        Boolean(user && (user.isVerified || application?.id)) && { opacity: 0.7 }
-                      ]}
-                      editable={!Boolean(user && (user.isVerified || application?.id))}
-                      placeholder="Re-enter chosen password"
-                      placeholderTextColor={colors.textMuted}
-                      secureTextEntry={!s1ShowConfirmPassword}
-                      value={s1ConfirmPassword}
-                      onChangeText={(val) => {
-                        setS1ConfirmPassword(val);
-                        clearError('s1ConfirmPassword');
-                      }}
-                    />
-                    <TouchableOpacity
-                      onPress={() => setS1ShowConfirmPassword(!s1ShowConfirmPassword)}
-                      style={styles.eyeBtn}
-                      accessibilityLabel="Toggle Confirm Password Visibility"
-                    >
-                      {Platform.OS === 'web' ? (
-                        <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="#475569" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round">
-                          {s1ShowConfirmPassword ? (
-                            <>
-                              <path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z" />
-                              <circle cx="12" cy="12" r="3" />
-                            </>
-                          ) : (
-                            <>
-                              <path d="M17.94 17.94A10.07 10.07 0 0 1 12 20c-7 0-11-8-11-8a18.45 18.45 0 0 1 5.06-5.94M9.9 4.24A9.12 9.12 0 0 1 12 4c7 0 11 8 11 8a18.5 18.5 0 0 1-2.16 3.19m-6.72-1.07a3 3 0 1 1-4.24-4.24" />
-                              <line x1="1" y1="1" x2="23" y2="23" />
-                            </>
-                          )}
-                        </svg>
-                      ) : (
-                        <Text style={styles.eyeText}>{s1ShowConfirmPassword ? 'Show' : 'Hide'}</Text>
-                      )}
-                    </TouchableOpacity>
+                <View style={styles.row2}>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Gender *</Text>
+                    <View style={styles.chipRow}>
+                      {['Female', 'Male', 'Other'].map((g) => (
+                        <TouchableOpacity key={g} style={[styles.chip, gender === g && styles.chipActive, webNoOutline]} onPress={() => setGender(g)}>
+                          <Text style={[styles.chipText, gender === g && styles.chipTextActive]}>{g}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
                   </View>
-                  {errors.s1ConfirmPassword && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s1ConfirmPassword}</Text>
-                  )}
-                </View>
-              </View>
-
-              <Text style={[styles.fieldHint, { marginTop: 12, marginBottom: 16 }]}>
-                Minimum 8 characters with a letter and a number, with a show/hide icon. This password is used to log in, resume a saved application and track status.
-              </Text>
-
-              {!!s1OtpNotice && (
-                <View style={[styles.otpDevBox, { marginBottom: 16 }]}>
-                  <Text style={styles.otpDevText}>
-                    🔐 Registration OTP Generated: <Text style={{ fontWeight: '800' }}>{s1OtpNotice}</Text>
-                  </Text>
-                </View>
-              )}
-
-              {/* OTP Verification Prompt */}
-              {s1OtpStepActive && (
-                <View style={[styles.otpVerificationBox, { marginBottom: 16 }]}>
-                  <Text style={styles.label}>Enter 6-Digit OTP sent to +91 {s1Mobile} *</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s1Otp && styles.inputError, { fontSize: 18, letterSpacing: 4, textAlign: 'center' }]}
-                    placeholder="• • • • • •"
-                    placeholderTextColor={colors.textMuted}
-                    keyboardType="numeric"
-                    maxLength={6}
-                    value={s1OtpInput}
-                    onChangeText={(val) => {
-                      setS1OtpInput(val);
-                      clearError('s1Otp');
-                    }}
-                  />
-                  {errors.s1Otp && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s1Otp}</Text>
-                  )}
-                  <TouchableOpacity
-                    style={[styles.primaryBtn, { marginTop: 16 }, loading && styles.disabledBtn]}
-                    onPress={handleStep1OtpVerify}
-                    disabled={loading}
-                  >
-                    {loading ? (
-                      <ActivityIndicator color={colors.textInverse} />
-                    ) : (
-                      <Text style={styles.primaryBtnText}>Verify OTP & Proceed ➜ Programme</Text>
-                    )}
-                  </TouchableOpacity>
-                </View>
-              )}
-
-              <View style={[styles.btnRow, { marginTop: 16 }]}>
-                {Boolean(user && (user.isVerified || application?.id)) ? (
-                  <TouchableOpacity
-                    style={styles.primaryBtn}
-                    onPress={() => setCurrentStep(2)}
-                  >
-                    <Text style={styles.primaryBtnText}>Continue to Step 2 ➜</Text>
-                  </TouchableOpacity>
-                ) : !s1OtpStepActive && (
-                  <TouchableOpacity
-                    style={[styles.primaryBtn, loading && styles.disabledBtn]}
-                    onPress={handleStep1Submit}
-                    disabled={loading}
-                  >
-                    {loading ? (
-                      <ActivityIndicator color={colors.textInverse} />
-                    ) : (
-                      <Text style={styles.primaryBtnText}>Create Account & Verify OTP ➜</Text>
-                    )}
-                  </TouchableOpacity>
-                )}
-
-                <TouchableOpacity
-                  style={styles.secondaryBtn}
-                  onPress={() => navigateTo('/apply')}
-                >
-                  <Text style={styles.secondaryBtnText}>← Back to Overview</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.secondaryBtn}
-                  onPress={() => setLoginModalOpen(true)}
-                >
-                  <Text style={styles.secondaryBtnText}>Already have an account? Login</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {/* ========================================================================= */}
-          {/* STEP 2: PROGRAMME */}
-          {/* ========================================================================= */}
-          {currentStep === 2 && (
-            <View style={styles.stepCard}>
-              <View style={styles.stepHeader}>
-                <Text style={styles.stepTitle}>Apply Step 2: Programme</Text>
-                <Text style={styles.stepSubtitle}>
-                  Choose whether you are enrolling in School (Nursery to Grade 12) or College undergraduate courses.
-                </Text>
-              </View>
-
-              {/* School / College Selector Cards */}
-              <View style={styles.cardSelectorRow}>
-                {(!branchConfig || branchConfig.institutionMode !== 'COLLEGE') && (
-                <TouchableOpacity
-                  style={[styles.typeCard, s2Type === 'SCHOOL' && styles.typeCardActive, errors.s2Type && styles.inputError]}
-                  onPress={() => {
-                    setS2Type('SCHOOL');
-                    setS2Class('');
-                    clearError('s2Type');
-                  }}
-                >
-                  <Text style={styles.typeIcon}>🏫</Text>
-                  <Text style={[styles.typeTitle, s2Type === 'SCHOOL' && styles.typeTitleActive]}>
-                    School Education
-                  </Text>
-                  <Text style={styles.typeSub}>Nursery to Grade 12 (CBSE / ICSE / State)</Text>
-                  {s2Type === 'SCHOOL' && <View style={styles.typeCheck}><Text style={styles.typeCheckText}>✓ Selected</Text></View>}
-                </TouchableOpacity>
-                )}
-
-                {(!branchConfig || branchConfig.institutionMode !== 'SCHOOL') && (
-                <TouchableOpacity
-                  style={[styles.typeCard, s2Type === 'COLLEGE' && styles.typeCardActive, errors.s2Type && styles.inputError]}
-                  onPress={() => {
-                    setS2Type('COLLEGE');
-                    setS2Class('');
-                    clearError('s2Type');
-                  }}
-                >
-                  <Text style={styles.typeIcon}>🎓</Text>
-                  <Text style={[styles.typeTitle, s2Type === 'COLLEGE' && styles.typeTitleActive]}>
-                    College & University
-                  </Text>
-                  <Text style={styles.typeSub}>Undergraduate Degree Programmes</Text>
-                  {s2Type === 'COLLEGE' && <View style={styles.typeCheck}><Text style={styles.typeCheckText}>✓ Selected</Text></View>}
-                </TouchableOpacity>
-                )}
-              </View>
-              {errors.s2Type && (
-                <Text style={[styles.inlineErrorText, { marginBottom: 10 }]}>⚠️ {errors.s2Type}</Text>
-              )}
-
-              <View style={styles.formGrid}>
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Academic Year</Text>
-                  <TextInput
-                    style={[styles.textInput, styles.readOnlyInput]}
-                    value={s2AcademicYear}
-                    editable={false}
-                  />
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Category</Text>
+                    <View style={styles.chipRow}>
+                      {['General', 'OBC', 'SC / ST'].map((c) => (
+                        <TouchableOpacity key={c} style={[styles.chip, category === c && styles.chipActive, webNoOutline]} onPress={() => setCategory(c)}>
+                          <Text style={[styles.chipText, category === c && styles.chipTextActive]}>{c}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
                 </View>
 
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Mode of Attendance *</Text>
-                  <View style={styles.radioGroup}>
-                    {['Day Scholar', 'Day Boarding', 'Regular Full-Time'].map((mode) => (
+                <View style={styles.row2}>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Blood Group</Text>
+                    <TextInput style={[styles.input, webNoOutline]} placeholder="e.g. O+" value={bloodGroup} onChangeText={setBloodGroup} />
+                  </View>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Nationality</Text>
+                    <TextInput style={[styles.input, webNoOutline]} placeholder="Indian" value={nationality} onChangeText={setNationality} />
+                  </View>
+                </View>
+
+                <View>
+                  <Text style={styles.label}>Residential Address *</Text>
+                  <TextInput style={[styles.input, webNoOutline]} placeholder="House no, street, city, PIN" value={address} onChangeText={setAddress} />
+                </View>
+              </View>
+            )}
+
+            {/* STEP 2: PROGRAMME */}
+            {currentStep === 2 && (
+              <View style={styles.stepBody}>
+                <Text style={styles.title}>Apply Step 2: Programme</Text>
+                <Text style={styles.subtitle}>Choose the level you are applying for. Your next steps adapt automatically.</Text>
+
+                <View style={styles.levelGrid}>
+                  {LEVEL_CARDS.map((lv) => {
+                    const active = lv.typeIdx === 0 ? typeIdx === 0 && stage === lv.key : typeIdx === lv.typeIdx;
+                    return (
                       <TouchableOpacity
-                        key={mode}
-                        style={[styles.radioPill, s2Mode === mode && styles.radioPillActive, errors.s2Mode && styles.inputError]}
+                        key={lv.key}
+                        style={[styles.levelCard, active && styles.levelCardActive, webNoOutline]}
                         onPress={() => {
-                          setS2Mode(mode);
-                          clearError('s2Mode');
+                          setTypeIdx(lv.typeIdx);
+                          setStage(lv.typeIdx === 0 ? lv.key : null);
+                          setCls(null);
+                          setBoard(null);
+                          setLangOrStream(null);
+                          setEntryType('Regular');
                         }}
                       >
-                        <Text style={[styles.radioText, s2Mode === mode && styles.radioTextActive]}>
-                          {mode}
-                        </Text>
+                        <Text style={styles.levelIcon}>{lv.icon}</Text>
+                        <Text style={styles.levelTitle}>{lv.title}</Text>
+                        <Text style={styles.levelDesc}>{lv.desc}</Text>
+                        {active ? <Text style={styles.levelSel}>✓ Selected</Text> : null}
                       </TouchableOpacity>
-                    ))}
-                  </View>
-                  {errors.s2Mode && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s2Mode}</Text>
-                  )}
+                    );
+                  })}
                 </View>
-              </View>
 
-              {/* Seats, eligibility and fee info banner */}
-              <View style={styles.bannerInfoBox}>
-                <Text style={styles.bannerInfoTitle}>📊 Programme Overview</Text>
-                <Text style={styles.bannerInfoText}>
-                  {s2Type === 'COLLEGE'
-                    ? 'College & University selected — proceed to Step 3 to choose your Department & Degree Course (UG / PG).'
-                    : 'School Education selected — proceed to Step 3 to choose your Affiliated Board & Class.'}
-                </Text>
-              </View>
-
-              <View style={styles.btnRow}>
-                <TouchableOpacity
-                  style={[styles.primaryBtn, loading && styles.disabledBtn]}
-                  onPress={handleStep2Submit}
-                  disabled={loading}
-                >
-                  {loading ? (
-                    <ActivityIndicator color={colors.textInverse} />
-                  ) : (
-                    <Text style={styles.primaryBtnText}>
-                      {s2Type === 'COLLEGE' ? 'Next ➜ Department Selection' : 'Next ➜ Board & Class Selection'}
-                    </Text>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.secondaryBtn} onPress={() => setCurrentStep(1)}>
-                  <Text style={styles.secondaryBtnText}>Back</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {/* ========================================================================= */}
-          {/* STEP 3: BOARD SELECTION (SCHOOL) OR DEPARTMENT SELECTION (COLLEGE) */}
-          {/* ========================================================================= */}
-          {currentStep === 3 && (
-            <View style={styles.stepCard}>
-              {s2Type === 'COLLEGE' ? (
-                <>
-                  <View style={styles.stepHeader}>
-                    <Text style={styles.stepTitle}>Apply Step 3: College Department Selection</Text>
-                    <Text style={styles.stepSubtitle}>
-                      Choose your academic department for {s2Class || 'your undergraduate degree'} (seats & annual tuition shown below).
-                    </Text>
-                  </View>
-
-                  <View style={styles.boardCardsGrid}>
-                    {(branchConfig?.syllabi?.some((s: any) => s.institutionType === 'COLLEGE' && s.isEnabled)
-                      ? branchConfig.syllabi
-                          .filter((s: any) => s.institutionType === 'COLLEGE' && s.isEnabled)
-                          .map((s: any) => {
-                            const matched = collegeDepartments.find(
-                              (d) =>
-                                d.name.toLowerCase().includes(s.name.toLowerCase()) ||
-                                s.name.toLowerCase().includes(d.id.toLowerCase())
-                            );
-                            const branchCourse = (branchConfig.gradesOrCourses || []).find(
-                              (g: any) => g.institutionType === 'COLLEGE'
-                            );
-                            const branchFee = (branchConfig.feeStructures || []).find(
-                              (f: any) => f.gradeOrCourse === branchCourse?.name
-                            ) || branchConfig.feeStructures?.[0];
-                            return (
-                              matched || {
-                                id: s.id,
-                                name: s.name,
-                                degree: branchCourse?.name || s.name,
-                                seatsLeft: branchCourse?.seatCapacity || 40,
-                                annualFee: branchFee ? `₹${Number(branchFee.tuitionFee).toLocaleString('en-IN')}` : '₹1,25,000',
-                                badge: `${branchCourse?.seatCapacity || 40} Seats Left`,
-                                badgeTone: 'green',
-                                highlights: [`Configured for ${branchConfig.name}`]
-                              }
-                            );
-                          })
-                      : collegeDepartments
-                    ).map((dept: any) => {
-                      const isSelected = s3Department === dept.name;
-                      return (
+                {typeIdx !== null && (
+                  <>
+                    <Text style={styles.label}>{typeIdx >= 2 ? 'Course *' : 'Class *'}</Text>
+                    <View style={styles.chipRow}>
+                      {(typeIdx === 0 ? STAGE_CLASSES[stage || 'Primary'] || [] : COURSE_LIST[typeIdx] || []).map((c) => (
                         <TouchableOpacity
-                          key={dept.id}
-                          style={[
-                            styles.boardCard,
-                            isSelected && styles.boardCardActive,
-                            errors.s3Department && styles.inputError
-                          ]}
+                          key={c}
+                          style={[styles.chip, cls === c && styles.chipActive, webNoOutline]}
                           onPress={() => {
-                            setS3Department(dept.name);
-                            setS2Class(dept.degree);
-                            setS4SelectedElective('');
-                            clearError('s3Department');
+                            setCls(c);
+                            if (typeIdx >= 2 && c !== 'B.Tech' && c !== 'B.E.') setEntryType('Regular');
                           }}
-                          activeOpacity={0.9}
                         >
-                          <View style={styles.boardTopRow}>
-                            <Text style={styles.boardPill}>{dept.degree}</Text>
-                            <View style={dept.badgeTone === 'amber' ? styles.seatBadgeAmber : styles.seatBadgeGreen}>
-                              <Text style={dept.badgeTone === 'amber' ? styles.seatBadgeTextAmber : styles.seatBadgeTextGreen}>
-                                {dept.badge}
-                              </Text>
-                            </View>
+                          <Text style={[styles.chipText, cls === c && styles.chipTextActive]}>{c}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+
+                    <Text style={styles.label}>Entry type *</Text>
+                    <View style={styles.chipRow}>
+                      {(typeIdx >= 2
+                        ? cls === 'B.Tech' || cls === 'B.E.'
+                          ? (['Regular', 'Lateral entry'] as const)
+                          : (['Regular'] as const)
+                        : (['Regular', 'Mid-year transfer'] as const)
+                      ).map((et) => (
+                        <TouchableOpacity
+                          key={et}
+                          style={[styles.chip, entryType === et && styles.chipActive, webNoOutline]}
+                          onPress={() => setEntryType(et)}
+                        >
+                          <Text style={[styles.chipText, entryType === et && styles.chipTextActive]}>{et}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    {typeIdx >= 2 && cls !== 'B.Tech' && cls !== 'B.E.' ? (
+                      <Text style={styles.helperText}>Lateral entry is available for B.Tech and B.E. only (joining Year 2 / Semester 3).</Text>
+                    ) : null}
+
+                    {entryType === 'Lateral entry' && (
+                      <View style={styles.subBox}>
+                        <Text style={styles.subBoxTitle}>↪ Lateral Entry Compulsory Details (Year 2 / Semester 3)</Text>
+                        <View style={styles.row2}>
+                          <View style={styles.col}>
+                            <Text style={styles.label}>Coming From * (Previous College / Polytechnic)</Text>
+                            <TextInput style={[styles.input, webNoOutline]} placeholder="Previous polytechnic / college" value={comingFrom} onChangeText={setComingFrom} />
                           </View>
-                          <Text style={styles.boardName}>{dept.name}</Text>
-                          {dept.highlights.map((hl, idx) => (
-                            <Text key={idx} style={styles.boardSpecs}>• {hl}</Text>
-                          ))}
-                          <Text style={styles.boardSpecs}>• Annual Fee: {dept.annualFee}</Text>
-                        </TouchableOpacity>
-                      );
-                    })}
-                  </View>
-
-                  {errors.s3Department && (
-                    <Text style={[styles.inlineErrorText, { marginBottom: 10 }]}>⚠️ {errors.s3Department}</Text>
-                  )}
-
-                  <View style={styles.btnRow}>
-                    <TouchableOpacity
-                      style={[styles.primaryBtn, loading && styles.disabledBtn]}
-                      onPress={handleStep3Submit}
-                      disabled={loading}
-                    >
-                      {loading ? (
-                        <ActivityIndicator color={colors.textInverse} />
-                      ) : (
-                        <Text style={styles.primaryBtnText}>Next ➜ Course & Electives</Text>
-                      )}
-                    </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.secondaryBtn} onPress={() => setCurrentStep(2)}>
-                      <Text style={styles.secondaryBtnText}>Back ➜ Programme</Text>
-                    </TouchableOpacity>
-                  </View>
-                </>
-              ) : (
-                <>
-                  <View style={styles.stepHeader}>
-                    <Text style={styles.stepTitle}>Apply Step 3: Board Selection</Text>
-                    <Text style={styles.stepSubtitle}>
-                      Choose your affiliated board. Cards show only boards enabled for your chosen class ({s2Class}).
-                    </Text>
-                  </View>
-
-                  {/* Dynamic Branch-Filtered School Board Cards */}
-                  <View style={styles.boardCardsGrid}>
-                    {(() => {
-                      const enabledSchoolBoards = (branchConfig?.syllabi || [])
-                        .filter((s: any) => s.institutionType === 'SCHOOL' && s.isEnabled)
-                        .map((s: any) => String(s.name).toUpperCase());
-                      const showBoard = (key: string) =>
-                        !branchConfig || enabledSchoolBoards.length === 0 || enabledSchoolBoards.some((b: string) => b.includes(key));
-                      const branchSeats = (branchConfig?.gradesOrCourses || [])
-                        .filter((g: any) => g.institutionType === 'SCHOOL')
-                        .reduce((sum: number, g: any) => sum + (g.seatCapacity || 0), 0);
-                      const branchFee = branchConfig?.feeStructures?.[0]?.tuitionFee;
-                      const formattedFee = branchFee ? `₹${Number(branchFee).toLocaleString('en-IN')}` : null;
-
-                      return (
-                        <>
-                    {/* CBSE */}
-                    {showBoard('CBSE') && (
-                    <TouchableOpacity
-                      style={[styles.boardCard, s3Board === 'CBSE' && styles.boardCardActive, errors.s3Board && styles.inputError]}
-                      onPress={() => {
-                        setS3Board('CBSE');
-                        clearError('s3Board');
-                        clearError('s3Waitlist');
-                      }}
-                      activeOpacity={0.9}
-                    >
-                      <View style={styles.boardTopRow}>
-                        <Text style={styles.boardPill}>CBSE</Text>
-                        <View style={styles.seatBadgeGreen}>
-                          <Text style={styles.seatBadgeTextGreen}>{branchSeats > 0 ? `${branchSeats} Seats Left` : '34 Seats Left'}</Text>
+                          <View style={styles.col}>
+                            <Text style={styles.label}>Last Completed Class / Year / Semester *</Text>
+                            <TextInput style={[styles.input, webNoOutline]} placeholder="e.g. Diploma Sem 6" value={lastCompletedYear} onChangeText={setLastCompletedYear} />
+                          </View>
+                        </View>
+                        <View style={styles.row2}>
+                          <View style={styles.col}>
+                            <Text style={styles.label}>Previous Technical Course Registration Number *</Text>
+                            <TextInput style={[styles.input, webNoOutline]} placeholder="e.g. 21CS045" value={previousTechRegNo} onChangeText={setPreviousTechRegNo} />
+                          </View>
+                          <View style={styles.col}>
+                            <Text style={styles.label}>Public Exam Registration Number (e.g., DCET) *</Text>
+                            <TextInput style={[styles.input, webNoOutline]} placeholder="e.g. DCET-2026-8812" value={publicExamRegNo} onChangeText={setPublicExamRegNo} />
+                          </View>
                         </View>
                       </View>
-                      <Text style={styles.boardName}>Central Board of Secondary Education</Text>
-                      <Text style={styles.boardSpecs}>• Classes: Nursery to Grade 12</Text>
-                      <Text style={styles.boardSpecs}>• Medium: English</Text>
-                      <Text style={styles.boardSpecs}>• Annual Fee: {formattedFee || '₹85,000'}</Text>
-                      <TouchableOpacity
-                        style={styles.viewCurriculumBtn}
-                        onPress={() => {
-                          setPreviewBoardKey('CBSE');
-                          setCurriculumModalOpen(true);
-                        }}
-                      >
-                        <Text style={styles.viewCurriculumText}>📖 View CBSE Curriculum & Books ➜</Text>
-                      </TouchableOpacity>
-                    </TouchableOpacity>
                     )}
 
-                    {/* ICSE / ISC */}
-                    {showBoard('ICSE') && (
-                    <TouchableOpacity
-                      style={[styles.boardCard, s3Board === 'ICSE_ISC' && styles.boardCardActive, errors.s3Board && styles.inputError]}
-                      onPress={() => {
-                        setS3Board('ICSE_ISC');
-                        clearError('s3Board');
-                        clearError('s3Waitlist');
-                      }}
-                      activeOpacity={0.9}
-                    >
-                      <View style={styles.boardTopRow}>
-                        <Text style={styles.boardPill}>ICSE / ISC</Text>
-                        <View style={styles.seatBadgeAmber}>
-                          <Text style={styles.seatBadgeTextAmber}>{branchSeats > 0 ? `${branchSeats} Seats Left` : '8 Seats Left'}</Text>
-                        </View>
+                    <View style={styles.row2}>
+                      <View style={styles.col}>
+                        <Text style={styles.label}>Academic year *</Text>
+                        <TextInput style={[styles.input, webNoOutline]} value={academicYear} onChangeText={setAcademicYear} />
                       </View>
-                      <Text style={styles.boardName}>Council for Indian School Certificate</Text>
-                      <Text style={styles.boardSpecs}>• Classes: Grade 1 to 12</Text>
-                      <Text style={styles.boardSpecs}>• Medium: English</Text>
-                      <Text style={styles.boardSpecs}>• Annual Fee: {formattedFee || '₹1,10,000'}</Text>
-                      <TouchableOpacity
-                        style={styles.viewCurriculumBtn}
-                        onPress={() => {
-                          setPreviewBoardKey('ICSE_ISC');
-                          setCurriculumModalOpen(true);
-                        }}
-                      >
-                        <Text style={styles.viewCurriculumText}>📖 View ICSE Curriculum & Books ➜</Text>
-                      </TouchableOpacity>
-                    </TouchableOpacity>
-                    )}
-
-                    {/* State Board */}
-                    {showBoard('STATE') && (
-                    <TouchableOpacity
-                      style={[styles.boardCard, s3Board === 'STATE' && styles.boardCardActive, errors.s3Board && styles.inputError]}
-                      onPress={() => {
-                        setS3Board('STATE');
-                        clearError('s3Board');
-                      }}
-                      activeOpacity={0.9}
-                    >
-                      <View style={styles.boardTopRow}>
-                        <Text style={styles.boardPill}>State Board</Text>
-                        <View style={styles.seatBadgeRed}>
-                          <Text style={styles.seatBadgeTextRed}>Waitlist Only</Text>
+                      {typeIdx >= 2 && (
+                        <View style={styles.col}>
+                          <Text style={styles.label}>Mode of Attendance *</Text>
+                          <View style={styles.chipRow}>
+                            {(['Regular Full-Time', 'Part-Time', 'Online'] as const).map((m) => (
+                              <TouchableOpacity
+                                key={m}
+                                style={[styles.chip, attendanceMode === m && styles.chipActive, webNoOutline]}
+                                onPress={() => setAttendanceMode(m)}
+                              >
+                                <Text style={[styles.chipText, attendanceMode === m && styles.chipTextActive]}>{m}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
                         </View>
-                      </View>
-                      <Text style={styles.boardName}>Karnataka State Education Board</Text>
-                      <Text style={styles.boardSpecs}>• Classes: Grade 1 to 10</Text>
-                      <Text style={styles.boardSpecs}>• Medium: English / Kannada</Text>
-                      <Text style={styles.boardSpecs}>• Annual Fee: {formattedFee || '₹48,000'}</Text>
-                      <TouchableOpacity
-                        style={styles.viewCurriculumBtn}
-                        onPress={() => {
-                          setPreviewBoardKey('STATE');
-                          setCurriculumModalOpen(true);
-                        }}
-                      >
-                        <Text style={styles.viewCurriculumText}>📖 View State Curriculum & Books ➜</Text>
-                      </TouchableOpacity>
-                    </TouchableOpacity>
-                    )}
-                        </>
-                      );
-                    })()}
-                  </View>
-
-                  {errors.s3Board && (
-                    <Text style={[styles.inlineErrorText, { marginBottom: 10 }]}>⚠️ {errors.s3Board}</Text>
-                  )}
-
-                  {/* State Board Waitlist Confirmation Checkbox */}
-                  {s3Board === 'STATE' && (
-                    <View style={styles.waitlistBox}>
-                      <TouchableOpacity
-                        style={styles.waitlistRow}
-                        onPress={() => {
-                          setS3WaitlistConfirmed(!s3WaitlistConfirmed);
-                          clearError('s3Waitlist');
-                        }}
-                      >
-                        <View style={[styles.checkboxBox, s3WaitlistConfirmed && styles.checkboxBoxChecked]}>
-                          {s3WaitlistConfirmed && <Text style={styles.checkboxCheck}>✓</Text>}
-                        </View>
-                        <Text style={styles.waitlistLabel}>
-                          I understand that State Board admission for 2026–2027 is subject to waitlist clearance, and I confirm waitlist opt-in to proceed.
-                        </Text>
-                      </TouchableOpacity>
-                      {errors.s3Waitlist && (
-                        <Text style={[styles.inlineErrorText, { marginTop: 8 }]}>⚠️ {errors.s3Waitlist}</Text>
                       )}
                     </View>
-                  )}
 
-                  <View style={styles.btnRow}>
-                    <TouchableOpacity
-                      style={[styles.primaryBtn, loading && styles.disabledBtn]}
-                      onPress={handleStep3Submit}
-                      disabled={loading}
-                    >
-                      {loading ? (
-                        <ActivityIndicator color={colors.textInverse} />
-                      ) : (
-                        <Text style={styles.primaryBtnText}>Next ➜ Curriculum & Subjects</Text>
-                      )}
-                    </TouchableOpacity>
-
-                    <TouchableOpacity style={styles.secondaryBtn} onPress={() => setCurrentStep(2)}>
-                      <Text style={styles.secondaryBtnText}>Back ➜ Programme</Text>
-                    </TouchableOpacity>
-                  </View>
-                </>
-              )}
-            </View>
-          )}
-
-          {/* ========================================================================= */}
-          {/* STEP 4: CURRICULUM & SUBJECTS (SCHOOL) OR COURSE & SEMESTER SUBJECTS (COLLEGE) */}
-          {/* ========================================================================= */}
-          {currentStep === 4 && (
-            <View style={styles.stepCard}>
-              <View style={styles.stepHeader}>
-                <Text style={styles.stepTitle}>
-                  {s2Type === 'COLLEGE'
-                    ? 'Apply Step 4: Course & Semester Subjects'
-                    : 'Apply Step 4: Curriculum & Subjects'}
-                </Text>
-                <Text style={styles.stepSubtitle}>
-                  {s2Type === 'COLLEGE'
-                    ? `Degree Programme: ${s4SubjectsData?.degree || s2Class} • ${s3Department || 'Selected Department'}`
-                    : `Subjects dynamically loaded for ${s2Class} under ${s3Board.replace('_', ' / ')}.`}
-                </Text>
-              </View>
-
-              {/* Branch-Configured Class / Course Selector */}
-              {branchConfig?.gradesOrCourses?.some((g: any) => g.institutionType === s2Type) && (
-                <View style={styles.subjectBox}>
-                  <Text style={styles.subjectBoxTitle}>
-                    🏫 Available {s2Type === 'COLLEGE' ? 'Degree Courses' : 'Classes'} at {branchConfig.name}
-                  </Text>
-                  <View style={styles.radioGroup}>
-                    {branchConfig.gradesOrCourses
-                      .filter((g: any) => g.institutionType === s2Type)
-                      .map((g: any) => (
-                        <TouchableOpacity
-                          key={g.id}
-                          style={[styles.radioPill, s2Class === g.name && styles.radioPillActive]}
-                          onPress={() => setS2Class(g.name)}
-                        >
-                          <Text style={[styles.radioText, s2Class === g.name && styles.radioTextActive]}>
-                            {g.name} ({g.seatCapacity} seats)
-                          </Text>
-                        </TouchableOpacity>
-                      ))}
-                  </View>
-                </View>
-              )}
-
-              {/* Compulsory / Core Semester Subjects */}
-              <View style={styles.subjectBox}>
-                <Text style={styles.subjectBoxTitle}>
-                  {s2Type === 'COLLEGE' ? '🎓 Core Semester Papers (Mandatory)' : '📚 Core Compulsory Subjects'}
-                </Text>
-                <View style={styles.subjectChipsRow}>
-                  {(() => {
-                    const branchMatchedSubjects = (branchConfig?.subjects || [])
-                      .filter((sub: any) => !s2Class || sub.gradeOrCourse === s2Class)
-                      .map((sub: any) => sub.name);
-                    const list = branchMatchedSubjects.length > 0
-                      ? branchMatchedSubjects
-                      : (s4SubjectsData?.compulsory || [
-                          'English Language & Literature',
-                          'Mathematics Standard',
-                          'Science (Physics, Chemistry, Biology)',
-                          'Social Science',
-                          'Information Technology & AI'
-                        ]);
-                    return list.map((subj: string, i: number) => (
-                      <View key={i} style={styles.subjectBadge}>
-                        <Text style={styles.subjectBadgeText}>✓ {subj}</Text>
+                    {/* New Accommodation & Transportation Card */}
+                    <View style={styles.subBox}>
+                      <Text style={styles.subBoxTitle}>🏨 Accommodation & Transportation</Text>
+                      <View style={styles.row2}>
+                        <View style={styles.col}>
+                          <Text style={styles.label}>Hostel / Residential Required? *</Text>
+                          <View style={styles.chipRow}>
+                            {[true, false].map((val) => (
+                              <TouchableOpacity
+                                key={`h-${String(val)}`}
+                                style={[styles.chip, hostelRequired === val && styles.chipActive, webNoOutline]}
+                                onPress={() => setHostelRequired(val)}
+                              >
+                                <Text style={[styles.chipText, hostelRequired === val && styles.chipTextActive]}>{val ? 'Yes' : 'No'}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        </View>
+                        <View style={styles.col}>
+                          <Text style={styles.label}>Transportation Required? *</Text>
+                          <View style={styles.chipRow}>
+                            {[true, false].map((val) => (
+                              <TouchableOpacity
+                                key={`t-${String(val)}`}
+                                style={[styles.chip, transportRequired === val && styles.chipActive, webNoOutline]}
+                                onPress={() => setTransportRequired(val)}
+                              >
+                                <Text style={[styles.chipText, transportRequired === val && styles.chipTextActive]}>{val ? 'Yes' : 'No'}</Text>
+                              </TouchableOpacity>
+                            ))}
+                          </View>
+                        </View>
                       </View>
-                    ));
-                  })()}
-                </View>
-              </View>
-
-              {/* College Elective Specializations */}
-              {s2Type === 'COLLEGE' && s4SubjectsData?.electives && (
-                <View style={styles.subjectBox}>
-                  <Text style={styles.subjectBoxTitle}>⚡ Select Elective Specialization Track *</Text>
-                  <View style={styles.radioGroup}>
-                    {s4SubjectsData.electives.map((elec: string) => (
-                      <TouchableOpacity
-                        key={elec}
-                        style={[
-                          styles.radioPill,
-                          s4SelectedElective === elec && styles.radioPillActive,
-                          errors.s4SelectedElective && styles.inputError
-                        ]}
-                        onPress={() => {
-                          setS4SelectedElective(elec);
-                          clearError('s4SelectedElective');
-                        }}
-                      >
-                        <Text style={[styles.radioText, s4SelectedElective === elec && styles.radioTextActive]}>
-                          {elec}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  {errors.s4SelectedElective && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s4SelectedElective}</Text>
-                  )}
-                </View>
-              )}
-
-              {/* Language Choice (Classes 6 to 10) */}
-              {s2Type !== 'COLLEGE' && s4SubjectsData?.languageChoices && (
-                <View style={styles.subjectBox}>
-                  <Text style={styles.subjectBoxTitle}>🌐 Select Second Language Choice *</Text>
-                  <View style={styles.radioGroup}>
-                    {s4SubjectsData.languageChoices.map((lang: string) => (
-                      <TouchableOpacity
-                        key={lang}
-                        style={[styles.radioPill, s4SelectedLanguage === lang && styles.radioPillActive, errors.s4SelectedLanguage && styles.inputError]}
-                        onPress={() => {
-                          setS4SelectedLanguage(lang);
-                          clearError('s4SelectedLanguage');
-                        }}
-                      >
-                        <Text style={[styles.radioText, s4SelectedLanguage === lang && styles.radioTextActive]}>
-                          {lang}
-                        </Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  {errors.s4SelectedLanguage && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s4SelectedLanguage}</Text>
-                  )}
-                </View>
-              )}
-
-              {/* Stream combinations (Classes 11 & 12) */}
-              {s2Type !== 'COLLEGE' && s4SubjectsData?.streams && (
-                <View style={styles.subjectBox}>
-                  <Text style={styles.subjectBoxTitle}>🔬 Select Senior Secondary Stream & Electives *</Text>
-                  {s4SubjectsData.streams.map((stream: any) => (
-                    <TouchableOpacity
-                      key={stream.id}
-                      style={[styles.streamCard, s4SelectedStream === stream.id && styles.streamCardActive, errors.s4SelectedStream && styles.inputError]}
-                      onPress={() => {
-                        setS4SelectedStream(stream.id);
-                        clearError('s4SelectedStream');
-                      }}
-                    >
-                      <Text style={styles.streamName}>{stream.name}</Text>
-                      <Text style={styles.streamSubjects}>{stream.compulsory.join(' • ')}</Text>
-                    </TouchableOpacity>
-                  ))}
-                  {errors.s4SelectedStream && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s4SelectedStream}</Text>
-                  )}
-                </View>
-              )}
-
-              {/* Action buttons */}
-              <View style={styles.syllabusActionRow}>
-                <TouchableOpacity
-                  style={styles.downloadSyllabusBtn}
-                  onPress={() => Alert.alert('Download Syllabus', 'Syllabus PDF downloaded successfully (2026 Edition).')}
-                >
-                  <Text style={styles.downloadSyllabusText}>📥 Download Syllabus PDF</Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.downloadSyllabusBtn}
-                  onPress={() => Alert.alert('Prescribed Textbooks', 'Authorized booklist & semester reading guide saved to device.')}
-                >
-                  <Text style={styles.downloadSyllabusText}>📚 Prescribed Textbook List</Text>
-                </TouchableOpacity>
-              </View>
-
-              <View style={styles.btnRow}>
-                <TouchableOpacity
-                  style={[styles.primaryBtn, loading && styles.disabledBtn]}
-                  onPress={handleStep4Submit}
-                  disabled={loading}
-                >
-                  {loading ? (
-                    <ActivityIndicator color={colors.textInverse} />
-                  ) : (
-                    <Text style={styles.primaryBtnText}>Next ➜ Student Details</Text>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.secondaryBtn} onPress={() => setCurrentStep(3)}>
-                  <Text style={styles.secondaryBtnText}>
-                    {s2Type === 'COLLEGE' ? 'Back ➜ Department Selection' : 'Back ➜ Board Selection'}
-                  </Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {/* ========================================================================= */}
-          {/* STEP 5: STUDENT DETAILS */}
-          {/* ========================================================================= */}
-          {currentStep === 5 && (
-            <View style={styles.stepCard}>
-              <View style={styles.stepHeader}>
-                <Text style={styles.stepTitle}>Apply Step 5: Student Details</Text>
-                <Text style={styles.stepSubtitle}>
-                  Enter the student's personal identification, demographic and residential details.
-                </Text>
-              </View>
-
-              <View style={styles.formGrid}>
-                <View style={styles.colThird}>
-                  <Text style={styles.label}>First Name *</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s5FirstName && styles.inputError]}
-                    placeholder="Enter first name"
-                    placeholderTextColor={colors.textMuted}
-                    value={s5FirstName}
-                    onChangeText={(val) => {
-                      setS5FirstName(val);
-                      clearError('s5FirstName');
-                    }}
-                  />
-                  {errors.s5FirstName && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s5FirstName}</Text>
-                  )}
-                </View>
-
-                <View style={styles.colThird}>
-                  <Text style={styles.label}>Middle Name</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="Optional"
-                    placeholderTextColor={colors.textMuted}
-                    value={s5MiddleName}
-                    onChangeText={setS5MiddleName}
-                  />
-                </View>
-
-                <View style={styles.colThird}>
-                  <Text style={styles.label}>Last Name *</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s5LastName && styles.inputError]}
-                    placeholder="Enter last name"
-                    placeholderTextColor={colors.textMuted}
-                    value={s5LastName}
-                    onChangeText={(val) => {
-                      setS5LastName(val);
-                      clearError('s5LastName');
-                    }}
-                  />
-                  {errors.s5LastName && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s5LastName}</Text>
-                  )}
-                </View>
-              </View>
-
-              <View style={styles.formGrid}>
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Date of Birth *</Text>
-                  {Platform.OS === 'web' ? (
-                    <View
-                      style={[
-                        styles.datePickerWrapper,
-                        (errors.s5Dob || !s5AgeValidation.valid) && styles.inputError
-                      ]}
-                    >
-                      <Text style={styles.datePickerIcon}>📅</Text>
-                      <input
-                        type="date"
-                        id="s5Dob-picker"
-                        name="dateOfBirth"
-                        max={new Date().toISOString().split('T')[0]}
-                        value={s5Dob}
-                        onChange={(e: any) => {
-                          const val = e.target.value;
-                          setS5Dob(val);
-                          clearError('s5Dob');
-                        }}
-                        style={{
-                          flex: 1,
-                          border: 'none',
-                          outline: 'none',
-                          fontSize: '14px',
-                          color: s5Dob ? colors.textPrimary : colors.textMuted,
-                          backgroundColor: 'transparent',
-                          fontFamily: 'inherit',
-                          cursor: 'pointer',
-                          padding: '3px 0'
-                        }}
-                      />
                     </View>
-                  ) : (
-                    <TextInput
-                      style={[
-                        styles.textInput,
-                        (errors.s5Dob || !s5AgeValidation.valid) && styles.inputError
-                      ]}
-                      placeholder="YYYY-MM-DD"
-                      placeholderTextColor={colors.textMuted}
-                      value={s5Dob}
-                      onChangeText={(val) => {
-                        setS5Dob(val);
-                        clearError('s5Dob');
-                      }}
-                    />
-                  )}
-                  {errors.s5Dob ? (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s5Dob}</Text>
-                  ) : s5Dob ? (
-                    s5AgeValidation.valid ? (
-                      <Text style={styles.validationSuccess}>
-                        ✓ Age eligible: Calculated {s5AgeValidation.age} years as of June 1, 2026.
-                      </Text>
-                    ) : (
-                      <Text style={styles.validationError}>
-                        ⚠️ {s5AgeValidation.message}
-                      </Text>
-                    )
-                  ) : (
-                    <Text style={styles.fieldHint}>Select Date of Birth via calendar picker</Text>
-                  )}
-                </View>
-              </View>
-
-              <View style={styles.formGrid}>
-                <View style={styles.colThird}>
-                  <Text style={styles.label}>Gender *</Text>
-                  <View style={styles.radioGroup}>
-                    {['Male', 'Female', 'Other'].map(g => (
-                      <TouchableOpacity
-                        key={g}
-                        style={[styles.radioPill, s5Gender === g && styles.radioPillActive, errors.s5Gender && styles.inputError]}
-                        onPress={() => {
-                          setS5Gender(g);
-                          clearError('s5Gender');
-                        }}
-                      >
-                        <Text style={[styles.radioText, s5Gender === g && styles.radioTextActive]}>{g}</Text>
-                      </TouchableOpacity>
-                    ))}
-                  </View>
-                  {errors.s5Gender && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s5Gender}</Text>
-                  )}
-                </View>
-
-                <View style={styles.colThird}>
-                  <Text style={styles.label}>Blood Group *</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s5BloodGroup && styles.inputError]}
-                    placeholder="e.g. O+, A+, B+"
-                    placeholderTextColor={colors.textMuted}
-                    value={s5BloodGroup}
-                    onChangeText={(val) => {
-                      setS5BloodGroup(val);
-                      clearError('s5BloodGroup');
-                    }}
-                  />
-                  {errors.s5BloodGroup && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s5BloodGroup}</Text>
-                  )}
-                </View>
-
-                <View style={styles.colThird}>
-                  <Text style={styles.label}>Nationality *</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s5Nationality && styles.inputError]}
-                    placeholder="e.g. Indian"
-                    placeholderTextColor={colors.textMuted}
-                    value={s5Nationality}
-                    onChangeText={(val) => {
-                      setS5Nationality(val);
-                      clearError('s5Nationality');
-                    }}
-                  />
-                  {errors.s5Nationality && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s5Nationality}</Text>
-                  )}
-                </View>
-              </View>
-
-              <View style={styles.formGrid}>
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Category *</Text>
-                  {Platform.OS === 'web' ? (
-                    <View style={[styles.selectWrapper, errors.s5Category && styles.inputError]}>
-                      <select
-                        id="s5Category-select"
-                        value={s5Category}
-                        onChange={(e: any) => {
-                          setS5Category(e.target.value);
-                          clearError('s5Category');
-                        }}
-                        style={{
-                          width: '100%',
-                          padding: '12px 14px',
-                          fontSize: '14px',
-                          color: s5Category ? colors.textPrimary : colors.textMuted,
-                          backgroundColor: colors.bgSurface,
-                          border: 'none',
-                          outline: 'none',
-                          fontFamily: 'inherit',
-                          cursor: 'pointer',
-                          borderRadius: borderRadius.md
-                        }}
-                      >
-                        <option value="">Select Category...</option>
-                        <option value="General (GEN)">General (GEN)</option>
-                        <option value="OBC">OBC</option>
-                        <option value="SC">SC</option>
-                        <option value="ST">ST</option>
-                      </select>
-                    </View>
-                  ) : (
-                    <View style={[styles.radioGroup, errors.s5Category && styles.inputError]}>
-                      {['General (GEN)', 'OBC', 'SC', 'ST'].map((cat) => (
-                        <TouchableOpacity
-                          key={cat}
-                          style={[styles.radioPill, s5Category === cat && styles.radioPillActive]}
-                          onPress={() => {
-                            setS5Category(cat);
-                            clearError('s5Category');
-                          }}
-                        >
-                          <Text style={[styles.radioText, s5Category === cat && styles.radioTextActive]}>{cat}</Text>
-                        </TouchableOpacity>
-                      ))}
-                    </View>
-                  )}
-                  {errors.s5Category && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s5Category}</Text>
-                  )}
-                </View>
-
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Aadhaar Number (12 Digits) *</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s5IdNumber && styles.inputError]}
-                    placeholder="12-digit Aadhaar number"
-                    placeholderTextColor={colors.textMuted}
-                    keyboardType="number-pad"
-                    inputMode="numeric"
-                    maxLength={12}
-                    value={s5IdNumber}
-                    onChangeText={(val) => {
-                      const cleaned = val.replace(/\D/g, '').slice(0, 12);
-                      setS5IdNumber(cleaned);
-                      clearError('s5IdNumber');
-                    }}
-                  />
-                  {errors.s5IdNumber && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s5IdNumber}</Text>
-                  )}
-                </View>
-              </View>
-
-              <View style={styles.inputGroup}>
-                <Text style={styles.label}>Residential Address *</Text>
-                <TextInput
-                  style={[styles.textInput, { height: 70 }, errors.s5Address && styles.inputError]}
-                  placeholder="Door No, Street Name, City, State, Pincode"
-                  placeholderTextColor={colors.textMuted}
-                  multiline
-                  value={s5Address}
-                  onChangeText={(val) => {
-                    setS5Address(val);
-                    clearError('s5Address');
-                  }}
-                />
-                {errors.s5Address && (
-                  <Text style={styles.inlineErrorText}>⚠️ {errors.s5Address}</Text>
+                  </>
                 )}
               </View>
+            )}
 
-              <View style={styles.btnRow}>
-                <TouchableOpacity
-                  style={[styles.primaryBtn, loading && styles.disabledBtn]}
-                  onPress={handleStep5Submit}
-                  disabled={loading}
-                >
-                  {loading ? (
-                    <ActivityIndicator color={colors.textInverse} />
-                  ) : (
-                    <Text style={styles.primaryBtnText}>Next ➜ Parent / Guardian</Text>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.secondaryBtn}
-                  onPress={() => handleSaveStep(5, { firstName: s5FirstName, lastName: s5LastName, fullName: `${s5FirstName.trim()} ${s5LastName.trim()}`, dob: s5Dob }, false)}
-                >
-                  <Text style={styles.secondaryBtnText}>
-                    {savingDraft ? 'Saving Draft...' : 'Save Draft'}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.secondaryBtn} onPress={() => setCurrentStep(4)}>
-                  <Text style={styles.secondaryBtnText}>Back</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {/* ========================================================================= */}
-          {/* STEP 6: PARENT / GUARDIAN */}
-          {/* ========================================================================= */}
-          {currentStep === 6 && (
-            <View style={styles.stepCard}>
-              <View style={styles.stepHeader}>
-                <Text style={styles.stepTitle}>Apply Step 6: Parent / Guardian</Text>
-                <Text style={styles.stepSubtitle}>
-                  Provide details of father, mother, or legal guardian for official communication and verification.
+            {/* STEP 3: BOARD SELECTION */}
+            {currentStep === 3 && (
+              <View style={styles.stepBody}>
+                <Text style={styles.title}>Apply Step 3: Board Selection</Text>
+                <Text style={styles.subtitle}>
+                  Choose the affiliated board or university for {cls || 'your chosen programme'}.
                 </Text>
-              </View>
-
-              <View style={styles.formGrid}>
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Father's Full Name</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s6ParentName && styles.inputError]}
-                    placeholder="Father Name"
-                    placeholderTextColor={colors.textMuted}
-                    value={s6FatherName}
-                    onChangeText={(val) => {
-                      setS6FatherName(val);
-                      clearError('s6ParentName');
-                    }}
-                  />
-                </View>
-
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Father's Occupation</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s6ParentOccupation && styles.inputError]}
-                    placeholder="e.g. Software Architect / Business"
-                    placeholderTextColor={colors.textMuted}
-                    value={s6FatherOccupation}
-                    onChangeText={(val) => {
-                      setS6FatherOccupation(val);
-                      clearError('s6ParentOccupation');
-                    }}
-                  />
-                </View>
-              </View>
-
-              <View style={styles.formGrid}>
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Mother's Full Name</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s6ParentName && styles.inputError]}
-                    placeholder="Mother Name"
-                    placeholderTextColor={colors.textMuted}
-                    value={s6MotherName}
-                    onChangeText={(val) => {
-                      setS6MotherName(val);
-                      clearError('s6ParentName');
-                    }}
-                  />
-                </View>
-
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Mother's Occupation</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s6ParentOccupation && styles.inputError]}
-                    placeholder="e.g. Professor / Banking"
-                    placeholderTextColor={colors.textMuted}
-                    value={s6MotherOccupation}
-                    onChangeText={(val) => {
-                      setS6MotherOccupation(val);
-                      clearError('s6ParentOccupation');
-                    }}
-                  />
-                </View>
-              </View>
-
-              <View style={styles.formGrid}>
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Guardian Name (If applicable)</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="Legal guardian name"
-                    placeholderTextColor={colors.textMuted}
-                    value={s6GuardianName}
-                    onChangeText={(val) => {
-                      setS6GuardianName(val);
-                      clearError('s6ParentName');
-                    }}
-                  />
-                </View>
-
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Annual Household Income</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="e.g. 15-20 Lakhs"
-                    placeholderTextColor={colors.textMuted}
-                    value={s6AnnualIncome}
-                    onChangeText={setS6AnnualIncome}
-                  />
-                </View>
-              </View>
-
-              {errors.s6ParentName && (
-                <Text style={[styles.inlineErrorText, { marginBottom: 10 }]}>⚠️ {errors.s6ParentName}</Text>
-              )}
-              {errors.s6ParentOccupation && (
-                <Text style={[styles.inlineErrorText, { marginBottom: 10 }]}>⚠️ {errors.s6ParentOccupation}</Text>
-              )}
-
-              <View style={styles.formGrid}>
-                <View style={styles.colThird}>
-                  <Text style={styles.label}>Parent Mobile Number *</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s6ParentMobile && styles.inputError]}
-                    placeholder="10-digit mobile"
-                    placeholderTextColor={colors.textMuted}
-                    keyboardType="number-pad"
-                    inputMode="numeric"
-                    maxLength={10}
-                    value={s6ParentMobile}
-                    onChangeText={(val) => {
-                      const clean = val.replace(/\D/g, '').slice(0, 10);
-                      setS6ParentMobile(clean);
-                      clearError('s6ParentMobile');
-                    }}
-                  />
-                  {errors.s6ParentMobile && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s6ParentMobile}</Text>
-                  )}
-                </View>
-
-                <View style={styles.colThird}>
-                  <Text style={styles.label}>Parent Email Address *</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s6ParentEmail && styles.inputError]}
-                    placeholder="parent@example.com"
-                    placeholderTextColor={colors.textMuted}
-                    keyboardType="email-address"
-                    value={s6ParentEmail}
-                    onChangeText={(val) => {
-                      setS6ParentEmail(val);
-                      clearError('s6ParentEmail');
-                    }}
-                  />
-                  {errors.s6ParentEmail && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s6ParentEmail}</Text>
-                  )}
-                </View>
-
-                <View style={styles.colThird}>
-                  <Text style={styles.label}>Emergency Contact *</Text>
-                  <TextInput
-                    nativeID="emergency-contact-input"
-                    testID="emergency-contact-input"
-                    style={[styles.textInput, errors.s6EmergencyContact && styles.inputError]}
-                    placeholder="10-digit emergency number"
-                    placeholderTextColor={colors.textMuted}
-                    keyboardType="number-pad"
-                    inputMode="numeric"
-                    maxLength={10}
-                    value={s6EmergencyContact}
-                    onChangeText={(val) => {
-                      const clean = val.replace(/\D/g, '').slice(0, 10);
-                      setS6EmergencyContact(clean);
-                      clearError('s6EmergencyContact');
-                    }}
-                  />
-                  {errors.s6EmergencyContact && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s6EmergencyContact}</Text>
-                  )}
-                </View>
-              </View>
-
-              <View style={styles.btnRow}>
-                <TouchableOpacity
-                  style={[styles.primaryBtn, loading && styles.disabledBtn]}
-                  onPress={handleStep6Submit}
-                  disabled={loading}
-                >
-                  {loading ? (
-                    <ActivityIndicator color={colors.textInverse} />
-                  ) : (
-                    <Text style={styles.primaryBtnText}>Next ➜ Previous Education</Text>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.secondaryBtn}
-                  onPress={() => handleSaveStep(6, { fatherName: s6FatherName }, false)}
-                >
-                  <Text style={styles.secondaryBtnText}>
-                    {savingDraft ? 'Saving Draft...' : 'Save Draft'}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.secondaryBtn} onPress={() => setCurrentStep(5)}>
-                  <Text style={styles.secondaryBtnText}>Back</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {/* ========================================================================= */}
-          {/* STEP 7: PREVIOUS EDUCATION */}
-          {/* ========================================================================= */}
-          {currentStep === 7 && (
-            <View style={styles.stepCard}>
-              <View style={styles.stepHeader}>
-                <Text style={styles.stepTitle}>Apply Step 7: Previous Education</Text>
-                <Text style={styles.stepSubtitle}>
-                  Academic performance and transfer certificate details from your previous school or college.
-                </Text>
-              </View>
-
-              {/* NURSERY ADMISSION SKIP BANNER / TOGGLE */}
-              <View style={[styles.nurserySkipCard, (isNurseryAdmission || s7SkippedForNursery) && styles.nurserySkipCardActive]}>
-                <View style={styles.nurserySkipHeader}>
-                  <View style={{ flex: 1, minWidth: 220 }}>
-                    <Text style={styles.nurserySkipTitle}>
-                      🌱 First-Time Nursery / Pre-Primary Admission
-                    </Text>
-                    <Text style={styles.nurserySkipSubtitle}>
-                      {isNurseryAdmission
-                        ? 'Nursery / Pre-Primary class detected. Previous school history, marksheet, and TC are not required.'
-                        : 'If enrolling for early childhood / first-time schooling without previous institution history, you can skip this step.'}
-                    </Text>
-                  </View>
-                  <TouchableOpacity
-                    testID="skip-nursery-toggle"
-                    style={[
-                      styles.nurseryToggleBtn,
-                      s7SkippedForNursery && styles.nurseryToggleBtnActive
-                    ]}
-                    onPress={() => {
-                      setS7SkippedForNursery(!s7SkippedForNursery);
-                      clearError('s7LastSchool');
-                      clearError('s7Board');
-                      clearError('s7PassingYear');
-                      clearError('s7Marks');
-                    }}
-                  >
-                    <Text
-                      style={[
-                        styles.nurseryToggleBtnText,
-                        s7SkippedForNursery && styles.nurseryToggleBtnTextActive
-                      ]}
-                    >
-                      {s7SkippedForNursery ? '✓ Skipped for Nursery' : 'Skip for Nursery Admissions'}
-                    </Text>
-                  </TouchableOpacity>
-                </View>
-
-                {s7SkippedForNursery && (
-                  <View style={styles.nurserySkipActionRow}>
-                    <Text style={styles.nurserySkipBadge}>
-                      ✓ Previous school & TC validation rules bypassed
-                    </Text>
-                    <TouchableOpacity
-                      testID="skip-to-facilities-btn"
-                      style={styles.nurserySkipNextBtn}
-                      onPress={handleStep7Submit}
-                    >
-                      <Text style={styles.nurserySkipNextBtnText}>
-                        Advance to Step 8 (Facilities) ➜
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                )}
-              </View>
-
-              <View style={styles.formGrid}>
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>
-                    {s2Type === 'COLLEGE' ? 'Last College / PU Institution Name *' : 'Last School Name *'}
-                  </Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s7LastSchool && styles.inputError]}
-                    placeholder={
-                      s2Type === 'COLLEGE'
-                        ? "e.g. St. Joseph's Pre-University College"
-                        : 'e.g. Greenwood International High School'
-                    }
-                    placeholderTextColor={colors.textMuted}
-                    value={s7LastSchool}
-                    onChangeText={(val) => {
-                      setS7LastSchool(val);
-                      clearError('s7LastSchool');
-                    }}
-                  />
-                  {errors.s7LastSchool && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s7LastSchool}</Text>
-                  )}
-                </View>
-
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>
-                    {s2Type === 'COLLEGE' ? 'Affiliated Board / University' : 'Affiliated Board'}
-                  </Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s7Board && styles.inputError]}
-                    placeholder={
-                      s2Type === 'COLLEGE'
-                        ? 'State PU Board / CBSE / University'
-                        : 'CBSE / ICSE / State / Other'
-                    }
-                    placeholderTextColor={colors.textMuted}
-                    value={s7Board}
-                    onChangeText={(val) => {
-                      setS7Board(val);
-                      clearError('s7Board');
-                    }}
-                  />
-                  {errors.s7Board && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s7Board}</Text>
-                  )}
-                </View>
-              </View>
-
-              <View style={styles.formGrid}>
-                <View style={styles.colThird}>
-                  <Text style={styles.label}>Passing Year</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s7PassingYear && styles.inputError]}
-                    placeholder="e.g. 2025"
-                    placeholderTextColor={colors.textMuted}
-                    value={s7PassingYear}
-                    onChangeText={(val) => {
-                      setS7PassingYear(val);
-                      clearError('s7PassingYear');
-                    }}
-                  />
-                  {errors.s7PassingYear && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s7PassingYear}</Text>
-                  )}
-                </View>
-
-                <View style={styles.colThird}>
-                  <Text style={styles.label}>Marks Percentage / CGPA</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s7Marks && styles.inputError]}
-                    placeholder="e.g. 91.4% or 9.4 CGPA"
-                    placeholderTextColor={colors.textMuted}
-                    value={s7Marks}
-                    onChangeText={(val) => {
-                      setS7Marks(val);
-                      clearError('s7Marks');
-                    }}
-                  />
-                  {errors.s7Marks && (
-                    <Text style={styles.inlineErrorText}>⚠️ {errors.s7Marks}</Text>
-                  )}
-                </View>
-
-                <View style={styles.colThird}>
-                  <Text style={styles.label}>Medium of Instruction</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="e.g. English"
-                    placeholderTextColor={colors.textMuted}
-                    value={s7Medium}
-                    onChangeText={setS7Medium}
-                  />
-                </View>
-              </View>
-
-              <View style={styles.formGrid}>
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Reason for Leaving / Transfer</Text>
-                  <TextInput
-                    style={styles.textInput}
-                    placeholder="Relocation / Better academic opportunities"
-                    placeholderTextColor={colors.textMuted}
-                    value={s7Reason}
-                    onChangeText={setS7Reason}
-                  />
-                </View>
-
-                <View style={styles.colHalf}>
-                  <Text style={styles.label}>Transfer Certificate (TC) Number</Text>
-                  <TextInput
-                    style={[styles.textInput, errors.s7TcDetails && styles.inputError]}
-                    placeholder="e.g. TC-2025-8849"
-                    placeholderTextColor={colors.textMuted}
-                    maxLength={20}
-                    value={s7TcDetails}
-                    onChangeText={(val) => {
-                      const cleaned = val.toUpperCase().replace(/[^A-Z0-9-]/g, '').slice(0, 20);
-                      setS7TcDetails(cleaned);
-                      clearError('s7TcDetails');
-                    }}
-                  />
-                  {s7TcDetails.trim().length > 0 && s7TcDetails.trim().length < 6 && (
-                    <Text style={styles.inlineErrorText}>⚠️ TC Number must be 6 to 20 characters (e.g. TC-2025-8849).</Text>
-                  )}
-                </View>
-              </View>
-
-              <View style={styles.btnRow}>
-                <TouchableOpacity
-                  style={[styles.primaryBtn, loading && styles.disabledBtn]}
-                  onPress={handleStep7Submit}
-                  disabled={loading}
-                >
-                  {loading ? (
-                    <ActivityIndicator color={colors.textInverse} />
-                  ) : (
-                    <Text style={styles.primaryBtnText}>Next ➜ Campus Facilities</Text>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity
-                  style={styles.secondaryBtn}
-                  onPress={() => handleSaveStep(7, { lastSchool: s7LastSchool }, false)}
-                >
-                  <Text style={styles.secondaryBtnText}>
-                    {savingDraft ? 'Saving Draft...' : 'Save Draft'}
-                  </Text>
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.secondaryBtn} onPress={() => setCurrentStep(6)}>
-                  <Text style={styles.secondaryBtnText}>Back</Text>
-                </TouchableOpacity>
-              </View>
-            </View>
-          )}
-
-          {/* ========================================================================= */}
-          {/* STEP 8: FACILITIES (Strict Conditional Enforcement) */}
-          {/* ========================================================================= */}
-          {currentStep === 8 && (
-            <View style={styles.stepCard}>
-              <View style={styles.stepHeader}>
-                <Text style={styles.stepTitle}>Apply Step 8: Facilities</Text>
-                <Text style={styles.stepSubtitle}>
-                  Choose optional campus amenities. Conditional inputs are strictly required when selected.
-                </Text>
-              </View>
-
-              <View style={styles.facilitiesGrid}>
-                {/* 1. Hostel Card */}
-                <View style={[styles.facilityCard, s8HostelOpted && styles.facilityCardActive]}>
-                  <TouchableOpacity
-                    style={styles.facilityCheckboxRow}
-                    onPress={() => {
-                      setS8HostelOpted(!s8HostelOpted);
-                      clearError('s8RoomType');
-                    }}
-                  >
-                    <View style={[styles.checkboxBox, s8HostelOpted && styles.checkboxBoxChecked]}>
-                      {s8HostelOpted && <Text style={styles.checkboxCheck}>✓</Text>}
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.facilityTitle}>🏨 Hostel Accommodation</Text>
-                      <Text style={styles.facilitySub}>
-                        Tick if the student needs on-campus hostel accommodation with 24/7 warden support and nutritious dining.
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  {/* CONDITIONAL REQUIRED FIELD */}
-                  {s8HostelOpted && (
-                    <View style={styles.conditionalFieldBox}>
-                      <Text style={styles.conditionalLabel}>Select Required Room Type *</Text>
-                      <View style={styles.radioGroup}>
-                        {['Single AC', '2-Sharing AC', '3-Sharing Standard', '4-Bed Dormitory'].map((room) => (
+                <View style={{ gap: 10 }}>
+                  {availableBoards.map((b) => {
+                    const active = board === b.code;
+                    return (
+                      <TouchableOpacity
+                        key={b.code}
+                        style={[styles.boardCard, active && styles.boardCardActive, webNoOutline]}
+                        onPress={() => {
+                          setBoard(b.code);
+                          setLangOrStream(null);
+                        }}
+                      >
+                        <View style={styles.boardTop}>
+                          <Text style={styles.boardCode}>{b.code === 'ICSE_ISC' ? 'ICSE / ISC' : b.code === 'STATE' ? 'State / PU Board' : b.code}</Text>
+                          <Text style={styles.boardSeat}>{b.badge}</Text>
+                        </View>
+                        <Text style={styles.boardTitle}>{b.title}</Text>
+                        <Text style={styles.boardMeta}>
+                          Applicable: {b.range} • Annual Fee: {b.fee}
+                        </Text>
+                        {(b.code === 'CBSE' || b.code === 'ICSE_ISC' || b.code === 'STATE') && (
                           <TouchableOpacity
-                            key={room}
-                            style={[styles.radioPill, s8RoomType === room && styles.radioPillActive, errors.s8RoomType && styles.inputError]}
                             onPress={() => {
-                              setS8RoomType(room);
-                              clearError('s8RoomType');
+                              setPreviewBoardKey(b.code as any);
+                              setCurriculumModalOpen(true);
                             }}
                           >
-                            <Text style={[styles.radioText, s8RoomType === room && styles.radioTextActive]}>
-                              {room}
+                            <Text style={styles.boardLink}>📖 View Curriculum & Books →</Text>
+                          </TouchableOpacity>
+                        )}
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
+              </View>
+            )}
+
+            {/* STEP 4: CURRICULUM & SUBJECTS + COMPETITIVE EXAM */}
+            {currentStep === 4 && (
+              <View style={styles.stepBody}>
+                <Text style={styles.title}>Apply Step 4: Curriculum & Subjects</Text>
+                <Text style={styles.subtitle}>
+                  Subjects loaded for {cls || 'Programme'} under {board || 'Selected Board'}.
+                </Text>
+
+                <View style={styles.subBox}>
+                  <Text style={styles.subBoxTitle}>📚 {isPrePrimary ? 'Learning Areas' : 'Core Compulsory Subjects'}</Text>
+                  <View style={styles.chipRow}>
+                    {coreSubjects.map((sub) => (
+                      <View key={sub} style={styles.staticChip}>
+                        <Text style={styles.staticChipText}>✓ {sub}</Text>
+                      </View>
+                    ))}
+                  </View>
+                </View>
+
+                <View style={styles.subBox}>
+                  <Text style={styles.subBoxTitle}>🌐 {step4Options.label}</Text>
+                  <View style={styles.chipRow}>
+                    {step4Options.options.map((opt) => (
+                      <TouchableOpacity
+                        key={opt}
+                        style={[styles.chip, langOrStream === opt && styles.chipActive, webNoOutline]}
+                        onPress={() => setLangOrStream(opt)}
+                      >
+                        <Text style={[styles.chipText, langOrStream === opt && styles.chipTextActive]}>{opt}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
+
+                {isStreamLevel && competitiveExamChoices.length > 0 && (
+                  <View style={styles.subBox}>
+                    <Text style={styles.subBoxTitle}>🎯 Select Competitive Exam (Optional Coaching / Track)</Text>
+                    <View style={styles.chipRow}>
+                      {competitiveExamChoices.map((ex) => {
+                        const active = competitiveExams.includes(ex);
+                        return (
+                          <TouchableOpacity
+                            key={ex}
+                            style={[styles.chip, active && styles.chipActive, webNoOutline]}
+                            onPress={() => toggleCompetitiveExam(ex)}
+                          >
+                            <Text style={[styles.chipText, active && styles.chipTextActive]}>
+                              {active ? `✓ ${ex}` : ex}
                             </Text>
                           </TouchableOpacity>
-                        ))}
+                        );
+                      })}
+                    </View>
+                  </View>
+                )}
+              </View>
+            )}
+
+            {/* STEP 5: PARENT / GUARDIAN */}
+            {currentStep === 5 && (
+              <View style={styles.stepBody}>
+                <Text style={styles.title}>Apply Step 5: Parent / Guardian</Text>
+                <Text style={styles.subtitle}>Provide details of father, mother, or legal guardian for official communication.</Text>
+
+                <View style={styles.row2}>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Father’s Full Name</Text>
+                    <TextInput style={[styles.input, webNoOutline]} placeholder="Father Name" value={fatherName} onChangeText={setFatherName} />
+                  </View>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Father’s Occupation</Text>
+                    <TextInput style={[styles.input, webNoOutline]} placeholder="e.g. Architect / Business" value={fatherOccupation} onChangeText={setFatherOccupation} />
+                  </View>
+                </View>
+
+                <View style={styles.row2}>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Mother’s Full Name</Text>
+                    <TextInput style={[styles.input, webNoOutline]} placeholder="Mother Name" value={motherName} onChangeText={setMotherName} />
+                  </View>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Mother’s Occupation</Text>
+                    <TextInput style={[styles.input, webNoOutline]} placeholder="e.g. Professor / Banking" value={motherOccupation} onChangeText={setMotherOccupation} />
+                  </View>
+                </View>
+
+                <View style={styles.row2}>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Guardian Name (If applicable)</Text>
+                    <TextInput style={[styles.input, webNoOutline]} placeholder="Legal guardian name" value={guardianName} onChangeText={setGuardianName} />
+                  </View>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Annual Household Income</Text>
+                    <TextInput style={[styles.input, webNoOutline]} placeholder="e.g. 15-20 Lakhs" value={annualIncome} onChangeText={setAnnualIncome} />
+                  </View>
+                </View>
+
+                <View style={styles.row3}>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Parent Mobile Number *</Text>
+                    <TextInput
+                      style={[styles.input, webNoOutline]}
+                      placeholder="10-digit mobile"
+                      keyboardType="numeric"
+                      maxLength={10}
+                      value={parentMobile}
+                      onChangeText={(v) => setParentMobile(v.replace(/\D/g, ''))}
+                    />
+                  </View>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Parent Email Address *</Text>
+                    <TextInput
+                      style={[styles.input, webNoOutline]}
+                      placeholder="name@example.com"
+                      autoCapitalize="none"
+                      value={parentEmail}
+                      onChangeText={setParentEmail}
+                    />
+                  </View>
+                  <View style={styles.col}>
+                    <Text style={styles.label}>Emergency Contact *</Text>
+                    <TextInput
+                      style={[styles.input, webNoOutline]}
+                      placeholder="10-digit emergency number"
+                      keyboardType="numeric"
+                      maxLength={10}
+                      value={emergencyContact}
+                      onChangeText={(v) => setEmergencyContact(v.replace(/\D/g, ''))}
+                    />
+                  </View>
+                </View>
+              </View>
+            )}
+
+            {/* STEP 6: PREVIOUS EDUCATION */}
+            {currentStep === 6 && (
+              <View style={styles.stepBody}>
+                <Text style={styles.title}>Apply Step 6: Previous Education</Text>
+                <Text style={styles.subtitle}>Academic performance and transfer certificate details from your previous institution.</Text>
+
+                {isPrePrimary && (
+                  <View style={styles.subBox}>
+                    <Text style={styles.subBoxTitle}>🌱 First-Time Nursery / Pre-Primary Admission</Text>
+                    <TouchableOpacity
+                      style={[styles.chip, skipPrevEdu && styles.chipActive, { alignSelf: 'flex-start' }, webNoOutline]}
+                      onPress={() => setSkipPrevEdu((v) => !v)}
+                    >
+                      <Text style={[styles.chipText, skipPrevEdu && styles.chipTextActive]}>
+                        {skipPrevEdu ? '✓ Skipped for Nursery Admissions (Undo)' : 'Skip for Nursery Admissions'}
+                      </Text>
+                    </TouchableOpacity>
+                  </View>
+                )}
+
+                {!(isPrePrimary && skipPrevEdu) && (
+                  <>
+                    <View style={styles.row2}>
+                      <View style={styles.col}>
+                        <Text style={styles.label}>Last School / Institution Name *</Text>
+                        <TextInput style={[styles.input, webNoOutline]} placeholder="Previous institution name" value={lastSchool} onChangeText={setLastSchool} />
                       </View>
-                      {errors.s8RoomType && (
-                        <Text style={[styles.inlineErrorText, { marginTop: 6 }]}>⚠️ {errors.s8RoomType}</Text>
-                      )}
+                      <View style={styles.col}>
+                        <Text style={styles.label}>Affiliated Board / University</Text>
+                        <TextInput style={[styles.input, webNoOutline]} placeholder="CBSE / ICSE / State / VTU" value={lastBoard} onChangeText={setLastBoard} />
+                      </View>
                     </View>
-                  )}
+                    <View style={styles.row3}>
+                      <View style={styles.col}>
+                        <Text style={styles.label}>Passing Year</Text>
+                        <TextInput style={[styles.input, webNoOutline]} placeholder="2026" value={passingYear} onChangeText={setPassingYear} />
+                      </View>
+                      <View style={styles.col}>
+                        <Text style={styles.label}>Marks % / CGPA</Text>
+                        <TextInput style={[styles.input, webNoOutline]} placeholder="e.g. 91.4%" value={marksPct} onChangeText={setMarksPct} />
+                      </View>
+                      <View style={styles.col}>
+                        <Text style={styles.label}>TC Number</Text>
+                        <TextInput style={[styles.input, webNoOutline]} placeholder="TC-2026-8849" value={tcNumber} onChangeText={setTcNumber} />
+                      </View>
+                    </View>
+                  </>
+                )}
+              </View>
+            )}
+
+            {/* STEP 7: FACILITIES & DOCUMENTS */}
+            {currentStep === 7 && (
+              <View style={styles.stepBody}>
+                <Text style={styles.title}>Apply Step 7: Facilities & Documents</Text>
+                <Text style={styles.subtitle}>Hostel & Transport preferences synced from Step 2. Upload required application documents.</Text>
+
+                <View style={styles.subBox}>
+                  <Text style={styles.subBoxTitle}>Campus Amenities (Synced with Step 2)</Text>
+                  <View style={styles.chipRow}>
+                    <TouchableOpacity style={[styles.chip, hostelRequired && styles.chipActive, webNoOutline]} onPress={() => setHostelRequired((v) => !v)}>
+                      <Text style={[styles.chipText, hostelRequired && styles.chipTextActive]}>🏨 Hostel: {hostelRequired ? 'Yes' : 'No'}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.chip, transportRequired && styles.chipActive, webNoOutline]} onPress={() => setTransportRequired((v) => !v)}>
+                      <Text style={[styles.chipText, transportRequired && styles.chipTextActive]}>🚌 Transport: {transportRequired ? 'Yes' : 'No'}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.chip, libraryOpted && styles.chipActive, webNoOutline]} onPress={() => setLibraryOpted((v) => !v)}>
+                      <Text style={[styles.chipText, libraryOpted && styles.chipTextActive]}>📚 Library: {libraryOpted ? 'Included' : 'No'}</Text>
+                    </TouchableOpacity>
+                  </View>
                 </View>
 
-                {/* 2. Transport Card */}
-                <View style={[styles.facilityCard, s8TransportOpted && styles.facilityCardActive]}>
-                  <TouchableOpacity
-                    style={styles.facilityCheckboxRow}
-                    onPress={() => {
-                      setS8TransportOpted(!s8TransportOpted);
-                      clearError('s8PickupArea');
-                    }}
-                  >
-                    <View style={[styles.checkboxBox, s8TransportOpted && styles.checkboxBoxChecked]}>
-                      {s8TransportOpted && <Text style={styles.checkboxCheck}>✓</Text>}
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.facilityTitle}>🚌 School Transport Bus</Text>
-                      <Text style={styles.facilitySub}>
-                        Tick if the student needs GPS-monitored air-conditioned bus transportation with speed governors and female attendants.
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
-
-                  {/* CONDITIONAL REQUIRED FIELD */}
-                  {s8TransportOpted && (
-                    <View style={styles.conditionalFieldBox}>
-                      <Text style={styles.conditionalLabel}>Enter Preferred Pickup Area / Landmark *</Text>
-                      <TextInput
-                        style={[styles.textInput, errors.s8PickupArea && styles.inputError]}
-                        placeholder="e.g. Indiranagar Metro, Whitefield, Koramangala 4th Block"
-                        placeholderTextColor={colors.textMuted}
-                        value={s8PickupArea}
-                        onChangeText={(val) => {
-                          setS8PickupArea(val);
-                          clearError('s8PickupArea');
-                        }}
-                      />
-                      {errors.s8PickupArea && (
-                        <Text style={[styles.inlineErrorText, { marginTop: 6 }]}>⚠️ {errors.s8PickupArea}</Text>
-                      )}
-                    </View>
-                  )}
-                </View>
-
-                {/* 3. Library Membership */}
-                <View style={[styles.facilityCard, s8LibraryOpted && styles.facilityCardActive]}>
-                  <TouchableOpacity
-                    style={styles.facilityCheckboxRow}
-                    onPress={() => setS8LibraryOpted(!s8LibraryOpted)}
-                  >
-                    <View style={[styles.checkboxBox, s8LibraryOpted && styles.checkboxBoxChecked]}>
-                      {s8LibraryOpted && <Text style={styles.checkboxCheck}>✓</Text>}
-                    </View>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.facilityTitle}>📚 Digital & Physical Library Membership</Text>
-                      <Text style={styles.facilitySub}>
-                        Tick to opt-in to 50,000+ volumes, JSTOR & IEEE digital journals access, and Kindle reading lounges.
-                      </Text>
-                    </View>
-                  </TouchableOpacity>
+                <Text style={styles.subBoxTitle}>📑 Document Upload Slots</Text>
+                <View style={styles.docGrid}>
+                  {requiredDocs.map((d) => {
+                    const isUp = Boolean(uploadedDocs[d.key]);
+                    return (
+                      <View key={d.key} style={styles.docCard}>
+                        <Text style={styles.docTitle}>
+                          {d.key} {d.req ? '*' : ''}
+                        </Text>
+                        <Text style={styles.docDesc}>{d.desc}</Text>
+                        <TouchableOpacity
+                          style={[styles.docBtn, isUp && styles.docBtnUp, webNoOutline]}
+                          onPress={() => setUploadedDocs((prev) => ({ ...prev, [d.key]: !prev[d.key] }))}
+                        >
+                          <Text style={[styles.docBtnText, isUp && styles.docBtnTextUp]}>
+                            {isUp ? '✓ Uploaded' : `⬆ Upload ${d.key}`}
+                          </Text>
+                        </TouchableOpacity>
+                      </View>
+                    );
+                  })}
                 </View>
               </View>
+            )}
 
-              <Text style={styles.facilityFootnote}>
-                All three are optional and can be ticked in any combination. Hostel and Transport requests go to Admin for seat allocation, and fees are added only upon confirmation.
-              </Text>
+            {/* STEP 8: REVIEW & SUBMIT */}
+            {currentStep === 8 && (
+              <View style={styles.stepBody}>
+                <Text style={styles.title}>Apply Step 8: Review & Submit</Text>
+                <Text style={styles.subtitle}>Review your completed application before final submission.</Text>
 
-              <View style={styles.btnRow}>
+                <View style={styles.reviewBox}>
+                  <Text style={styles.reviewHeading}>1. Student Personal Details</Text>
+                  <Text style={styles.reviewLine}>• Full Name: {[fname, mname, lname].filter(Boolean).join(' ') || 'N/A'}</Text>
+                  <Text style={styles.reviewLine}>• DOB: {dob || 'N/A'} {calculatedAge ? `(${calculatedAge} yrs)` : ''} • Gender: {gender || 'N/A'}</Text>
+                  <Text style={styles.reviewLine}>• Aadhaar Number: {aadhaarNumber || 'N/A'} • Nationality: {nationality}</Text>
+                  <Text style={styles.reviewLine}>• Address: {address || 'N/A'}</Text>
+
+                  <Text style={styles.reviewHeading}>2. Programme, Lateral Entry & Facilities</Text>
+                  <Text style={styles.reviewLine}>• Class / Course: {cls || 'N/A'} • Entry Type: {entryType} • Academic Year: {academicYear}</Text>
+                  {entryType === 'Lateral entry' && (
+                    <Text style={styles.reviewLine}>
+                      • Lateral Entry: From {comingFrom} ({lastCompletedYear}) • Prev Tech Reg No: {previousTechRegNo} • Public Exam Reg No: {publicExamRegNo}
+                    </Text>
+                  )}
+                  {typeIdx !== null && typeIdx >= 2 && (
+                    <Text style={styles.reviewLine}>• Mode of Attendance: {attendanceMode}</Text>
+                  )}
+                  <Text style={styles.reviewLine}>
+                    • Hostel / Residential: {hostelRequired ? 'Yes' : 'No'} • Transportation: {transportRequired ? 'Yes' : 'No'}
+                  </Text>
+
+                  <Text style={styles.reviewHeading}>3. Board, Curriculum & Competitive Exams</Text>
+                  <Text style={styles.reviewLine}>• Board / University: {board || 'N/A'} • Stream / Choice: {langOrStream || 'N/A'}</Text>
+                  {competitiveExams.length > 0 && (
+                    <Text style={styles.reviewLine}>• Competitive Exam(s): {competitiveExams.join(', ')}</Text>
+                  )}
+
+                  <Text style={styles.reviewHeading}>4. Parent / Guardian & Previous Education</Text>
+                  <Text style={styles.reviewLine}>• Father: {fatherName || 'N/A'} • Mother: {motherName || 'N/A'}</Text>
+                  <Text style={styles.reviewLine}>• Mobile: {parentMobile || 'N/A'} • Email: {parentEmail || 'N/A'}</Text>
+                  <Text style={styles.reviewLine}>• Previous Institution: {skipPrevEdu ? 'Skipped (Nursery)' : lastSchool || 'N/A'}</Text>
+                </View>
+
                 <TouchableOpacity
-                  style={[styles.primaryBtn, loading && styles.disabledBtn]}
-                  onPress={handleStep8Submit}
-                  disabled={loading}
+                  style={[styles.declBox, webNoOutline]}
+                  onPress={() => setDeclared((v) => !v)}
                 >
-                  {loading ? (
-                    <ActivityIndicator color={colors.textInverse} />
-                  ) : (
-                    <Text style={styles.primaryBtnText}>Next ➜ Documents & Review</Text>
-                  )}
-                </TouchableOpacity>
-
-                <TouchableOpacity style={styles.secondaryBtn} onPress={() => setCurrentStep(7)}>
-                  <Text style={styles.secondaryBtnText}>Back</Text>
+                  <View style={[styles.declCheck, declared && styles.declCheckOn]}>
+                    <Text style={styles.declCheckText}>{declared ? '✓' : ''}</Text>
+                  </View>
+                  <Text style={styles.declText}>
+                    I hereby solemnly declare that all statements made in this admission application are true, complete and correct to the best of my knowledge and belief.
+                  </Text>
                 </TouchableOpacity>
               </View>
-            </View>
-          )}
+            )}
 
-          {/* ========================================================================= */}
-          {/* STEP 9: DOCUMENTS, REVIEW SUMMARY & SUBMIT */}
-          {/* ========================================================================= */}
-          {currentStep === 9 && (
-            <View style={styles.stepCard}>
-              <View style={styles.stepHeader}>
-                <Text style={styles.stepTitle}>Apply Step 9: Documents, Review & Submit</Text>
-                <Text style={styles.stepSubtitle}>
-                  Upload digital verification documents, preview your entire application, and make your final submission.
-                </Text>
-              </View>
-
-              {/* DOCUMENT UPLOAD SLOTS */}
-              <View style={styles.docUploadSection}>
-                <Text style={styles.sectionHeadingSm}>📑 Document Upload Slots</Text>
-                <View style={styles.uploadGrid}>
-                  {/* Photo Slot */}
-                  <View style={styles.uploadSlot}>
-                    <Text style={styles.uploadSlotTitle}>Student Photo *</Text>
-                    <Text style={styles.uploadSlotDesc}>Passport size JPG/PNG (max 5MB)</Text>
-                    <TouchableOpacity
-                      style={[styles.uploadSlotBtn, s9PhotoUploaded && styles.uploadSlotBtnActive, errors.s9Photo && styles.inputError]}
-                      onPress={() => {
-                        setS9PhotoUploaded(!s9PhotoUploaded);
-                        clearError('s9Photo');
-                      }}
-                    >
-                      <Text style={styles.uploadSlotBtnText}>
-                        {s9PhotoUploaded ? '✓ photo-uploaded.jpg (Replace)' : '⬆ Upload Student Photo'}
-                      </Text>
-                    </TouchableOpacity>
-                    {errors.s9Photo && (
-                      <Text style={styles.inlineErrorText}>⚠️ {errors.s9Photo}</Text>
-                    )}
-                  </View>
-
-                  {/* ID Proof Slot */}
-                  <View style={styles.uploadSlot}>
-                    <Text style={styles.uploadSlotTitle}>Identity Proof *</Text>
-                    <Text style={styles.uploadSlotDesc}>Aadhaar card or Birth Certificate</Text>
-                    <TouchableOpacity
-                      style={[styles.uploadSlotBtn, s9IdUploaded && styles.uploadSlotBtnActive, errors.s9Id && styles.inputError]}
-                      onPress={() => {
-                        setS9IdUploaded(!s9IdUploaded);
-                        clearError('s9Id');
-                      }}
-                    >
-                      <Text style={styles.uploadSlotBtnText}>
-                        {s9IdUploaded ? '✓ aadhaar-doc.pdf (Replace)' : '⬆ Upload ID Proof'}
-                      </Text>
-                    </TouchableOpacity>
-                    {errors.s9Id && (
-                      <Text style={styles.inlineErrorText}>⚠️ {errors.s9Id}</Text>
-                    )}
-                  </View>
-
-                  {/* Previous Marksheet */}
-                  <View style={styles.uploadSlot}>
-                    <Text style={styles.uploadSlotTitle}>Previous Marksheet</Text>
-                    <Text style={styles.uploadSlotDesc}>Last academic session report card</Text>
-                    <TouchableOpacity
-                      style={[styles.uploadSlotBtn, s9MarksheetUploaded && styles.uploadSlotBtnActive, errors.s9Marksheet && styles.inputError]}
-                      onPress={() => {
-                        setS9MarksheetUploaded(!s9MarksheetUploaded);
-                        clearError('s9Marksheet');
-                      }}
-                    >
-                      <Text style={styles.uploadSlotBtnText}>
-                        {s9MarksheetUploaded ? '✓ marksheet-2025.pdf (Replace)' : '⬆ Upload Marksheet'}
-                      </Text>
-                    </TouchableOpacity>
-                    {errors.s9Marksheet && (
-                      <Text style={styles.inlineErrorText}>⚠️ {errors.s9Marksheet}</Text>
-                    )}
-                  </View>
-
-                  {/* Transfer Certificate */}
-                  <View style={styles.uploadSlot}>
-                    <Text style={styles.uploadSlotTitle}>Transfer Certificate (TC)</Text>
-                    <Text style={styles.uploadSlotDesc}>School leaving certificate with seal</Text>
-                    <TouchableOpacity
-                      style={[styles.uploadSlotBtn, s9TcUploaded && styles.uploadSlotBtnActive]}
-                      onPress={() => setS9TcUploaded(!s9TcUploaded)}
-                    >
-                      <Text style={styles.uploadSlotBtnText}>
-                        {s9TcUploaded ? '✓ tc-signed.pdf (Replace)' : '⬆ Upload TC Document'}
-                      </Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-              </View>
-
-              {/* READ-ONLY REVIEW SUMMARY */}
-              <View style={styles.reviewSummarySection}>
-                <Text style={styles.sectionHeadingSm}>📋 Complete Application Review Summary</Text>
-
-                {/* Section A: Programme & Board */}
-                <View style={styles.reviewBlock}>
-                  <View style={styles.reviewBlockHeader}>
-                    <Text style={styles.reviewBlockTitle}>1. Programme & Board Selection</Text>
-                    <TouchableOpacity onPress={() => setCurrentStep(2)}>
-                      <Text style={styles.editLink}>Edit Step 2 ✎</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <Text style={styles.reviewItem}>• Institution Type: {s2Type === 'COLLEGE' ? 'College / University' : 'School'}</Text>
-                  <Text style={styles.reviewItem}>• Target Class / Course: {s2Class} ({s2Mode})</Text>
-                  <Text style={styles.reviewItem}>
-                    {s2Type === 'COLLEGE'
-                      ? `• Department: ${s3Department || 'N/A'}`
-                      : `• Affiliated Board: ${s3Board.replace('_', ' / ')}`}
-                  </Text>
-                  <Text style={styles.reviewItem}>• Academic Year: {s2AcademicYear}</Text>
-                </View>
-
-                {/* Section B: Curriculum & Subjects */}
-                <View style={styles.reviewBlock}>
-                  <View style={styles.reviewBlockHeader}>
-                    <Text style={styles.reviewBlockTitle}>2. Selected Subjects & Electives</Text>
-                    <TouchableOpacity onPress={() => setCurrentStep(4)}>
-                      <Text style={styles.editLink}>Edit Step 4 ✎</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <Text style={styles.reviewItem}>• Core Subjects: {(s4SubjectsData?.compulsory || ['English, Mathematics, Science, Social Studies, ICT']).join(', ')}</Text>
-                  {s2Type === 'COLLEGE' ? (
-                    <Text style={styles.reviewItem}>• Elective Specialization: {s4SelectedElective || 'N/A'}</Text>
+            {/* Navigation Footer */}
+            <View style={styles.navFooter}>
+              {currentStep < 8 ? (
+                <TouchableOpacity
+                  style={[styles.primaryBtn, saving && { opacity: 0.7 }, webNoOutline]}
+                  onPress={() => persistStep(true)}
+                  disabled={saving}
+                >
+                  {saving ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
                   ) : (
-                    <Text style={styles.reviewItem}>• Second Language Choice: {s4SelectedLanguage || 'N/A'}</Text>
+                    <Text style={styles.primaryBtnText}>Next → {STEP_NAMES[currentStep]}</Text>
                   )}
-                </View>
-
-                {/* Section C: Student Details */}
-                <View style={styles.reviewBlock}>
-                  <View style={styles.reviewBlockHeader}>
-                    <Text style={styles.reviewBlockTitle}>3. Student Personal Details</Text>
-                    <TouchableOpacity onPress={() => setCurrentStep(5)}>
-                      <Text style={styles.editLink}>Edit Step 5 ✎</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <Text style={styles.reviewItem}>• Full Name: {`${s5FirstName} ${s5LastName}`.trim()}</Text>
-                  <Text style={styles.reviewItem}>• Date of Birth: {s5Dob} (Calculated Age: {s5AgeValidation.age || 11} yrs)</Text>
-                  <Text style={styles.reviewItem}>• Gender: {s5Gender} • Category: {s5Category || 'N/A'} • Blood Group: {s5BloodGroup}</Text>
-                  <Text style={styles.reviewItem}>• Aadhaar Number: {s5IdNumber || 'N/A'} • Nationality: {s5Nationality}</Text>
-                  <Text style={styles.reviewItem}>• Residential Address: {s5Address}</Text>
-                </View>
-
-                {/* Section D: Parent Details */}
-                <View style={styles.reviewBlock}>
-                  <View style={styles.reviewBlockHeader}>
-                    <Text style={styles.reviewBlockTitle}>4. Parent / Guardian Details</Text>
-                    <TouchableOpacity onPress={() => setCurrentStep(6)}>
-                      <Text style={styles.editLink}>Edit Step 6 ✎</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <Text style={styles.reviewItem}>• Father: {s6FatherName || 'N/A'} ({s6FatherOccupation || 'N/A'})</Text>
-                  <Text style={styles.reviewItem}>• Mother: {s6MotherName || 'N/A'} ({s6MotherOccupation || 'N/A'})</Text>
-                  <Text style={styles.reviewItem}>• Primary Mobile: +91 {s6ParentMobile} • Email: {s6ParentEmail}</Text>
-                </View>
-
-                {/* Section E: Facilities */}
-                <View style={styles.reviewBlock}>
-                  <View style={styles.reviewBlockHeader}>
-                    <Text style={styles.reviewBlockTitle}>5. Opted Campus Amenities</Text>
-                    <TouchableOpacity onPress={() => setCurrentStep(8)}>
-                      <Text style={styles.editLink}>Edit Step 8 ✎</Text>
-                    </TouchableOpacity>
-                  </View>
-                  <Text style={styles.reviewItem}>
-                    • Hostel Accommodation: {s8HostelOpted ? `Opted (${s8RoomType})` : 'Not Opted'}
-                  </Text>
-                  <Text style={styles.reviewItem}>
-                    • School Bus Transport: {s8TransportOpted ? `Opted (Pickup: ${s8PickupArea})` : 'Not Opted'}
-                  </Text>
-                  <Text style={styles.reviewItem}>
-                    • Library Access: {s8LibraryOpted ? 'Opted (Included)' : 'Not Opted'}
-                  </Text>
-                </View>
-              </View>
-
-              {/* DECLARATION CHECKBOX */}
-              <TouchableOpacity
-                style={[styles.declarationRow, errors.s9Declaration && styles.inputError]}
-                onPress={() => {
-                  setS9Declaration(!s9Declaration);
-                  clearError('s9Declaration');
-                }}
-              >
-                <View style={[styles.checkboxBox, s9Declaration && styles.checkboxBoxChecked]}>
-                  {s9Declaration && <Text style={styles.checkboxCheck}>✓</Text>}
-                </View>
-                <Text style={styles.declarationText}>
-                  I hereby solemnly declare that all statements made in this admission application are true, complete and correct to the best of my knowledge and belief. I understand that any false declaration will lead to cancellation of admission.
-                </Text>
-              </TouchableOpacity>
-              {errors.s9Declaration && (
-                <Text style={[styles.inlineErrorText, { marginBottom: 12 }]}>⚠️ {errors.s9Declaration}</Text>
+                </TouchableOpacity>
+              ) : (
+                <TouchableOpacity
+                  style={[styles.primaryBtn, (!declared || submitting) && { opacity: 0.6 }, webNoOutline]}
+                  onPress={handleSubmitFinal}
+                  disabled={!declared || submitting}
+                >
+                  {submitting ? (
+                    <ActivityIndicator color="#FFFFFF" size="small" />
+                  ) : (
+                    <Text style={styles.primaryBtnText}>Submit Application → Confirmation</Text>
+                  )}
+                </TouchableOpacity>
               )}
 
-              {/* SUBMIT BUTTONS */}
-              <View style={styles.btnRow}>
-                <TouchableOpacity
-                  style={[styles.submitFinalBtn, (!s9Declaration || loading) && styles.disabledBtn]}
-                  onPress={handleFinalSubmit}
-                  disabled={!s9Declaration || loading}
-                >
-                  {loading ? (
-                    <ActivityIndicator color={colors.textInverse} />
-                  ) : (
-                    <Text style={styles.submitFinalText}>Submit Application ➜ Confirmation</Text>
-                  )}
+              {currentStep < 8 && (
+                <TouchableOpacity style={[styles.secondaryBtn, webNoOutline]} onPress={() => persistStep(false)} disabled={saving}>
+                  <Text style={styles.secondaryBtnText}>Save Draft</Text>
                 </TouchableOpacity>
+              )}
 
-                <TouchableOpacity style={styles.secondaryBtn} onPress={() => setCurrentStep(8)}>
-                  <Text style={styles.secondaryBtnText}>Back ➜ Facilities</Text>
+              {currentStep > 1 && (
+                <TouchableOpacity
+                  style={[styles.secondaryBtn, webNoOutline]}
+                  onPress={() => {
+                    const prev = currentStep - 1;
+                    setCurrentStep(prev);
+                    navigateTo(`/apply/step/${prev}`, { replace: true });
+                    scrollPageToTop();
+                  }}
+                >
+                  <Text style={styles.secondaryBtnText}>Back → {STEP_NAMES[currentStep - 2]}</Text>
                 </TouchableOpacity>
-              </View>
+              )}
             </View>
-          )}
           </View>
         </View>
-
-        {user ? <StudentFooter /> : <PublicFooter />}
       </ScrollView>
 
-      {/* CONFIRMATION MODAL UPON SUCCESSFUL SUBMISSION */}
-      {submissionSuccess && (
-        <View
-          style={styles.overlay}
-          {...(Platform.OS === 'web' ? ({ className: 'skanda-modal-backdrop' } as any) : {})}
-        >
-          <View
-            style={styles.confirmModalCard}
-            {...(Platform.OS === 'web' ? ({ className: 'skanda-modal-card' } as any) : {})}
-          >
-            <View style={styles.confirmBadge}>
-              <Text style={styles.confirmBadgeIcon}>🎉</Text>
-            </View>
-            <Text style={styles.confirmTitle}>Application Submitted Successfully!</Text>
-            <Text style={styles.confirmSub}>
-              Thank you for applying to Skanda International School for Academic Year {application?.academicYear || '2026-2027'}.
-            </Text>
-
-            <View style={styles.confirmDetailsBox}>
-              <Text style={styles.confirmAppNoLabel}>Application Reference Number</Text>
-              <Text style={styles.confirmAppNoValue}>{application?.applicationNo || 'SIS-2026-0001'}</Text>
-              <Text style={styles.confirmDispatchNote}>
-                📨 An official confirmation receipt has been dispatched to +91 {user?.mobile} and {user?.email}.
-              </Text>
-            </View>
-
-            <View style={styles.confirmActionRow}>
-              <TouchableOpacity
-                style={styles.confirmPrimaryBtn}
-                onPress={() => {
-                  setSubmissionSuccess(false);
-                  navigateTo('/student/dashboard');
-                }}
-              >
-                <Text style={styles.confirmPrimaryText}>Go to Student Dashboard ➜</Text>
-              </TouchableOpacity>
-
-              <TouchableOpacity
-                style={styles.confirmSecondaryBtn}
-                onPress={() => {
-                  if (application) {
-                    generateApplicationPdf(application);
-                  }
-                }}
-              >
-                <Text style={styles.confirmSecondaryText}>📥 Download Application PDF</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-        </View>
-      )}
-
-      {/* Curriculum Modal */}
       <CurriculumModal
         visible={curriculumModalOpen}
-        onClose={() => setCurriculumModalOpen(false)}
         boardKey={previewBoardKey}
-        boardData={previewBoardKey ? boardMetadata?.[previewBoardKey] : null}
+        onClose={() => setCurriculumModalOpen(false)}
       />
-
-      {/* Login Modal */}
-      <LoginModal visible={loginModalOpen} onClose={() => setLoginModalOpen(false)} />
+      {user ? <StudentFooter /> : <PublicFooter />}
     </View>
   );
 };
 
 const styles = StyleSheet.create({
-  container: {
-    flex: 1,
-    backgroundColor: colors.bgPage
-  },
-  scroll: {
-    flex: 1
-  },
-  wizardCanvas: {
-    maxWidth: 1320,
-    width: '100%',
-    alignSelf: 'center',
-    paddingHorizontal: Platform.OS === 'web' ? 28 : 16,
-    paddingTop: spacing.lg,
-    paddingBottom: spacing.xxl
-  },
-  alertBox: {
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
-    marginBottom: spacing.md,
-    borderWidth: 1
-  },
-  alertError: {
-    backgroundColor: colors.statusDangerBg,
-    borderColor: '#FCA5A5'
-  },
-  alertSuccess: {
-    backgroundColor: colors.statusSuccessBg,
-    borderColor: '#86EFAC'
-  },
-  alertText: {
-    fontSize: 13,
-    fontWeight: '600'
-  },
-  alertTextError: {
-    color: colors.statusDanger
-  },
-  alertTextSuccess: {
-    color: colors.statusSuccess
-  },
-  stepCard: {
-    backgroundColor: colors.bgSurface,
-    borderRadius: borderRadius.xl,
-    padding: spacing.xl,
-    borderWidth: 1,
-    borderColor: colors.borderDefault,
-    ...shadows.card
-  },
-  stepHeader: {
-    marginBottom: spacing.lg,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderDefault,
-    paddingBottom: spacing.md
-  },
-  stepTitle: {
-    fontSize: 22,
-    fontWeight: '800',
-    color: colors.brandDark,
-    letterSpacing: -0.5
-  },
-  stepSubtitle: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    marginTop: 4
-  },
-  infoBanner: {
-    backgroundColor: colors.brandLight,
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
-    marginBottom: spacing.lg,
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    gap: 8
-  },
-  infoBannerText: {
-    fontSize: 13,
-    color: colors.brandDark
-  },
-  inlineActionBtn: {
-    backgroundColor: colors.brandPrimary,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: borderRadius.sm
-  },
-  inlineActionText: {
-    color: colors.textInverse,
-    fontSize: 12,
-    fontWeight: '700'
-  },
-  formGrid: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 16,
-    marginBottom: spacing.md
-  },
-  colHalf: {
-    flex: 1,
-    minWidth: Platform.OS === 'web' ? 320 : 260
-  },
-  colThird: {
-    flex: 1,
-    minWidth: 180
-  },
-  inputGroup: {
-    marginBottom: spacing.md
-  },
-  label: {
-    fontSize: 13,
-    fontWeight: '600',
-    color: colors.textPrimary,
-    marginBottom: 6
-  },
-  textInput: {
-    borderWidth: 1,
-    borderColor: colors.borderDefault,
-    borderRadius: borderRadius.md,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: colors.textPrimary,
-    backgroundColor: colors.bgSurface,
-    outlineWidth: 0 as any
-  },
-  inputError: {
-    borderColor: colors.statusDanger,
-    backgroundColor: '#FFF5F5'
-  },
-  inlineErrorText: {
-    color: colors.statusDanger,
-    fontSize: 12,
-    fontWeight: '600',
-    marginTop: 4,
-    lineHeight: 16
-  },
-  otpVerificationBox: {
-    backgroundColor: '#EFF6FF',
-    padding: spacing.lg,
-    borderRadius: borderRadius.lg,
-    borderWidth: 1.5,
-    borderColor: colors.brandPrimary,
-    marginVertical: spacing.md
-  },
-  waitlistBox: {
-    backgroundColor: '#FEF2F2',
-    borderColor: '#FECACA',
-    borderWidth: 1,
-    borderRadius: borderRadius.md,
-    padding: spacing.md,
-    marginTop: spacing.md,
-    marginBottom: spacing.sm
-  },
-  waitlistRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 12
-  },
-  waitlistLabel: {
-    flex: 1,
-    fontSize: 13,
-    color: '#991B1B',
-    fontWeight: '600',
-    lineHeight: 18
-  },
-  readOnlyInput: {
-    backgroundColor: colors.bgPage,
-    color: colors.textSecondary
-  },
-  passwordRow: {
-    flexDirection: 'row',
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.borderDefault,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.bgSurface
-  },
-  passwordInput: {
-    flex: 1,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    fontSize: 14,
-    color: colors.textPrimary,
-    outlineWidth: 0 as any
-  },
-  eyeBtn: {
-    paddingHorizontal: 10
-  },
-  eyeText: {
-    fontSize: 15
-  },
-  fieldHint: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginBottom: spacing.lg,
-    lineHeight: 18
-  },
-  otpDevBox: {
-    backgroundColor: '#FEF3C7',
-    padding: 10,
-    borderRadius: borderRadius.md,
-    marginBottom: spacing.md,
-    borderWidth: 1,
-    borderColor: '#FCD34D'
-  },
-  otpDevText: {
-    fontSize: 13,
-    color: '#92400E'
-  },
-  btnRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginTop: spacing.lg,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: colors.borderDefault
-  },
-  primaryBtn: {
-    backgroundColor: colors.brandPrimary,
-    paddingHorizontal: 24,
-    paddingVertical: 12,
-    borderRadius: borderRadius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.hover
-  },
-  primaryBtnText: {
-    color: colors.textInverse,
-    fontSize: 14,
-    fontWeight: '700'
-  },
-  secondaryBtn: {
-    borderWidth: 1,
-    borderColor: colors.borderDefault,
-    paddingHorizontal: 18,
-    paddingVertical: 12,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.bgPage,
-    alignItems: 'center',
-    justifyContent: 'center'
-  },
-  secondaryBtnText: {
-    color: colors.textSecondary,
-    fontSize: 13,
-    fontWeight: '600'
-  },
-  submitFinalBtn: {
-    backgroundColor: colors.statusSuccess,
-    paddingHorizontal: 28,
-    paddingVertical: 14,
-    borderRadius: borderRadius.md,
-    alignItems: 'center',
-    justifyContent: 'center',
-    ...shadows.hover
-  },
-  submitFinalText: {
-    color: colors.textInverse,
-    fontSize: 15,
-    fontWeight: '800'
-  },
-  disabledBtn: {
-    opacity: 0.5
-  },
-  cardSelectorRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 16,
-    marginBottom: spacing.lg
-  },
-  typeCard: {
-    flex: 1,
-    minWidth: 260,
-    backgroundColor: colors.bgPage,
-    borderRadius: borderRadius.lg,
-    padding: spacing.md,
-    borderWidth: 1.5,
-    borderColor: colors.borderDefault
-  },
-  typeCardActive: {
-    backgroundColor: colors.brandLight,
-    borderColor: colors.brandPrimary
-  },
-  typeIcon: {
-    fontSize: 32,
-    marginBottom: 6
-  },
-  typeTitle: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary
-  },
-  typeTitleActive: {
-    color: colors.brandDark,
-    fontWeight: '800'
-  },
-  typeSub: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2
-  },
-  typeCheck: {
-    marginTop: 8
-  },
-  typeCheckText: {
-    color: colors.brandPrimary,
-    fontSize: 12,
-    fontWeight: '700'
-  },
-  pickerBox: {
-    borderWidth: 1,
-    borderColor: colors.borderDefault,
-    borderRadius: borderRadius.md,
-    padding: 6,
-    backgroundColor: colors.bgSurface
-  },
-  chipScroll: {
-    flexDirection: 'row'
-  },
-  chip: {
-    backgroundColor: colors.bgPage,
-    paddingHorizontal: 12,
-    paddingVertical: 6,
-    borderRadius: borderRadius.sm,
-    marginRight: 6,
-    borderWidth: 1,
-    borderColor: colors.borderDefault
-  },
-  chipActive: {
-    backgroundColor: colors.brandPrimary,
-    borderColor: colors.brandPrimary
-  },
-  chipText: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    fontWeight: '600'
-  },
-  chipTextActive: {
-    color: colors.textInverse
-  },
-  radioGroup: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8
-  },
-  radioPill: {
-    backgroundColor: colors.bgPage,
-    paddingHorizontal: 12,
-    paddingVertical: 8,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: colors.borderDefault
-  },
-  radioPillActive: {
-    backgroundColor: colors.brandLight,
-    borderColor: colors.brandPrimary
-  },
-  radioText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.textSecondary
-  },
-  radioTextActive: {
-    color: colors.brandPrimary,
-    fontWeight: '700'
-  },
-  bannerInfoBox: {
-    backgroundColor: colors.brandLight,
-    borderRadius: borderRadius.md,
-    padding: spacing.md,
-    marginVertical: spacing.md,
-    borderWidth: 1,
-    borderColor: '#BFDBFE'
-  },
-  bannerInfoTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.brandDark,
-    marginBottom: 4
-  },
-  bannerInfoText: {
-    fontSize: 12,
-    color: colors.brandDark,
-    lineHeight: 18
-  },
-  boardCardsGrid: {
-    gap: 16,
-    marginVertical: spacing.sm
-  },
-  boardCard: {
-    backgroundColor: colors.bgPage,
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
-    borderWidth: 1.5,
-    borderColor: colors.borderDefault
-  },
-  boardCardActive: {
-    backgroundColor: '#F8FAFF',
-    borderColor: colors.brandPrimary
-  },
-  boardTopRow: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    marginBottom: 6
-  },
-  boardPill: {
-    fontSize: 14,
-    fontWeight: '800',
-    color: colors.brandDark
-  },
-  seatBadgeGreen: {
-    backgroundColor: '#DCFCE7',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: borderRadius.full
-  },
-  seatBadgeTextGreen: {
-    color: colors.statusSuccess,
-    fontSize: 11,
-    fontWeight: '700'
-  },
-  seatBadgeAmber: {
-    backgroundColor: '#FEF3C7',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: borderRadius.full
-  },
-  seatBadgeTextAmber: {
-    color: colors.statusWarning,
-    fontSize: 11,
-    fontWeight: '700'
-  },
-  seatBadgeRed: {
-    backgroundColor: '#FEE2E2',
-    paddingHorizontal: 8,
-    paddingVertical: 3,
-    borderRadius: borderRadius.full
-  },
-  seatBadgeTextRed: {
-    color: colors.statusDanger,
-    fontSize: 11,
-    fontWeight: '700'
-  },
-  boardName: {
-    fontSize: 16,
-    fontWeight: '700',
-    color: colors.textPrimary,
-    marginBottom: 6
-  },
-  boardSpecs: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    lineHeight: 20
-  },
-  viewCurriculumBtn: {
-    marginTop: spacing.md,
-    alignSelf: 'flex-start'
-  },
-  viewCurriculumText: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.brandPrimary
-  },
-  subjectBox: {
-    marginBottom: spacing.lg,
-    backgroundColor: colors.bgPage,
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: colors.borderDefault
-  },
-  subjectBoxTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.brandDark,
-    marginBottom: spacing.sm
-  },
-  subjectChipsRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 8
-  },
-  subjectBadge: {
-    backgroundColor: colors.bgSurface,
-    paddingHorizontal: 10,
-    paddingVertical: 6,
-    borderRadius: borderRadius.sm,
-    borderWidth: 1,
-    borderColor: colors.borderDefault
-  },
-  subjectBadgeText: {
-    fontSize: 12,
-    color: colors.textPrimary,
-    fontWeight: '500'
-  },
-  streamCard: {
-    backgroundColor: colors.bgSurface,
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: colors.borderDefault,
-    marginBottom: 8
-  },
-  streamCardActive: {
-    borderColor: colors.brandPrimary,
-    backgroundColor: colors.brandLight
-  },
-  streamName: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.textPrimary
-  },
-  streamSubjects: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 4
-  },
-  syllabusActionRow: {
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-    gap: 12,
-    marginBottom: spacing.md
-  },
-  downloadSyllabusBtn: {
-    backgroundColor: colors.bgPage,
-    borderWidth: 1,
-    borderColor: colors.borderDefault,
+  root: { flex: 1, backgroundColor: '#F8FAFC' },
+  scrollContent: { flexGrow: 1, paddingVertical: 20, paddingHorizontal: 16 },
+  container: { width: '100%', maxWidth: 960, alignSelf: 'center', gap: 14 },
+  backOverviewBtn: {
+    alignSelf: 'flex-start',
     paddingHorizontal: 14,
-    paddingVertical: 10,
-    borderRadius: borderRadius.md
-  },
-  downloadSyllabusText: {
-    fontSize: 12,
-    fontWeight: '600',
-    color: colors.brandPrimary
-  },
-  validationSuccess: {
-    fontSize: 11,
-    color: colors.statusSuccess,
-    fontWeight: '600',
-    marginTop: 4
-  },
-  validationError: {
-    fontSize: 11,
-    color: colors.statusDanger,
-    fontWeight: '600',
-    marginTop: 4
-  },
-  facilitiesGrid: {
-    gap: 16
-  },
-  facilityCard: {
-    backgroundColor: colors.brandLight, // soft sky blue tint
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
+    paddingVertical: 8,
+    borderRadius: 9,
     borderWidth: 1,
-    borderColor: '#BFDBFE'
+    borderColor: '#1D4ED8',
+    backgroundColor: '#EFF6FF',
   },
-  facilityCardActive: {
-    borderColor: colors.brandPrimary
+  backOverviewText: { fontSize: 12.5, fontWeight: '800', color: '#1D4ED8' },
+  banner: { borderRadius: 10, borderWidth: 1, padding: 12 },
+  bannerErr: { backgroundColor: '#FEF2F2', borderColor: '#FECACA' },
+  bannerOk: { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' },
+  bannerText: { fontSize: 13, fontWeight: '700' },
+  card: { backgroundColor: '#FFFFFF', borderRadius: 16, borderWidth: 1, borderColor: '#E2E8F0', padding: 22 },
+  stepBody: { gap: 12 },
+  title: { fontSize: 22, fontWeight: '800', color: '#1D4ED8' },
+  subtitle: { fontSize: 13.5, color: '#64748B', paddingBottom: 12, borderBottomWidth: 1, borderBottomColor: '#E2E8F0' },
+  bodyText: { fontSize: 14, color: '#334155', marginTop: 8 },
+  row2: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  row3: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
+  col: { flex: 1, minWidth: 200 },
+  label: { fontSize: 12.5, fontWeight: '700', color: '#334155', marginBottom: 5 },
+  input: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 9,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13.5,
+    color: '#0F172A',
   },
-  facilityCheckboxRow: {
+  ageHint: { fontSize: 12, fontWeight: '700', color: '#16A34A', marginTop: 4 },
+  helperText: { fontSize: 12, color: '#B45309' },
+  chipRow: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
+  chip: {
+    paddingHorizontal: 13,
+    paddingVertical: 8,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#F8FAFC',
+  },
+  chipActive: { backgroundColor: '#EFF6FF', borderColor: '#1D4ED8' },
+  chipText: { fontSize: 12.5, fontWeight: '700', color: '#334155' },
+  chipTextActive: { color: '#1D4ED8' },
+  staticChip: {
+    paddingHorizontal: 12,
+    paddingVertical: 7,
+    borderRadius: 9,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    backgroundColor: '#FFFFFF',
+  },
+  staticChipText: { fontSize: 12.5, fontWeight: '600', color: '#0F172A' },
+  levelGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  levelCard: {
+    flexBasis: '31%',
+    flexGrow: 1,
+    minWidth: 190,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    padding: 14,
+  },
+  levelCardActive: { backgroundColor: '#EFF6FF', borderColor: '#1D4ED8' },
+  levelIcon: { fontSize: 22, marginBottom: 4 },
+  levelTitle: { fontSize: 14.5, fontWeight: '800', color: '#1D4ED8' },
+  levelDesc: { fontSize: 12, color: '#64748B', marginTop: 2 },
+  levelSel: { fontSize: 11.5, fontWeight: '800', color: '#1D4ED8', marginTop: 6 },
+  subBox: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 14,
+    gap: 10,
+  },
+  subBoxTitle: { fontSize: 13.5, fontWeight: '800', color: '#1D4ED8' },
+  boardCard: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 12,
+    padding: 16,
+    gap: 4,
+  },
+  boardCardActive: { backgroundColor: '#EFF6FF', borderColor: '#1D4ED8' },
+  boardTop: { flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' },
+  boardCode: { fontSize: 14, fontWeight: '800', color: '#1D4ED8' },
+  boardSeat: { fontSize: 11, fontWeight: '700', color: '#15803D', backgroundColor: '#DCFCE7', paddingHorizontal: 9, paddingVertical: 2, borderRadius: 999 },
+  boardTitle: { fontSize: 15, fontWeight: '700', color: '#0F172A' },
+  boardMeta: { fontSize: 12.5, color: '#475569' },
+  boardLink: { fontSize: 12.5, fontWeight: '700', color: '#1D4ED8', marginTop: 4 },
+  docGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 10 },
+  docCard: {
+    flexBasis: '48%',
+    flexGrow: 1,
+    minWidth: 220,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 12,
+    gap: 4,
+  },
+  docTitle: { fontSize: 13, fontWeight: '700', color: '#0F172A' },
+  docDesc: { fontSize: 11.5, color: '#64748B' },
+  docBtn: {
+    marginTop: 6,
+    backgroundColor: '#FFFFFF',
+    borderWidth: 1,
+    borderColor: '#1D4ED8',
+    borderRadius: 8,
+    paddingVertical: 7,
+    alignItems: 'center',
+  },
+  docBtnUp: { backgroundColor: '#16A34A', borderColor: '#16A34A' },
+  docBtnText: { fontSize: 12, fontWeight: '700', color: '#1D4ED8' },
+  docBtnTextUp: { color: '#FFFFFF' },
+  reviewBox: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 12,
+    padding: 16,
+    gap: 4,
+  },
+  reviewHeading: { fontSize: 13.5, fontWeight: '800', color: '#1D4ED8', marginTop: 8 },
+  reviewLine: { fontSize: 12.5, color: '#334155' },
+  declBox: {
     flexDirection: 'row',
-    gap: 12,
-    alignItems: 'flex-start'
+    gap: 10,
+    alignItems: 'flex-start',
+    backgroundColor: '#FFFBEB',
+    borderWidth: 1,
+    borderColor: '#F59E0B',
+    borderRadius: 12,
+    padding: 12,
   },
-  checkboxBox: {
+  declCheck: {
     width: 22,
     height: 22,
-    borderRadius: 4,
-    borderWidth: 1.5,
-    borderColor: colors.brandPrimary,
-    backgroundColor: colors.bgSurface,
+    borderRadius: 6,
+    borderWidth: 2,
+    borderColor: '#1D4ED8',
     alignItems: 'center',
     justifyContent: 'center',
-    marginTop: 2
+    backgroundColor: '#FFFFFF',
   },
-  checkboxBoxChecked: {
-    backgroundColor: colors.brandPrimary
-  },
-  checkboxCheck: {
-    color: colors.textInverse,
-    fontSize: 13,
-    fontWeight: '900'
-  },
-  facilityTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.brandDark
-  },
-  facilitySub: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: 2,
-    lineHeight: 18
-  },
-  conditionalFieldBox: {
-    marginTop: spacing.md,
-    paddingTop: spacing.md,
-    borderTopWidth: 1,
-    borderTopColor: '#BFDBFE'
-  },
-  conditionalLabel: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.brandDark,
-    marginBottom: 6
-  },
-  facilityFootnote: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    marginTop: spacing.md,
-    lineHeight: 18
-  },
-  docUploadSection: {
-    marginBottom: spacing.xl
-  },
-  sectionHeadingSm: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.brandDark,
-    marginBottom: spacing.md
-  },
-  uploadGrid: {
+  declCheckOn: { backgroundColor: '#1D4ED8' },
+  declCheckText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
+  declText: { flex: 1, fontSize: 12, color: '#78350F' },
+  navFooter: {
     flexDirection: 'row',
     flexWrap: 'wrap',
-    gap: 12
+    gap: 10,
+    marginTop: 20,
+    paddingTop: 16,
+    borderTopWidth: 1,
+    borderTopColor: '#E2E8F0',
   },
-  uploadSlot: {
-    flex: 1,
-    minWidth: 240,
-    backgroundColor: colors.bgPage,
-    borderRadius: borderRadius.md,
-    padding: spacing.md,
-    borderWidth: 1,
-    borderColor: colors.borderDefault
-  },
-  uploadSlotTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.textPrimary
-  },
-  uploadSlotDesc: {
-    fontSize: 11,
-    color: colors.textSecondary,
-    marginBottom: 8
-  },
-  uploadSlotBtn: {
-    backgroundColor: colors.bgSurface,
-    borderWidth: 1,
-    borderColor: colors.brandPrimary,
-    borderRadius: borderRadius.sm,
-    paddingVertical: 8,
-    alignItems: 'center'
-  },
-  uploadSlotBtnActive: {
-    backgroundColor: '#DCFCE7',
-    borderColor: colors.statusSuccess
-  },
-  uploadSlotBtnText: {
-    fontSize: 11,
-    fontWeight: '700',
-    color: colors.brandPrimary
-  },
-  reviewSummarySection: {
-    backgroundColor: colors.bgPage,
-    borderRadius: borderRadius.lg,
-    padding: spacing.lg,
-    borderWidth: 1,
-    borderColor: colors.borderDefault,
-    marginBottom: spacing.lg
-  },
-  reviewBlock: {
-    marginBottom: spacing.md,
-    paddingBottom: spacing.sm,
-    borderBottomWidth: 1,
-    borderBottomColor: colors.borderDefault
-  },
-  reviewBlockHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
+  primaryBtn: {
+    backgroundColor: '#1D4ED8',
+    borderRadius: 10,
+    paddingVertical: 11,
+    paddingHorizontal: 18,
     alignItems: 'center',
-    marginBottom: 6
   },
-  reviewBlockTitle: {
-    fontSize: 13,
-    fontWeight: '700',
-    color: colors.brandDark
-  },
-  editLink: {
-    fontSize: 12,
-    fontWeight: '700',
-    color: colors.brandPrimary
-  },
-  reviewItem: {
-    fontSize: 12,
-    color: colors.textSecondary,
-    lineHeight: 18
-  },
-  declarationRow: {
-    flexDirection: 'row',
-    gap: 12,
-    alignItems: 'flex-start',
-    backgroundColor: '#FEF3C7',
-    padding: spacing.md,
-    borderRadius: borderRadius.md,
-    borderWidth: 1,
-    borderColor: '#FCD34D',
-    marginBottom: spacing.lg
-  },
-  declarationText: {
-    fontSize: 12,
-    color: '#92400E',
-    lineHeight: 18,
-    flex: 1
-  },
-  overlay: {
-    ...StyleSheet.absoluteFillObject,
-    backgroundColor: 'rgba(15, 23, 42, 0.7)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: spacing.lg,
-    zIndex: 999
-  },
-  confirmModalCard: {
-    width: '100%',
-    maxWidth: 520,
-    backgroundColor: colors.bgSurface,
-    borderRadius: borderRadius.xl,
-    padding: spacing.xl,
-    alignItems: 'center',
-    ...shadows.modal
-  },
-  confirmBadge: {
-    width: 60,
-    height: 60,
-    borderRadius: 30,
-    backgroundColor: '#DCFCE7',
-    alignItems: 'center',
-    justifyContent: 'center',
-    marginBottom: spacing.md
-  },
-  confirmBadgeIcon: {
-    fontSize: 32
-  },
-  confirmTitle: {
-    fontSize: 20,
-    fontWeight: '900',
-    color: colors.brandDark,
-    textAlign: 'center'
-  },
-  confirmSub: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    textAlign: 'center',
-    marginTop: 6,
-    lineHeight: 20
-  },
-  confirmDetailsBox: {
-    width: '100%',
-    backgroundColor: colors.bgPage,
-    borderRadius: borderRadius.lg,
-    padding: spacing.md,
-    marginVertical: spacing.lg,
-    alignItems: 'center',
-    borderWidth: 1,
-    borderColor: colors.borderDefault
-  },
-  confirmAppNoLabel: {
-    fontSize: 11,
-    fontWeight: '600',
-    color: colors.textSecondary,
-    textTransform: 'uppercase'
-  },
-  confirmAppNoValue: {
-    fontSize: 24,
-    fontWeight: '900',
-    color: colors.brandPrimary,
-    marginTop: 2
-  },
-  confirmDispatchNote: {
-    fontSize: 12,
-    color: colors.brandDark,
-    textAlign: 'center',
-    marginTop: 8,
-    lineHeight: 18
-  },
-  confirmActionRow: {
-    width: '100%',
-    gap: 10
-  },
-  confirmPrimaryBtn: {
-    backgroundColor: colors.brandPrimary,
-    paddingVertical: 14,
-    borderRadius: borderRadius.md,
-    alignItems: 'center'
-  },
-  confirmPrimaryText: {
-    color: colors.textInverse,
-    fontSize: 14,
-    fontWeight: '700'
-  },
-  confirmSecondaryBtn: {
-    backgroundColor: colors.bgPage,
-    borderWidth: 1,
-    borderColor: colors.borderDefault,
-    paddingVertical: 12,
-    borderRadius: borderRadius.md,
-    alignItems: 'center'
-  },
-  confirmSecondaryText: {
-    color: colors.textPrimary,
-    fontSize: 13,
-    fontWeight: '600'
-  },
-  selectWrapper: {
-    borderWidth: 1,
-    borderColor: colors.borderDefault,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.bgSurface,
-    overflow: 'hidden'
-  },
-  datePickerWrapper: {
-    borderWidth: 1,
-    borderColor: colors.borderDefault,
-    borderRadius: borderRadius.md,
-    backgroundColor: colors.bgSurface,
-    paddingHorizontal: 12,
-    paddingVertical: 10,
-    flexDirection: 'row',
-    alignItems: 'center',
-    gap: 10
-  },
-  datePickerIcon: {
-    fontSize: 16
-  },
-  fieldHint: {
-    fontSize: 11,
-    color: colors.textMuted,
-    marginTop: 4
-  },
-  nurserySkipCard: {
+  primaryBtnText: { color: '#FFFFFF', fontSize: 13.5, fontWeight: '800' },
+  secondaryBtn: {
     backgroundColor: '#F8FAFC',
-    borderWidth: 1.5,
+    borderWidth: 1,
     borderColor: '#CBD5E1',
-    borderRadius: borderRadius.lg,
-    padding: spacing.md,
-    marginBottom: spacing.lg
-  },
-  nurserySkipCardActive: {
-    backgroundColor: '#EFF6FF',
-    borderColor: '#3B82F6'
-  },
-  nurserySkipHeader: {
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 12
-  },
-  nurserySkipTitle: {
-    fontSize: 15,
-    fontWeight: '700',
-    color: colors.textPrimary
-  },
-  nurserySkipSubtitle: {
-    fontSize: 13,
-    color: colors.textSecondary,
-    marginTop: 4
-  },
-  nurseryToggleBtn: {
-    borderWidth: 1.5,
-    borderColor: colors.brandPrimary,
-    borderRadius: borderRadius.full,
-    paddingHorizontal: 14,
-    paddingVertical: 8,
-    backgroundColor: colors.bgSurface
-  },
-  nurseryToggleBtnActive: {
-    backgroundColor: colors.brandPrimary
-  },
-  nurseryToggleBtnText: {
-    color: colors.brandPrimary,
-    fontWeight: '700',
-    fontSize: 13
-  },
-  nurseryToggleBtnTextActive: {
-    color: colors.textInverse
-  },
-  nurserySkipActionRow: {
-    marginTop: 12,
-    paddingTop: 12,
-    borderTopWidth: 1,
-    borderTopColor: '#DBEAFE',
-    flexDirection: 'row',
-    justifyContent: 'space-between',
-    alignItems: 'center',
-    flexWrap: 'wrap',
-    gap: 10
-  },
-  nurserySkipBadge: {
-    fontSize: 12,
-    color: '#1D4ED8',
-    fontWeight: '600'
-  },
-  nurserySkipNextBtn: {
-    backgroundColor: colors.brandPrimary,
-    borderRadius: borderRadius.md,
+    borderRadius: 10,
+    paddingVertical: 11,
     paddingHorizontal: 16,
-    paddingVertical: 8
+    alignItems: 'center',
   },
-  nurserySkipNextBtnText: {
-    color: colors.textInverse,
-    fontWeight: '700',
-    fontSize: 13
-  }
+  secondaryBtnText: { color: '#334155', fontSize: 13.5, fontWeight: '700' },
 });
+
+export default AdmissionWizardScreen;

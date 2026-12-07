@@ -18,6 +18,8 @@ import { AnimatedHoverCard, AnimatedButton } from '../components/AnimatedUI';
 import { PortalChrome, SidebarItem } from '../components/PortalChrome';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { SuperAdminWizardModal } from '../components/SuperAdminWizardModal';
+import { EditBranchWorkspaceModal } from '../components/EditBranchWorkspaceModal';
+import { BranchDetailWorkspace } from '../components/BranchDetailWorkspace';
 import { GlobalSettingsPanel, AuditAnalyticsPanel } from '../components/SuperAdminGovernancePanels';
 import { PasswordInput } from '../components/PasswordInput';
 
@@ -123,6 +125,7 @@ export const SuperAdminScreen: React.FC<{
     password: '',
     isActive: true
   });
+  const [editBranchWorkspace, setEditBranchWorkspace] = useState<any | null>(null);
   const [editBranchForm, setEditBranchForm] = useState<any>({
     code: '',
     name: '',
@@ -169,6 +172,10 @@ export const SuperAdminScreen: React.FC<{
 
   const openEditModal = (type: 'branch' | 'syllabus' | 'grade' | 'subject' | 'fee' | 'user', item: any) => {
     setEditError('');
+    if (type === 'branch') {
+      setEditBranchWorkspace(item);
+      return;
+    }
     setEditTarget({ type, item });
     if (type === 'branch') {
       setEditField1(item.name || '');
@@ -653,324 +660,16 @@ export const SuperAdminScreen: React.FC<{
 
           {superTab === 'Branches' && branchDrilldownId && branchConfig && (
             <View style={styles.contentWrap}>
-              <TouchableOpacity
-                style={[styles.modeChip, { alignSelf: 'flex-start', borderColor: '#1D4ED8', backgroundColor: '#EFF6FF' }]}
-                onPress={() => setBranchDrilldownId(null)}
-              >
-                <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8' }}>← Back to All Branches</Text>
-              </TouchableOpacity>
-              {/* Branch Profile Card */}
-              <AnimatedHoverCard style={styles.card}>
-                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <Text style={styles.cardTitle}>
-                    🏫 {branchConfig.branch.name} ({branchConfig.branch.code})
-                  </Text>
-                  <View style={{ flexDirection: 'row', gap: 8 }}>
-                    <TouchableOpacity
-                      style={[styles.modeChip, { borderColor: '#1D4ED8' }]}
-                      onPress={() => openEditModal('branch', branchConfig.branch)}
-                    >
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit Branch</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity
-                      style={[styles.modeChip, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
-                      onPress={() => setDeleteTarget({ type: 'branch', id: branchConfig.branch.id, label: branchConfig.branch.name })}
-                    >
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
-                    </TouchableOpacity>
-                  </View>
-                </View>
-                <Text style={styles.cardMeta}>
-                  City: {branchConfig.branch.city}{branchConfig.branch.state ? `, ${branchConfig.branch.state}` : ''} {branchConfig.branch.pincode || ''} • Mode: {branchConfig.branch.institutionMode} • Active Session: {branchConfig.branch.activeAcademicYear || '2026-2027'}
-                </Text>
-                <Text style={[styles.cardMeta, { marginTop: 4 }]}>
-                  Principal: {branchConfig.branch.principalName || 'Not Set'} • Timings: {branchConfig.branch.campusTimings || '8:30 AM - 3:30 PM'} • Medium: {branchConfig.branch.mediumOfInstruction || 'English'} • Status: {branchConfig.branch.admissionStatus || 'Open'}
-                </Text>
-                {(branchConfig.branch.affiliationNo || branchConfig.branch.phone || branchConfig.branch.email) && (
-                  <Text style={[styles.cardMeta, { marginTop: 2 }]}>
-                    Affiliation: {branchConfig.branch.affiliationNo || 'N/A'} • Phone: {branchConfig.branch.phone || 'N/A'} • Email: {branchConfig.branch.email || 'N/A'}
-                  </Text>
-                )}
-                <View style={styles.modeRow}>
-                  {(['SCHOOL', 'COLLEGE', 'BOTH'] as const).map((m) => (
-                    <TouchableOpacity
-                      key={m}
-                      style={[
-                        styles.modeChip,
-                        branchConfig.branch.institutionMode === m && styles.modeChipActive
-                      ]}
-                      onPress={async () => {
-                        await api.updateBranch(selectedBranchId, { institutionMode: m });
-                        setNotice(`✅ Updated branch mode to ${m}`);
-                        loadAll(selectedBranchId);
-                      }}
-                    >
-                      <Text
-                        style={[
-                          styles.modeChipText,
-                          branchConfig.branch.institutionMode === m && styles.modeChipTextActive
-                        ]}
-                      >
-                        {m}
-                      </Text>
-                    </TouchableOpacity>
-                  ))}
-                </View>
-              </AnimatedHoverCard>
-
-              {/* Syllabi / Departments & Grades / Courses */}
-              <View style={[styles.gridRow, { alignItems: 'stretch' }]}>
-                <View style={[styles.halfCard, { justifyContent: 'space-between' }]}>
-                  <View>
-                    <Text style={styles.cardTitle}>📚 Enabled Syllabi / Departments</Text>
-                    <ScrollView nestedScrollEnabled style={{ maxHeight: 280, marginBottom: 8 }}>
-                      {branchConfig.syllabi.map((s: any) => (
-                        <View key={s.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                          <Text style={styles.listItem}>
-                            • {s.name} ({s.institutionType}) {!s.isEnabled ? '• Disabled' : ''}
-                          </Text>
-                          <View style={{ flexDirection: 'row', gap: 6 }}>
-                            <TouchableOpacity onPress={() => openEditModal('syllabus', s)}>
-                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity
-                              onPress={() => setDeleteTarget({ type: 'syllabus', id: s.id, label: s.name })}
-                            >
-                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
-                            </TouchableOpacity>
-                          </View>
-                        </View>
-                      ))}
-                    </ScrollView>
-                  </View>
-                  <View style={styles.inlineForm}>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Add Board or College Dept..."
-                      value={newSyllabus}
-                      onChangeText={setNewSyllabus}
-                    />
-                    <AnimatedButton
-                      style={styles.addBtn}
-                      onPress={async () => {
-                        if (!newSyllabus.trim()) return;
-                        await api.addBranchSyllabus(selectedBranchId, { name: newSyllabus.trim() });
-                        setNewSyllabus('');
-                        loadAll(selectedBranchId);
-                      }}
-                    >
-                      <Text style={styles.addBtnText}>Add</Text>
-                    </AnimatedButton>
-                  </View>
-                </View>
-
-                <View style={[styles.halfCard, { justifyContent: 'space-between' }]}>
-                  <View>
-                    <Text style={styles.cardTitle}>🎓 Dynamic Classes / Courses</Text>
-                    <ScrollView nestedScrollEnabled style={{ maxHeight: 280, marginBottom: 8 }}>
-                      {branchConfig.gradesOrCourses.map((g: any) => (
-                        <View key={g.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                          <Text style={styles.listItem}>
-                            • {g.name} (Capacity: {g.seatCapacity})
-                          </Text>
-                          <View style={{ flexDirection: 'row', gap: 6 }}>
-                            <TouchableOpacity onPress={() => openEditModal('grade', g)}>
-                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity onPress={() => setDeleteTarget({ type: 'grade', id: g.id, label: g.name })}>
-                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
-                            </TouchableOpacity>
-                          </View>
-                        </View>
-                      ))}
-                    </ScrollView>
-                  </View>
-                  <View style={styles.inlineForm}>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="e.g. Grade 12 or BBA"
-                      value={newGrade}
-                      onChangeText={setNewGrade}
-                    />
-                    <AnimatedButton
-                      style={styles.addBtn}
-                      onPress={async () => {
-                        if (!newGrade.trim()) return;
-                        await api.addBranchGrade(selectedBranchId, { name: newGrade.trim(), seatCapacity: 40 });
-                        setNewGrade('');
-                        loadAll(selectedBranchId);
-                      }}
-                    >
-                      <Text style={styles.addBtnText}>Add</Text>
-                    </AnimatedButton>
-                  </View>
-                </View>
-              </View>
-
-              {/* Subjects & Fee Structures */}
-              <View style={[styles.gridRow, { alignItems: 'stretch' }]}>
-                <View style={[styles.halfCard, { justifyContent: 'space-between' }]}>
-                  <View>
-                    <Text style={styles.cardTitle}>📖 Compulsory & Elective Subjects</Text>
-                    <ScrollView nestedScrollEnabled style={{ maxHeight: 280, marginBottom: 8 }}>
-                      {branchConfig.subjects.map((sub: any) => (
-                        <View key={sub.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                          <Text style={styles.listItem}>
-                            • {sub.gradeOrCourse}: {sub.name} ({sub.category || (sub.isCompulsory ? 'Compulsory' : 'Elective')})
-                          </Text>
-                          <View style={{ flexDirection: 'row', gap: 6 }}>
-                            <TouchableOpacity onPress={() => openEditModal('subject', sub)}>
-                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity onPress={() => setDeleteTarget({ type: 'subject', id: sub.id, label: sub.name })}>
-                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
-                            </TouchableOpacity>
-                          </View>
-                        </View>
-                      ))}
-                    </ScrollView>
-                  </View>
-                  <View style={styles.inlineForm}>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Add Subject for Grade 10..."
-                      value={newSubject}
-                      onChangeText={setNewSubject}
-                    />
-                    <AnimatedButton
-                      style={styles.addBtn}
-                      onPress={async () => {
-                        if (!newSubject.trim()) return;
-                        await api.addBranchSubject(selectedBranchId, {
-                          gradeOrCourse: 'Grade 10',
-                          name: newSubject.trim(),
-                          isCompulsory: true
-                        });
-                        setNewSubject('');
-                        loadAll(selectedBranchId);
-                      }}
-                    >
-                      <Text style={styles.addBtnText}>Add</Text>
-                    </AnimatedButton>
-                  </View>
-                </View>
-
-                <View style={[styles.halfCard, { justifyContent: 'space-between' }]}>
-                  <View>
-                    <Text style={styles.cardTitle}>💳 Branch Fee Structures</Text>
-                    <ScrollView nestedScrollEnabled style={{ maxHeight: 280, marginBottom: 8 }}>
-                      {branchConfig.feeStructures.map((f: any) => (
-                        <View key={f.id} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                          <Text style={styles.listItem}>
-                            • {f.gradeOrCourse}: Tuition ₹{f.tuitionFee} | Adm ₹{f.admissionFee ?? 15000} | Transport ₹{f.transportFee} | Library ₹{f.libraryFee ?? 2500}
-                          </Text>
-                          <View style={{ flexDirection: 'row', gap: 6 }}>
-                            <TouchableOpacity onPress={() => openEditModal('fee', f)}>
-                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
-                            </TouchableOpacity>
-                            <TouchableOpacity onPress={() => setDeleteTarget({ type: 'fee', id: f.id, label: f.gradeOrCourse })}>
-                              <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
-                            </TouchableOpacity>
-                          </View>
-                        </View>
-                      ))}
-                    </ScrollView>
-                  </View>
-                  <View style={styles.inlineForm}>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Class/Course"
-                      value={newFeeGrade}
-                      onChangeText={setNewFeeGrade}
-                    />
-                    <TextInput
-                      style={[styles.input, { maxWidth: 100 }]}
-                      placeholder="Tuition"
-                      keyboardType="numeric"
-                      value={newTuitionFee}
-                      onChangeText={setNewTuitionFee}
-                    />
-                    <AnimatedButton
-                      style={styles.addBtn}
-                      onPress={async () => {
-                        if (!newFeeGrade.trim()) return;
-                        await api.addBranchFeeStructure(selectedBranchId, {
-                          gradeOrCourse: newFeeGrade.trim(),
-                          tuitionFee: Number(newTuitionFee) || 90000
-                        });
-                        setNewFeeGrade('');
-                        loadAll(selectedBranchId);
-                      }}
-                    >
-                      <Text style={styles.addBtnText}>Save</Text>
-                    </AnimatedButton>
-                  </View>
-                </View>
-              </View>
-
-              {/* Campus Facilities & Operational Timings CRUD */}
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>🏛️ Campus Facilities & Operational Details</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-                  {(Array.isArray(branchConfig.branch.facilities) ? branchConfig.branch.facilities : []).map((fac: string) => (
-                    <View
-                      key={fac}
-                      style={{
-                        flexDirection: 'row',
-                        alignItems: 'center',
-                        gap: 6,
-                        backgroundColor: '#EFF6FF',
-                        borderColor: '#BFDBFE',
-                        borderWidth: 1,
-                        borderRadius: 999,
-                        paddingHorizontal: 12,
-                        paddingVertical: 6
-                      }}
-                    >
-                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>✓ {fac}</Text>
-                      <TouchableOpacity
-                        onPress={async () => {
-                          const current: string[] = Array.isArray(branchConfig.branch.facilities) ? branchConfig.branch.facilities : [];
-                          const next = current.filter((x) => x !== fac);
-                          await api.updateBranch(selectedBranchId, { facilities: next });
-                          setNotice(`✅ Removed facility: ${fac}`);
-                          loadAll(selectedBranchId);
-                        }}
-                      >
-                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#DC2626' }}>✕</Text>
-                      </TouchableOpacity>
-                    </View>
-                  ))}
-                  {(!Array.isArray(branchConfig.branch.facilities) || branchConfig.branch.facilities.length === 0) && (
-                    <Text style={styles.listItem}>No facilities configured yet. Click any facility below to add.</Text>
-                  )}
-                </View>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-                  {[
-                    'Transport / Bus Fleet',
-                    'Hostel Accommodation',
-                    'Library',
-                    'Science & Computer Labs',
-                    'Sports & Extracurriculars',
-                    'Smart Classrooms'
-                  ]
-                    .filter((opt) => !(Array.isArray(branchConfig.branch.facilities) ? branchConfig.branch.facilities : []).includes(opt))
-                    .map((opt) => (
-                      <TouchableOpacity
-                        key={opt}
-                        style={styles.modeChip}
-                        onPress={async () => {
-                          const current: string[] = Array.isArray(branchConfig.branch.facilities) ? branchConfig.branch.facilities : [];
-                          await api.updateBranch(selectedBranchId, { facilities: [...current, opt] });
-                          setNotice(`✅ Added facility: ${opt}`);
-                          loadAll(selectedBranchId);
-                        }}
-                      >
-                        <Text style={styles.modeChipText}>+ {opt}</Text>
-                      </TouchableOpacity>
-                    ))}
-                </View>
-              </View>
+              <BranchDetailWorkspace
+                branchConfig={branchConfig}
+                onBack={() => setBranchDrilldownId(null)}
+                onOpenEditModal={(b) => openEditModal('branch', b)}
+                onDeleteBranch={(b) => setDeleteTarget({ type: 'branch', id: b.id, label: b.name })}
+                onSaved={async (_updatedBranch, msg) => {
+                  setNotice(msg);
+                  await loadAll(selectedBranchId);
+                }}
+              />
             </View>
           )}
 
@@ -1136,15 +835,29 @@ export const SuperAdminScreen: React.FC<{
         </ScrollView>
       ))}
 
-      {/* 3-Step Create New Campus Branch Wizard */}
+      {/* Step 1: Create New Campus Branch Modal -> opens Edit Branch Workspace */}
       <SuperAdminWizardModal
         visible={newBranchModal}
         onClose={() => setNewBranchModal(false)}
         onCreated={async (branch) => {
           setNewBranchModal(false);
-          setNotice(`✅ Created complete campus branch ${branch.name} (${branch.code})`);
+          setNotice(`✅ Created campus branch ${branch.name} (${branch.code}). Continue configuring below.`);
           setBranchDrilldownId(branch.id);
           await loadAll(branch.id);
+          setEditBranchWorkspace(branch);
+        }}
+      />
+
+      {/* Step 2: 3-Tab Edit Branch & Configuration Workspace */}
+      <EditBranchWorkspaceModal
+        visible={Boolean(editBranchWorkspace)}
+        branch={editBranchWorkspace}
+        onClose={() => setEditBranchWorkspace(null)}
+        onSaved={async (updatedBranch) => {
+          setEditBranchWorkspace(null);
+          setNotice(`✅ Saved configuration for ${updatedBranch.name} (${updatedBranch.code})`);
+          setBranchDrilldownId(updatedBranch.id);
+          await loadAll(updatedBranch.id);
         }}
       />
 

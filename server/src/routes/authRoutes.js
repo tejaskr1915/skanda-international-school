@@ -289,7 +289,8 @@ router.post('/verify-otp', async (req, res) => {
         email: updatedUser.email,
         isVerified: updatedUser.isVerified
       },
-      application
+      application,
+      redirectStep: application?.status === 'DRAFT' ? Math.min(8, Math.max(1, application.currentStep || 1)) : 8
     });
   } catch (error) {
     console.error('Error in verify-otp:', error);
@@ -362,7 +363,8 @@ router.post('/login-password', async (req, res) => {
         email: user.email,
         isVerified: user.isVerified
       },
-      application
+      application,
+      redirectStep: application?.status === 'DRAFT' ? Math.min(8, Math.max(1, application.currentStep || 1)) : 8
     });
   } catch (error) {
     console.error('Error in login-password:', error);

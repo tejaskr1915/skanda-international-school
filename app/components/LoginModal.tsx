@@ -338,7 +338,7 @@ export const LoginModal: React.FC<LoginModalProps> = ({ visible, onClose, defaul
             <TouchableOpacity
               onPress={() => {
                 onClose();
-                navigateTo('/apply/step/1');
+                navigateTo('/apply/verify');
               }}
             >
               <Text style={styles.registerLink}> Start New Application</Text>

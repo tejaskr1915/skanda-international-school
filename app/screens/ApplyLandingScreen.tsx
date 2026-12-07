@@ -93,7 +93,13 @@ export const ApplyLandingScreen: React.FC = () => {
             {/* Prominent Primary CTA placed in Top Header */}
             <TouchableOpacity
               style={styles.primaryActionBtnTop}
-              onPress={() => navigateTo(selectedBranchId ? `/apply/step/1?branchId=${encodeURIComponent(selectedBranchId)}` : '/apply/step/1')}
+              onPress={() =>
+                navigateTo(
+                  selectedBranchId
+                    ? `/apply/verify?branchId=${encodeURIComponent(selectedBranchId)}&academicYear=2026-2027`
+                    : '/apply/verify?academicYear=2026-2027'
+                )
+              }
               activeOpacity={0.88}
             >
               <Text style={styles.primaryActionText}>Start New Application ➜ Verify</Text>

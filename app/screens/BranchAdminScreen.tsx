@@ -43,7 +43,6 @@ type AdminTab =
   | 'placement'
   | 'copilot'
   | 'reports'
-  | 'cms'
   | 'users'
   | 'settings';
 
@@ -67,7 +66,6 @@ const ADMIN_SIDEBAR_ALL: SidebarItem[] = [
   { id: 'placement', label: 'Alumni & Placement', icon: '💼' },
   { id: 'copilot', label: 'Ask Your Campus', icon: '🤖' },
   { id: 'reports', label: 'Reports', icon: '📈' },
-  { id: 'cms', label: 'Website CMS', icon: '🌐' },
   { id: 'users', label: 'Users & Roles', icon: '🛡️' },
   { id: 'settings', label: 'Settings', icon: '⚙️' }
 ];
@@ -92,7 +90,6 @@ const ADMIN_TAB_TO_SLUG: Record<string, string> = {
   placement: 'placements',
   copilot: 'copilot',
   reports: 'reports',
-  cms: 'cms',
   users: 'users',
   settings: 'settings'
 };
@@ -131,18 +128,38 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
   // Issue 6: Attendance 3-Level Drill-Down
   const [attLevel, setAttLevel] = useState<1 | 2 | 3>(1);
   const [attClass, setAttClass] = useState<string>('');
+  const [attSection, setAttSection] = useState<string>('ALL');
+  const [attStatus, setAttStatus] = useState<string>('ALL');
   const [attDate, setAttDate] = useState<string>(new Date().toISOString().slice(0, 10));
+  const [attKpis, setAttKpis] = useState<any>(null);
+  const [attClassSummary, setAttClassSummary] = useState<any[]>([]);
+  const [attLowAttendance, setAttLowAttendance] = useState<any[]>([]);
+  const [attViewMode, setAttViewMode] = useState<'DRILLDOWN' | 'SHORTAGE'>('DRILLDOWN');
   const [overrideTarget, setOverrideTarget] = useState<any>(null);
   const [overrideReason, setOverrideReason] = useState('');
 
   // Issue 7: Create Exam Modal
   const [createExamOpen, setCreateExamOpen] = useState(false);
   const [ceName, setCeName] = useState('');
-  const [ceType, setCeType] = useState('TERM');
+  const [ceType, setCeType] = useState('Mid-Term');
+  const [ceAcademicYear, setCeAcademicYear] = useState('2026-2027');
   const [ceClass, setCeClass] = useState('Grade 10');
+  const [ceSection, setCeSection] = useState('All Sections');
   const [ceDate, setCeDate] = useState('2026-12-15');
-  const [ceMaxMarks, setCeMaxMarks] = useState('100');
-  const [ceSubjects, setCeSubjects] = useState('Mathematics, Science, English');
+  const [ceEndDate, setCeEndDate] = useState('2026-12-22');
+  const [ceMinPassingPct, setCeMinPassingPct] = useState('35');
+  const [cePapers, setCePapers] = useState<Array<{ subject: string; examDate: string; startTime: string; durationMins: string; maxMarks: string; passMarks: string; room: string }>>([
+    { subject: 'Mathematics', examDate: '2026-12-15', startTime: '09:30', durationMins: '180', maxMarks: '100', passMarks: '35', room: 'Hall A' }
+  ]);
+
+  // Notices & WhatsApp Group Broadcast
+  const [noticesList, setNoticesList] = useState<any[]>([]);
+  const [noticeTitle, setNoticeTitle] = useState('');
+  const [noticeBody, setNoticeBody] = useState('');
+  const [noticeAudience, setNoticeAudience] = useState('Students & Parents');
+  const [noticeClass, setNoticeClass] = useState('ALL');
+  const [noticeWhatsappGroup, setNoticeWhatsappGroup] = useState(false);
+  const [noticeWaSentBadge, setNoticeWaSentBadge] = useState(false);
 
   // Issue 8: Scholarship & Payment Modals
   const [scholarshipTarget, setScholarshipTarget] = useState<any>(null);
@@ -227,6 +244,23 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
   const [cmsTitle, setCmsTitle] = useState('');
   const [cmsBody, setCmsBody] = useState('');
 
+  const loadAttendanceData = async (dateVal = attDate, clsVal = attClass, secVal = attSection, stVal = attStatus) => {
+    try {
+      const res = await api.getBranchAttendance({
+        date: dateVal,
+        classOrCourse: clsVal || 'ALL',
+        section: secVal,
+        status: stVal
+      });
+      setAttendanceRecords(res.records || []);
+      setAttKpis(res.kpis || null);
+      setAttClassSummary(res.classSummary || []);
+      setAttLowAttendance(res.lowAttendance || []);
+    } catch {
+      setAttendanceRecords([]);
+    }
+  };
+
   const loadDashboard = async () => {
     setLoading(true);
     try {
@@ -236,19 +270,24 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
 
       const results = await Promise.allSettled([
         api.getBranchApplications(),
-        api.getBranchAttendance(),
+        api.getBranchAttendance({ date: attDate }),
         api.getBranchLeaves(),
         api.getBranchExams(),
         api.getBranchFees(),
-        api.getBranchCms()
+        api.getBranchNotices()
       ]);
 
       if (results[0].status === 'fulfilled') setApplications(results[0].value.applications || []);
-      if (results[1].status === 'fulfilled') setAttendanceRecords(results[1].value.records || []);
+      if (results[1].status === 'fulfilled') {
+        setAttendanceRecords(results[1].value.records || []);
+        setAttKpis(results[1].value.kpis || null);
+        setAttClassSummary(results[1].value.classSummary || []);
+        setAttLowAttendance(results[1].value.lowAttendance || []);
+      }
       if (results[2].status === 'fulfilled') setLeaves(results[2].value.leaves || []);
       if (results[3].status === 'fulfilled') setExams(results[3].value.exams || []);
       if (results[4].status === 'fulfilled') setInvoices(results[4].value.invoices || []);
-      if (results[5].status === 'fulfilled') setCmsList(results[5].value.contents || []);
+      if (results[5].status === 'fulfilled') setNoticesList(results[5].value.notices || []);
     } catch (e: any) {
       setNotice(`⚠️ ${e.message}`);
     } finally {
@@ -325,6 +364,26 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
         <View style={styles.noticeBar}>
           <Text style={styles.noticeText}>{notice}</Text>
         </View>
+      )}
+      {activeTab !== 'kpis' && (
+        <TouchableOpacity
+          style={{
+            alignSelf: 'flex-start',
+            marginBottom: 10,
+            paddingHorizontal: 14,
+            paddingVertical: 7,
+            borderRadius: 9,
+            borderWidth: 1,
+            borderColor: '#1D4ED8',
+            backgroundColor: '#EFF6FF'
+          }}
+          onPress={() => {
+            setActiveTab('kpis');
+            navigateTo('/admin/dashboard');
+          }}
+        >
+          <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#1D4ED8' }}>← Back to Dashboard</Text>
+        </TouchableOpacity>
       )}
 
       {loading ? (
@@ -473,9 +532,12 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
             )}
 
             {activeTab === 'attendance' && (() => {
-              const presentTotal = attendanceRecords.filter((r) => r.status === 'PRESENT').length;
-              const absentTotal = attendanceRecords.filter((r) => r.status === 'ABSENT').length;
-              const pct = attendanceRecords.length > 0 ? Math.round((presentTotal / attendanceRecords.length) * 100) : (kpis?.attendancePct ?? 96);
+              const presentTotal = attKpis?.presentCount ?? attendanceRecords.filter((r) => r.status === 'PRESENT').length;
+              const absentTotal = attKpis?.absentCount ?? attendanceRecords.filter((r) => r.status === 'ABSENT').length;
+              const lateTotal = attKpis?.lateCount ?? attendanceRecords.filter((r) => r.status === 'LATE').length;
+              const totalEnrolled = attKpis?.totalEnrolled ?? attendanceRecords.length;
+              const pct = attKpis?.attendancePct ?? (attendanceRecords.length > 0 ? Math.round(((presentTotal + lateTotal) / attendanceRecords.length) * 100) : 0);
+
               const classesMap: Record<string, any[]> = {};
               for (const rec of attendanceRecords) {
                 const cls = rec.classOrCourse || 'General';
@@ -483,99 +545,232 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                 classesMap[cls].push(rec);
               }
               const classNames = Object.keys(classesMap);
-              const classRows = attClass ? (classesMap[attClass] || []) : [];
+              const classRows = attClass ? (classesMap[attClass] || []) : attendanceRecords;
+
+              const exportAttCsv = () => {
+                if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+                const lines = ['Date,Student,Roll No,Class,Section,Status,Remarks'].concat(
+                  classRows.map((r) => `${r.date},"${r.studentName}",${r.rollNumber},"${r.classOrCourse}",${r.section || 'A'},${r.status},"${r.remarks || ''}"`)
+                );
+                const blob = new Blob([lines.join('\n')], { type: 'text/csv' });
+                const url = URL.createObjectURL(blob);
+                const a = document.createElement('a');
+                a.href = url;
+                a.download = `attendance_${attDate}.csv`;
+                a.click();
+              };
 
               return (
                 <View style={styles.card}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 12 }}>
-                    <Text style={styles.cardTitle}>📅 Attendance Monitor (3-Level Drill-Down)</Text>
-                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
-                      <TouchableOpacity onPress={() => { setAttLevel(1); setAttClass(''); }}>
-                        <Text style={{ fontSize: 12, fontWeight: attLevel === 1 ? '800' : '600', color: '#1D4ED8' }}>All Branches</Text>
+                    <Text style={styles.cardTitle}>📅 Attendance Monitor & Shortage Alerts</Text>
+                    <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                      <TouchableOpacity
+                        style={[styles.smallOutlineBtn, attViewMode === 'DRILLDOWN' && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]}
+                        onPress={() => setAttViewMode('DRILLDOWN')}
+                      >
+                        <Text style={[styles.smallOutlineText, attViewMode === 'DRILLDOWN' && { color: '#FFFFFF' }]}>3-Level Drill-Down</Text>
                       </TouchableOpacity>
-                      {attLevel >= 2 && (
-                        <>
-                          <Text style={{ color: '#94A3B8' }}>›</Text>
-                          <TouchableOpacity onPress={() => { setAttLevel(2); setAttClass(''); }}>
-                            <Text style={{ fontSize: 12, fontWeight: attLevel === 2 ? '800' : '600', color: '#1D4ED8' }}>Class-Wise</Text>
-                          </TouchableOpacity>
-                        </>
-                      )}
-                      {attLevel === 3 && (
-                        <>
-                          <Text style={{ color: '#94A3B8' }}>›</Text>
-                          <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>{attClass}</Text>
-                        </>
-                      )}
+                      <TouchableOpacity
+                        style={[styles.smallOutlineBtn, attViewMode === 'SHORTAGE' && { backgroundColor: '#DC2626', borderColor: '#DC2626' }]}
+                        onPress={() => setAttViewMode('SHORTAGE')}
+                      >
+                        <Text style={[styles.smallOutlineText, attViewMode === 'SHORTAGE' && { color: '#FFFFFF' }]}>
+                          Shortage Alerts (&lt; 75%) ({attLowAttendance.length})
+                        </Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity style={styles.smallOutlineBtn} onPress={exportAttCsv}>
+                        <Text style={styles.smallOutlineText}>📥 Export CSV</Text>
+                      </TouchableOpacity>
+                      <TouchableOpacity
+                        style={styles.smallOutlineBtn}
+                        onPress={() => { if (Platform.OS === 'web' && typeof window !== 'undefined') window.print(); }}
+                      >
+                        <Text style={styles.smallOutlineText}>🖨️ Print</Text>
+                      </TouchableOpacity>
                     </View>
                   </View>
 
-                  {attLevel === 1 && (
-                    <TouchableOpacity
-                      style={[styles.rowCard, { borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' }]}
-                      onPress={() => setAttLevel(2)}
-                    >
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.rowTitle}>🏫 {branchInfo?.name || 'Active Branch'} ({branchInfo?.code || 'BRANCH'})</Text>
-                        <Text style={styles.rowMeta}>
-                          Today's Attendance: {pct}% • Present: {presentTotal} • Absent: {absentTotal} • Classes Marked: {classNames.length}
-                        </Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
+                    {[
+                      ['Total Enrolled', totalEnrolled, '#1E293B'],
+                      ['Present', presentTotal, '#15803D'],
+                      ['Absent', absentTotal, '#DC2626'],
+                      ['Late', lateTotal, '#D97706'],
+                      ['Attendance %', `${pct}%`, '#1D4ED8']
+                    ].map(([lbl, val, clr]: any, i) => (
+                      <View key={i} style={{ flex: 1, minWidth: 110, padding: 10, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' }}>
+                        <Text style={{ fontSize: 11, fontWeight: '700', color: '#64748B' }}>{lbl}</Text>
+                        <Text style={{ fontSize: 18, fontWeight: '800', color: clr, marginTop: 2 }}>{val}</Text>
                       </View>
-                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#1D4ED8' }}>View Classes ➜</Text>
-                    </TouchableOpacity>
-                  )}
+                    ))}
+                  </View>
 
-                  {attLevel === 2 && (
-                    <View style={{ gap: 10 }}>
-                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
-                        <Text style={styles.rowMeta}>Date:</Text>
-                        <TextInput style={[styles.input, { maxWidth: 160 }]} value={attDate} onChangeText={setAttDate} placeholder="YYYY-MM-DD" />
-                      </View>
-                      {classNames.length === 0 ? (
-                        <Text style={styles.rowMeta}>No attendance records marked for this branch yet.</Text>
-                      ) : (
-                        classNames.map((cls) => {
-                          const list = classesMap[cls];
-                          const pCount = list.filter((x) => x.status === 'PRESENT').length;
-                          const aCount = list.length - pCount;
-                          const clsPct = Math.round((pCount / list.length) * 100);
-                          return (
-                            <TouchableOpacity
-                              key={cls}
-                              style={styles.rowCard}
-                              onPress={() => { setAttClass(cls); setAttLevel(3); }}
-                            >
-                              <View style={{ flex: 1 }}>
-                                <Text style={styles.rowTitle}>🎓 {cls}</Text>
-                                <Text style={styles.rowMeta}>Status: Marked • Present: {clsPct}% ({pCount}/{list.length}) • Absent: {aCount}</Text>
-                              </View>
-                              <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8' }}>Student Roster ➜</Text>
-                            </TouchableOpacity>
-                          );
-                        })
-                      )}
-                    </View>
-                  )}
-
-                  {attLevel === 3 && (
-                    <View>
-                      {classRows.map((rec) => (
-                        <View key={rec.id} style={styles.rowCard}>
-                          <View style={{ flex: 1 }}>
-                            <Text style={styles.rowTitle}>{rec.studentName} ({rec.rollNumber})</Text>
-                            <Text style={styles.rowMeta}>
-                              {rec.date} • Status: <Text style={{ fontWeight: '800', color: rec.status === 'PRESENT' ? '#15803D' : '#DC2626' }}>{rec.status}</Text>
-                            </Text>
-                          </View>
-                          <TouchableOpacity
-                            style={styles.smallOutlineBtn}
-                            onPress={() => { setOverrideTarget(rec); setOverrideReason(''); }}
-                          >
-                            <Text style={styles.smallOutlineText}>Override</Text>
-                          </TouchableOpacity>
-                        </View>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12, alignItems: 'center' }}>
+                    <TextInput
+                      style={[styles.input, { width: 135 }]}
+                      value={attDate}
+                      onChangeText={setAttDate}
+                      placeholder="YYYY-MM-DD"
+                    />
+                    <View style={{ flexDirection: 'row', gap: 4, flexWrap: 'wrap' }}>
+                      {['ALL', 'A', 'B', 'C'].map((sec) => (
+                        <TouchableOpacity
+                          key={sec}
+                          style={[styles.smallOutlineBtn, attSection === sec && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]}
+                          onPress={() => {
+                            setAttSection(sec);
+                            loadAttendanceData(attDate, attClass, sec, attStatus);
+                          }}
+                        >
+                          <Text style={[styles.smallOutlineText, attSection === sec && { color: '#FFFFFF' }]}>{sec === 'ALL' ? 'All Sec' : `Sec ${sec}`}</Text>
+                        </TouchableOpacity>
                       ))}
                     </View>
+                    <View style={{ flexDirection: 'row', gap: 4, flexWrap: 'wrap' }}>
+                      {['ALL', 'PRESENT', 'ABSENT', 'LATE', 'UNMARKED'].map((st) => (
+                        <TouchableOpacity
+                          key={st}
+                          style={[styles.smallOutlineBtn, attStatus === st && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]}
+                          onPress={() => {
+                            setAttStatus(st);
+                            loadAttendanceData(attDate, attClass, attSection, st);
+                          }}
+                        >
+                          <Text style={[styles.smallOutlineText, attStatus === st && { color: '#FFFFFF' }]}>{st}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                    <TouchableOpacity style={styles.convertBtn} onPress={() => loadAttendanceData(attDate, attClass, attSection, attStatus)}>
+                      <Text style={styles.convertBtnText}>Apply</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  {attViewMode === 'SHORTAGE' ? (
+                    <View style={{ gap: 8 }}>
+                      {attLowAttendance.length === 0 ? (
+                        <Text style={styles.rowMeta}>🎉 All students are at or above 75% attendance.</Text>
+                      ) : (
+                        attLowAttendance.map((st: any) => (
+                          <View key={st.studentId} style={[styles.rowCard, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}>
+                            <View style={{ flex: 1 }}>
+                              <Text style={styles.rowTitle}>{st.studentName} ({st.rollNumber}) • {st.classOrCourse}-{st.section}</Text>
+                              <Text style={[styles.rowMeta, { color: '#B91C1C' }]}>
+                                Attendance: {st.percentage}% ({st.attendedDays}/{st.totalDays} days)
+                              </Text>
+                            </View>
+                            <TouchableOpacity
+                              style={[styles.convertBtn, { backgroundColor: '#15803D' }]}
+                              onPress={async () => {
+                                try {
+                                  const res = await api.alertAttendanceShortage({
+                                    studentName: st.studentName,
+                                    classOrCourse: st.classOrCourse,
+                                    percentage: st.percentage,
+                                    parentPhone: st.parentPhone
+                                  });
+                                  setNotice(`✅ ${res.message || 'WhatsApp shortage alert dispatched.'}`);
+                                } catch (e: any) {
+                                  setNotice(`⚠️ ${e.message || 'Failed to send WhatsApp alert.'}`);
+                                }
+                              }}
+                            >
+                              <Text style={styles.convertBtnText}>💬 Send WhatsApp Parent Alert</Text>
+                            </TouchableOpacity>
+                          </View>
+                        ))
+                      )}
+                    </View>
+                  ) : (
+                    <>
+                      <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap', marginBottom: 10 }}>
+                        <TouchableOpacity onPress={() => { setAttLevel(1); setAttClass(''); }}>
+                          <Text style={{ fontSize: 12, fontWeight: attLevel === 1 ? '800' : '600', color: '#1D4ED8' }}>Branch Summary</Text>
+                        </TouchableOpacity>
+                        {attLevel >= 2 && (
+                          <>
+                            <Text style={{ color: '#94A3B8' }}>›</Text>
+                            <TouchableOpacity onPress={() => { setAttLevel(2); setAttClass(''); }}>
+                              <Text style={{ fontSize: 12, fontWeight: attLevel === 2 ? '800' : '600', color: '#1D4ED8' }}>Class-Wise</Text>
+                            </TouchableOpacity>
+                          </>
+                        )}
+                        {attLevel === 3 && (
+                          <>
+                            <Text style={{ color: '#94A3B8' }}>›</Text>
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>{attClass || 'All Classes'}</Text>
+                          </>
+                        )}
+                      </View>
+
+                      {attLevel === 1 && (
+                        <TouchableOpacity
+                          style={[styles.rowCard, { borderColor: '#BFDBFE', backgroundColor: '#EFF6FF' }]}
+                          onPress={() => setAttLevel(2)}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.rowTitle}>🏫 {branchInfo?.name || 'Active Branch'} ({branchInfo?.code || 'BRANCH'})</Text>
+                            <Text style={styles.rowMeta}>
+                              Date: {attDate} • Attendance: {pct}% • Present: {presentTotal} • Absent: {absentTotal} • Classes: {classNames.length}
+                            </Text>
+                          </View>
+                          <Text style={{ fontSize: 13, fontWeight: '800', color: '#1D4ED8' }}>View Classes ➜</Text>
+                        </TouchableOpacity>
+                      )}
+
+                      {attLevel === 2 && (
+                        <View style={{ gap: 10 }}>
+                          {classNames.length === 0 ? (
+                            <Text style={styles.rowMeta}>No students/attendance records found for this date.</Text>
+                          ) : (
+                            classNames.map((cls) => {
+                              const list = classesMap[cls];
+                              const pCount = list.filter((x) => x.status === 'PRESENT' || x.status === 'LATE').length;
+                              const aCount = list.filter((x) => x.status === 'ABSENT').length;
+                              const clsPct = list.length > 0 ? Math.round((pCount / list.length) * 100) : 0;
+                              return (
+                                <TouchableOpacity
+                                  key={cls}
+                                  style={styles.rowCard}
+                                  onPress={() => { setAttClass(cls); setAttLevel(3); }}
+                                >
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={styles.rowTitle}>🎓 {cls}</Text>
+                                    <Text style={styles.rowMeta}>Present: {clsPct}% ({pCount}/{list.length}) • Absent: {aCount}</Text>
+                                  </View>
+                                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8' }}>Student Roster ➜</Text>
+                                </TouchableOpacity>
+                              );
+                            })
+                          )}
+                        </View>
+                      )}
+
+                      {attLevel === 3 && (
+                        <View>
+                          {classRows.map((rec, idx) => (
+                            <View key={rec.id || `${rec.studentId}-${idx}`} style={styles.rowCard}>
+                              <View style={{ flex: 1 }}>
+                                <Text style={styles.rowTitle}>{rec.studentName} ({rec.rollNumber}) • {rec.classOrCourse}-{rec.section}</Text>
+                                <Text style={styles.rowMeta}>
+                                  {rec.date} • Status:{' '}
+                                  <Text style={{ fontWeight: '800', color: rec.status === 'PRESENT' ? '#15803D' : rec.status === 'LATE' ? '#D97706' : '#DC2626' }}>
+                                    {rec.status}
+                                  </Text>
+                                  {rec.remarks ? ` • ${rec.remarks}` : ''}
+                                </Text>
+                              </View>
+                              <TouchableOpacity
+                                style={styles.smallOutlineBtn}
+                                onPress={() => { setOverrideTarget(rec); setOverrideReason(''); }}
+                              >
+                                <Text style={styles.smallOutlineText}>Mark / Override</Text>
+                              </TouchableOpacity>
+                            </View>
+                          ))}
+                        </View>
+                      )}
+                    </>
                   )}
                 </View>
               );
@@ -779,58 +974,6 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
               </View>
             )}
 
-            {activeTab === 'cms' && (
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>📢 Branch Announcements & CMS Banners</Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="Announcement Title..."
-                  value={cmsTitle}
-                  onChangeText={setCmsTitle}
-                />
-                <TextInput
-                  style={[styles.input, { marginTop: 8, height: 70 }]}
-                  placeholder="Announcement Details..."
-                  multiline
-                  value={cmsBody}
-                  onChangeText={setCmsBody}
-                />
-                <AnimatedButton
-                  style={[styles.convertBtn, { alignSelf: 'flex-start', marginTop: 10, marginBottom: 16 }]}
-                  onPress={async () => {
-                    if (!cmsTitle.trim() || !cmsBody.trim()) return;
-                    await api.createBranchCms({ title: cmsTitle, body: cmsBody, category: 'ANNOUNCEMENT' });
-                    setCmsTitle('');
-                    setCmsBody('');
-                    setNotice('✅ Published branch announcement.');
-                    loadDashboard();
-                  }}
-                >
-                  <Text style={styles.convertBtnText}>Publish Announcement ➜</Text>
-                </AnimatedButton>
-
-                {cmsList.map((c) => (
-                  <View key={c.id} style={styles.rowCard}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.rowTitle}>{c.title}</Text>
-                      <Text style={styles.rowMeta}>{c.body}</Text>
-                    </View>
-                    <View style={{ flexDirection: 'row', gap: 6 }}>
-                      <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => openAdminEdit('cms', c)}>
-                        <Text style={styles.smallOutlineText}>✏️ Edit</Text>
-                      </TouchableOpacity>
-                      <TouchableOpacity
-                        style={[styles.smallOutlineBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
-                        onPress={() => setAdminDeleteTarget({ type: 'cms', id: c.id, label: c.title })}
-                      >
-                        <Text style={[styles.smallOutlineText, { color: '#DC2626' }]}>🗑️</Text>
-                      </TouchableOpacity>
-                    </View>
-                  </View>
-                ))}
-              </View>
-            )}
-
             {activeTab === 'library' && <LibraryWorkspace mode="admin" />}
 
             {activeTab === 'transport' && (
@@ -841,7 +984,127 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
 
             {activeTab === 'ptm' && <CommsPtmWorkspace mode="admin" />}
 
-            {activeTab === 'notices' && <CommsPtmWorkspace mode="admin" />}
+            {activeTab === 'notices' && (
+              <View style={{ gap: 14 }}>
+                <View style={styles.card}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
+                    <View>
+                      <Text style={styles.cardTitle}>📢 School Notices & Circulars</Text>
+                      <Text style={styles.rowMeta}>Publish official notices to the portal and optionally broadcast to the WhatsApp Group.</Text>
+                    </View>
+                    {noticeWaSentBadge ? (
+                      <View style={{ backgroundColor: '#ECFDF5', borderColor: '#A7F3D0', borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 }}>
+                        <Text style={{ color: '#047857', fontSize: 12, fontWeight: '800' }}>Sent to WhatsApp Group ✓</Text>
+                      </View>
+                    ) : null}
+                  </View>
+
+                  <TextInput
+                    style={styles.input}
+                    placeholder="Notice Title * (e.g., Annual Sports Day Circular)"
+                    value={noticeTitle}
+                    onChangeText={setNoticeTitle}
+                  />
+                  <TextInput
+                    style={[styles.input, { marginTop: 8, minHeight: 80 }]}
+                    placeholder="Message Body *..."
+                    multiline
+                    value={noticeBody}
+                    onChangeText={setNoticeBody}
+                  />
+
+                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569', marginTop: 10, marginBottom: 4 }}>Target Audience</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    {['All', 'Students & Parents', 'Teachers'].map((aud) => (
+                      <TouchableOpacity
+                        key={aud}
+                        style={[styles.smallOutlineBtn, noticeAudience === aud && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]}
+                        onPress={() => setNoticeAudience(aud)}
+                      >
+                        <Text style={[styles.smallOutlineText, noticeAudience === aud && { color: '#FFFFFF' }]}>{aud}</Text>
+                      </TouchableOpacity>
+                    ))}
+                    <TextInput
+                      style={[styles.input, { width: 160 }]}
+                      placeholder="Class (or ALL)"
+                      value={noticeClass}
+                      onChangeText={setNoticeClass}
+                    />
+                  </View>
+
+                  <TouchableOpacity
+                    style={[
+                      styles.smallOutlineBtn,
+                      { alignSelf: 'flex-start', marginTop: 10 },
+                      noticeWhatsappGroup && { backgroundColor: '#ECFDF5', borderColor: '#15803D' }
+                    ]}
+                    onPress={() => setNoticeWhatsappGroup((v) => !v)}
+                  >
+                    <Text style={[styles.smallOutlineText, noticeWhatsappGroup && { color: '#15803D' }]}>
+                      {noticeWhatsappGroup ? '✓ Broadcast to WhatsApp Group (Group Message)' : '+ Broadcast to WhatsApp Group (Group Message)'}
+                    </Text>
+                  </TouchableOpacity>
+
+                  <AnimatedButton
+                    style={[styles.convertBtn, { alignSelf: 'flex-start', marginTop: 12, marginBottom: 14 }]}
+                    onPress={async () => {
+                      if (!noticeTitle.trim() || !noticeBody.trim()) {
+                        setNotice('⚠️ Notice Title and Message Body are required.');
+                        return;
+                      }
+                      try {
+                        setNoticeWaSentBadge(false);
+                        const res = await api.publishBranchNotice({
+                          title: noticeTitle.trim(),
+                          body: noticeBody.trim(),
+                          targetAudience: noticeAudience,
+                          targetClass: noticeClass.trim() || 'ALL',
+                          broadcastToWhatsappGroup: noticeWhatsappGroup
+                        });
+                        if (res?.sentToWhatsappGroup) setNoticeWaSentBadge(true);
+                        setNotice(
+                          res?.sentToWhatsappGroup
+                            ? '✅ Notice published & Sent to WhatsApp Group ✓'
+                            : '✅ Notice published to portal.'
+                        );
+                        setNoticeTitle('');
+                        setNoticeBody('');
+                        const nRes = await api.getBranchNotices().catch(() => null);
+                        if (nRes?.notices) setNoticesList(nRes.notices);
+                      } catch (e: any) {
+                        setNotice(`⚠️ ${e.message || 'Failed to publish notice.'}`);
+                      }
+                    }}
+                  >
+                    <Text style={styles.convertBtnText}>Publish Notice</Text>
+                  </AnimatedButton>
+
+                  {noticesList.length === 0 ? (
+                    <Text style={styles.rowMeta}>No notices published yet.</Text>
+                  ) : (
+                    noticesList.map((n) => (
+                      <View key={n.id} style={styles.rowCard}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.rowTitle}>{n.title}</Text>
+                          <Text style={styles.rowMeta}>{n.body}</Text>
+                        </View>
+                        <TouchableOpacity
+                          style={[styles.smallOutlineBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                          onPress={async () => {
+                            await api.deleteBranchNotice(n.id);
+                            setNoticesList((prev) => prev.filter((x) => x.id !== n.id));
+                          }}
+                        >
+                          <Text style={[styles.smallOutlineText, { color: '#DC2626' }]}>🗑️</Text>
+                        </TouchableOpacity>
+                      </View>
+                    ))
+                  )}
+                </View>
+
+                <CommsPtmWorkspace mode="admin" whatsappOnly />
+              </View>
+            )}
 
             {activeTab === 'copilot' && (
               <View style={styles.card}>
@@ -926,16 +1189,35 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
       {/* Attendance Override Modal (Mandatory Reason) */}
       <Modal visible={Boolean(overrideTarget)} transparent animationType="fade" onRequestClose={() => setOverrideTarget(null)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
-          <View style={{ width: '100%', maxWidth: 440, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
-            <Text style={styles.cardTitle}>📅 Override Attendance — {overrideTarget?.studentName}</Text>
-            <Text style={styles.rowMeta}>Current: {overrideTarget?.status} → Switching to {overrideTarget?.status === 'PRESENT' ? 'ABSENT' : 'PRESENT'}</Text>
+          <View style={{ width: '100%', maxWidth: 460, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+              <Text style={styles.cardTitle}>📅 Mark / Override Attendance — {overrideTarget?.studentName}</Text>
+              <TouchableOpacity onPress={() => setOverrideTarget(null)} style={{ padding: 4 }}>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: '#475569' }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <Text style={styles.rowMeta}>Date: {overrideTarget?.date || attDate} • Current: {overrideTarget?.status}</Text>
+            <View style={{ flexDirection: 'row', gap: 8, marginTop: 10 }}>
+              {(['PRESENT', 'ABSENT', 'LATE'] as const).map((st) => (
+                <TouchableOpacity
+                  key={st}
+                  style={[styles.smallOutlineBtn, overrideTarget?.nextStatus === st && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]}
+                  onPress={() => setOverrideTarget((prev: any) => ({ ...prev, nextStatus: st }))}
+                >
+                  <Text style={[styles.smallOutlineText, overrideTarget?.nextStatus === st && { color: '#FFFFFF' }]}>{st}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
             <TextInput
               style={[styles.input, { marginTop: 10 }]}
               value={overrideReason}
               onChangeText={setOverrideReason}
               placeholder="Mandatory logged reason (e.g. Medical leave approved)..."
             />
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
+              <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => setOverrideTarget(null)}>
+                <Text style={styles.smallOutlineText}>Cancel</Text>
+              </TouchableOpacity>
               <AnimatedButton
                 style={styles.convertBtn}
                 onPress={async () => {
@@ -943,18 +1225,20 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                     setNotice('⚠️ Override reason is required.');
                     return;
                   }
-                  const next = overrideTarget.status === 'PRESENT' ? 'ABSENT' : 'PRESENT';
-                  await api.overrideAttendance(overrideTarget.id, next);
-                  setNotice(`✅ Overrode ${overrideTarget.studentName} to ${next} (Reason: ${overrideReason.trim()})`);
+                  const next = overrideTarget.nextStatus || (overrideTarget.status === 'PRESENT' ? 'ABSENT' : 'PRESENT');
+                  await api.overrideBranchAttendance({
+                    studentId: overrideTarget.studentId,
+                    date: overrideTarget.date || attDate,
+                    status: next,
+                    reason: overrideReason.trim()
+                  });
+                  setNotice(`✅ Marked ${overrideTarget.studentName} as ${next} (Reason: ${overrideReason.trim()})`);
                   setOverrideTarget(null);
-                  loadDashboard();
+                  loadAttendanceData(attDate, attClass, attSection, attStatus);
                 }}
               >
                 <Text style={styles.convertBtnText}>Confirm Override</Text>
               </AnimatedButton>
-              <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => setOverrideTarget(null)}>
-                <Text style={styles.smallOutlineText}>Cancel</Text>
-              </TouchableOpacity>
             </View>
           </View>
         </View>
@@ -963,34 +1247,151 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
       {/* Create Exam Modal */}
       <Modal visible={createExamOpen} transparent animationType="fade" onRequestClose={() => setCreateExamOpen(false)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
-          <View style={{ width: '100%', maxWidth: 480, maxHeight: '85%', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
-            <Text style={styles.cardTitle}>🎓 + Create Exam</Text>
-            <ScrollView contentContainerStyle={{ gap: 10 }}>
-              <TextInput style={styles.input} value={ceName} onChangeText={setCeName} placeholder="Exam Name * (e.g. Term 2 Final Assessment)" />
-              <TextInput style={styles.input} value={ceType} onChangeText={setCeType} placeholder="Exam Type (TERM / UNIT / MIDTERM)" />
-              <TextInput style={styles.input} value={ceClass} onChangeText={setCeClass} placeholder="Class / Course * (e.g. Grade 10)" />
-              <TextInput style={styles.input} value={ceDate} onChangeText={setCeDate} placeholder="Exam Date * (YYYY-MM-DD)" />
-              <TextInput style={styles.input} value={ceMaxMarks} onChangeText={setCeMaxMarks} placeholder="Max Marks (e.g. 100)" keyboardType="numeric" />
-              <TextInput style={styles.input} value={ceSubjects} onChangeText={setCeSubjects} placeholder="Subjects (comma-separated)" />
+          <View style={{ width: '100%', maxWidth: 680, maxHeight: '90%', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+              <Text style={styles.cardTitle}>🎓 + Create Exam & Timetable</Text>
+              <TouchableOpacity onPress={() => setCreateExamOpen(false)} style={{ padding: 4 }}>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: '#475569' }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 500 }} contentContainerStyle={{ gap: 10, paddingBottom: 8 }}>
+              <TextInput style={styles.input} value={ceName} onChangeText={setCeName} placeholder="Exam Name * (e.g. Term 1 Examination 2026)" />
+
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569' }}>Exam Category *</Text>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                {['Unit Test', 'Mid-Term', 'Final / Annual', 'Practical', 'Internal'].map((cat) => (
+                  <TouchableOpacity
+                    key={cat}
+                    style={[styles.smallOutlineBtn, ceType === cat && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]}
+                    onPress={() => setCeType(cat)}
+                  >
+                    <Text style={[styles.smallOutlineText, ceType === cat && { color: '#FFFFFF' }]}>{cat}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                <TextInput style={[styles.input, { flex: 1, minWidth: 140 }]} value={ceAcademicYear} onChangeText={setCeAcademicYear} placeholder="Academic Year *" />
+                <TextInput style={[styles.input, { flex: 1, minWidth: 140 }]} value={ceClass} onChangeText={setCeClass} placeholder="Target Class / Grade *" />
+                <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={ceSection} onChangeText={setCeSection} placeholder="Section (All / A / B)" />
+              </View>
+
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={ceDate} onChangeText={setCeDate} placeholder="Start Date * (YYYY-MM-DD)" />
+                <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={ceEndDate} onChangeText={setCeEndDate} placeholder="End Date * (YYYY-MM-DD)" />
+                <TextInput style={[styles.input, { width: 120 }]} value={ceMinPassingPct} onChangeText={setCeMinPassingPct} placeholder="Min Pass % *" keyboardType="numeric" />
+              </View>
+
+              <Text style={{ fontSize: 13, fontWeight: '800', color: '#1E3A8A', marginTop: 6 }}>Subject-Wise Timetable & Marks * (Min 1 Paper)</Text>
+              {cePapers.map((p, idx) => (
+                <View key={idx} style={{ padding: 10, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', gap: 8 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>Paper #{idx + 1}</Text>
+                    {cePapers.length > 1 && (
+                      <TouchableOpacity onPress={() => setCePapers((prev) => prev.filter((_, i) => i !== idx))}>
+                        <Text style={{ color: '#DC2626', fontWeight: '800', fontSize: 12 }}>Remove</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput
+                      style={[styles.input, { flex: 1, minWidth: 140 }]}
+                      placeholder="Subject *"
+                      value={p.subject}
+                      onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, subject: v } : x)))}
+                    />
+                    <TextInput
+                      style={[styles.input, { width: 130 }]}
+                      placeholder="Date * YYYY-MM-DD"
+                      value={p.examDate}
+                      onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, examDate: v } : x)))}
+                    />
+                    <TextInput
+                      style={[styles.input, { width: 95 }]}
+                      placeholder="Start 09:30"
+                      value={p.startTime}
+                      onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, startTime: v } : x)))}
+                    />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput
+                      style={[styles.input, { width: 95 }]}
+                      placeholder="Mins *"
+                      keyboardType="numeric"
+                      value={p.durationMins}
+                      onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, durationMins: v } : x)))}
+                    />
+                    <TextInput
+                      style={[styles.input, { width: 95 }]}
+                      placeholder="Max *"
+                      keyboardType="numeric"
+                      value={p.maxMarks}
+                      onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, maxMarks: v } : x)))}
+                    />
+                    <TextInput
+                      style={[styles.input, { width: 95 }]}
+                      placeholder="Pass *"
+                      keyboardType="numeric"
+                      value={p.passMarks}
+                      onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, passMarks: v } : x)))}
+                    />
+                    <TextInput
+                      style={[styles.input, { flex: 1, minWidth: 120 }]}
+                      placeholder="Exam Hall / Room"
+                      value={p.room}
+                      onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, room: v } : x)))}
+                    />
+                  </View>
+                </View>
+              ))}
+              <TouchableOpacity
+                style={[styles.smallOutlineBtn, { alignSelf: 'flex-start' }]}
+                onPress={() =>
+                  setCePapers((prev) => [
+                    ...prev,
+                    { subject: '', examDate: ceDate, startTime: '09:30', durationMins: '180', maxMarks: '100', passMarks: '35', room: 'Hall A' }
+                  ])
+                }
+              >
+                <Text style={styles.smallOutlineText}>+ Add Subject Paper</Text>
+              </TouchableOpacity>
             </ScrollView>
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
+              <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => setCreateExamOpen(false)}>
+                <Text style={styles.smallOutlineText}>Cancel</Text>
+              </TouchableOpacity>
               <AnimatedButton
                 style={styles.convertBtn}
                 onPress={async () => {
                   if (!ceName.trim() || !ceClass.trim() || !ceDate.trim()) {
-                    setNotice('⚠️ Exam Name, Class/Course, and Exam Date are required.');
+                    setNotice('⚠️ Exam Name, Target Class/Grade, and Start Date are required.');
+                    return;
+                  }
+                  if (cePapers.length === 0 || cePapers.some((p) => !p.subject.trim() || !p.examDate.trim() || !p.startTime.trim())) {
+                    setNotice('⚠️ At least 1 complete Subject Paper schedule is required.');
                     return;
                   }
                   try {
                     await api.createBranchExam({
                       name: ceName.trim(),
-                      examType: ceType.trim() || 'TERM',
+                      examCategory: ceType,
+                      academicYear: ceAcademicYear.trim(),
                       classOrCourse: ceClass.trim(),
-                      examDate: ceDate.trim(),
-                      maxMarks: Number(ceMaxMarks) || 100,
-                      subjects: ceSubjects
+                      section: ceSection.trim() || 'All Sections',
+                      startDate: ceDate.trim(),
+                      endDate: ceEndDate.trim() || ceDate.trim(),
+                      minPassingPct: Number(ceMinPassingPct) || 35,
+                      papers: cePapers.map((p) => ({
+                        subject: p.subject.trim(),
+                        examDate: p.examDate.trim(),
+                        startTime: p.startTime.trim(),
+                        durationMins: Number(p.durationMins) || 180,
+                        maxMarks: Number(p.maxMarks) || 100,
+                        passMarks: Number(p.passMarks) || 35,
+                        room: p.room.trim() || 'Hall A'
+                      }))
                     });
-                    setNotice(`✅ Created exam ${ceName.trim()}`);
+                    setNotice(`✅ Created exam ${ceName.trim()} with ${cePapers.length} subject paper(s).`);
                     setCeName('');
                     setCreateExamOpen(false);
                     loadDashboard();
@@ -1001,9 +1402,6 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
               >
                 <Text style={styles.convertBtnText}>Create Exam</Text>
               </AnimatedButton>
-              <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => setCreateExamOpen(false)}>
-                <Text style={styles.smallOutlineText}>Cancel</Text>
-              </TouchableOpacity>
             </View>
           </View>
         </View>

@@ -167,6 +167,38 @@ class ApiService {
     });
   }
 
+  async sendAdmissionVerifyOtp(payload: { mobileNumber: string; branchId?: string; academicYear?: string; fullName?: string; email?: string }) {
+    return this.request('/admissions/verify/send-otp', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  async confirmAdmissionVerifyOtp(payload: {
+    mobileNumber: string;
+    phone?: string;
+    otp: string;
+    code?: string;
+    branchId?: string;
+    academicYear?: string;
+    fullName?: string;
+    email?: string;
+    password?: string;
+    forceNew?: boolean;
+  }) {
+    return this.request('/admissions/verify/confirm-otp', {
+      method: 'POST',
+      body: JSON.stringify(payload)
+    });
+  }
+
+  async saveAdmissionStep(applicationId: string, payload: any) {
+    return this.request(`/admissions/${applicationId}/save-step`, {
+      method: 'PUT',
+      body: JSON.stringify(payload)
+    });
+  }
+
   async submitApplication() {
     return this.request('/applications/submit', {
       method: 'POST'
@@ -360,11 +392,38 @@ class ApiService {
   async convertApplicationToStudent(id: string, section = 'A') {
     return this.portalRequest(`/branch-admin/applications/${id}/convert`, { method: 'POST', body: JSON.stringify({ section }) });
   }
-  async getBranchAttendance() {
-    return this.portalRequest('/branch-admin/attendance');
+  async getBranchAttendance(params?: { date?: string; classOrCourse?: string; section?: string; status?: string }) {
+    const q = new URLSearchParams(
+      Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined && v !== ''))
+    ).toString();
+    return this.portalRequest(`/branch-admin/attendance${q ? `?${q}` : ''}`);
   }
   async overrideAttendance(id: string, status: string) {
     return this.portalRequest(`/branch-admin/attendance/${id}`, { method: 'PUT', body: JSON.stringify({ status }) });
+  }
+  async overrideBranchAttendance(payload: { studentId: string; date?: string; status: string; reason: string }) {
+    return this.portalRequest('/branch-admin/attendance/override', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async alertAttendanceShortage(payload: { studentName: string; classOrCourse: string; percentage: number; parentPhone: string }) {
+    return this.portalRequest('/branch-admin/attendance/alert-shortage', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async saveAcademicSetup(payload: any) {
+    return this.portalRequest('/branch-admin/academic-setup', { method: 'PUT', body: JSON.stringify(payload) });
+  }
+  async getBranchNotices() {
+    return this.portalRequest('/branch-admin/notices');
+  }
+  async publishBranchNotice(payload: { title: string; body: string; targetAudience?: string; targetClass?: string; broadcastToWhatsappGroup?: boolean }) {
+    return this.portalRequest('/branch-admin/notices', { method: 'POST', body: JSON.stringify(payload) });
+  }
+  async deleteBranchNotice(id: string) {
+    return this.portalRequest(`/branch-admin/notices/${id}`, { method: 'DELETE' });
+  }
+  async getBranchReports(params?: { type?: string; classOrCourse?: string; section?: string; fromDate?: string; toDate?: string }) {
+    const q = new URLSearchParams(
+      Object.fromEntries(Object.entries(params || {}).filter(([, v]) => v !== undefined && v !== ''))
+    ).toString();
+    return this.portalRequest(`/branch-admin/reports${q ? `?${q}` : ''}`);
   }
   async getBranchLeaves() {
     return this.portalRequest('/branch-admin/leaves');

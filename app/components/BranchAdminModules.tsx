@@ -79,7 +79,13 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   const [staffList, setStaffList] = useState<any[]>([]);
   const [dbStudents, setDbStudents] = useState<any[]>([]);
   const [branchCfg, setBranchCfg] = useState<any>(null);
-  const [reportType, setReportType] = useState<string>('Admissions');
+  const [reportType, setReportType] = useState<string>('ATTENDANCE');
+  const [reportClass, setReportClass] = useState<string>('ALL');
+  const [reportSection, setReportSection] = useState<string>('ALL');
+  const [reportFromDate, setReportFromDate] = useState<string>('');
+  const [reportToDate, setReportToDate] = useState<string>('');
+  const [reportData, setReportData] = useState<any>(null);
+  const [reportLoading, setReportLoading] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
 
   // Issue 3: Full Enroll Student Modal
@@ -95,6 +101,13 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   const [nsSection, setNsSection] = useState('A');
   const [nsBoard, setNsBoard] = useState('CBSE');
   const [nsParentName, setNsParentName] = useState('');
+  const [nsMotherName, setNsMotherName] = useState('');
+  const [nsAdmissionNo, setNsAdmissionNo] = useState(`SIS-2026-${Math.floor(1000 + Math.random() * 9000)}`);
+  const [nsAcademicYear, setNsAcademicYear] = useState('2026-2027');
+  const [nsRollNumber, setNsRollNumber] = useState('');
+  const [nsStudentPassword, setNsStudentPassword] = useState('');
+  const [nsParentPassword, setNsParentPassword] = useState('');
+  const [studentErrors, setStudentErrors] = useState<Record<string, string>>({});
   const [nsPhone, setNsPhone] = useState('');
   const [nsParentEmail, setNsParentEmail] = useState('');
   const [nsAddress, setNsAddress] = useState('');
@@ -111,13 +124,30 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   const [stDept, setStDept] = useState('');
   const [stQualification, setStQualification] = useState('');
   const [stSubjects, setStSubjects] = useState<string[]>([]);
+  const [stCustomSubject, setStCustomSubject] = useState('');
   const [stJoiningDate, setStJoiningDate] = useState('');
   const [stSalary, setStSalary] = useState('');
   const [stIsClassTeacher, setStIsClassTeacher] = useState(false);
   const [stAssignedClass, setStAssignedClass] = useState('');
   const [stAssignedSection, setStAssignedSection] = useState('');
+  const [teacherErrors, setTeacherErrors] = useState<Record<string, string>>({});
   const [stRole, setStRole] = useState(tab === 'teachers' ? 'TEACHER' : 'ADMISSION_OFFICER');
   const [stPerms, setStPerms] = useState<string[]>(['admissions', 'students']);
+
+  // Academic Setup state
+  const [acSession, setAcSession] = useState('2026-2027');
+  const [acGradingScale, setAcGradingScale] = useState('CBSE_CGPA');
+  const [acPassingPct, setAcPassingPct] = useState('35');
+  const [acWorkingDays, setAcWorkingDays] = useState<'MON_FRI' | 'MON_SAT'>('MON_SAT');
+  const [acTerm1, setAcTerm1] = useState('2026-06-01 to 2026-10-15');
+  const [acTerm2, setAcTerm2] = useState('2026-11-02 to 2027-03-25');
+  const [acHolidays, setAcHolidays] = useState<Array<{ name: string; date: string }>>([
+    { name: 'Independence Day', date: '2026-08-15' },
+    { name: 'Gandhi Jayanti', date: '2026-10-02' },
+    { name: 'Republic Day', date: '2027-01-26' }
+  ]);
+  const [newHolidayName, setNewHolidayName] = useState('');
+  const [newHolidayDate, setNewHolidayDate] = useState('');
 
   // Issue 5: Timetable State with Available Teachers Picker
   const [ttClass, setTtClass] = useState('Grade 10');
@@ -433,23 +463,67 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           </View>
         </Modal>
 
-        <Modal visible={addStudentOpen} transparent animationType="fade" onRequestClose={() => setAddStudentOpen(false)}>
+        <Modal visible={addStudentOpen} transparent animationType="fade" onRequestClose={() => { setStudentErrors({}); setAddStudentOpen(false); }}>
           <View style={s.modalOverlay}>
-            <View style={[s.modalCard, { maxWidth: 580, maxHeight: '85%' }]}>
-              <Text style={s.title}>🎓 + Enroll Student ({branchInfo?.name || 'Branch'})</Text>
-              <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 8, paddingVertical: 8 }}>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <TextInput style={[s.input, { flex: 1 }]} placeholder="First Name *" value={nsFirst} onChangeText={setNsFirst} />
-                  <TextInput style={[s.input, { flex: 1 }]} placeholder="Middle Name" value={nsMiddle} onChangeText={setNsMiddle} />
-                  <TextInput style={[s.input, { flex: 1 }]} placeholder="Last Name *" value={nsLast} onChangeText={setNsLast} />
+            <View style={[s.modalCard, { maxWidth: 680, maxHeight: '90%' }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <Text style={s.title}>🎓 + Enroll Student ({branchInfo?.name || 'Branch'})</Text>
+                <TouchableOpacity onPress={() => { setStudentErrors({}); setAddStudentOpen(false); }} style={s.closeIconBtn}>
+                  <Text style={s.closeIconText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView style={{ maxHeight: 500 }} contentContainerStyle={{ gap: 10, paddingVertical: 8 }}>
+                <Text style={s.subTitle}>1. Student Identity (* Mandatory)</Text>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 1, minWidth: 160 }}>
+                    <TextInput style={s.input} placeholder="First Name *" value={nsFirst} onChangeText={setNsFirst} />
+                    {studentErrors.nsFirst ? <Text style={s.errText}>{studentErrors.nsFirst}</Text> : null}
+                  </View>
+                  <TextInput style={[s.input, { flex: 1, minWidth: 120 }]} placeholder="Middle Name" value={nsMiddle} onChangeText={setNsMiddle} />
+                  <View style={{ flex: 1, minWidth: 160 }}>
+                    <TextInput style={s.input} placeholder="Last Name *" value={nsLast} onChangeText={setNsLast} />
+                    {studentErrors.nsLast ? <Text style={s.errText}>{studentErrors.nsLast}</Text> : null}
+                  </View>
                 </View>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <TextInput style={[s.input, { flex: 1 }]} placeholder="DOB * (YYYY-MM-DD)" value={nsDob} onChangeText={setNsDob} />
-                  <TextInput style={[s.input, { flex: 1 }]} placeholder="Gender (Male/Female)" value={nsGender} onChangeText={setNsGender} />
-                  <TextInput style={[s.input, { flex: 1 }]} placeholder="Blood Group" value={nsBlood} onChangeText={setNsBlood} />
+
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 1, minWidth: 160 }}>
+                    <TextInput style={s.input} placeholder="DOB * (YYYY-MM-DD)" value={nsDob} onChangeText={setNsDob} />
+                    {studentErrors.nsDob ? <Text style={s.errText}>{studentErrors.nsDob}</Text> : null}
+                  </View>
+                  <View style={{ flex: 1, minWidth: 160 }}>
+                    <TextInput style={s.input} placeholder="12-Digit Aadhaar *" value={nsAadhaar} onChangeText={(v) => setNsAadhaar(v.replace(/\D/g, ''))} keyboardType="numeric" maxLength={12} />
+                    {studentErrors.nsAadhaar ? <Text style={s.errText}>{studentErrors.nsAadhaar}</Text> : null}
+                  </View>
+                  <TextInput style={[s.input, { flex: 1, minWidth: 110 }]} placeholder="Blood Group (Opt)" value={nsBlood} onChangeText={setNsBlood} />
                 </View>
-                <TextInput style={s.input} placeholder="Aadhaar Number (12 digits)" value={nsAadhaar} onChangeText={setNsAadhaar} keyboardType="numeric" maxLength={12} />
-                <Text style={s.label}>Class / Course *</Text>
+
+                <Text style={s.label}>Gender *</Text>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  {(['Male', 'Female', 'Other'] as const).map((g) => (
+                    <TouchableOpacity key={g} style={[s.chip, nsGender === g && s.chipActive]} onPress={() => setNsGender(g)}>
+                      <Text style={[s.chipText, nsGender === g && s.chipTextActive]}>{g}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                {studentErrors.nsGender ? <Text style={s.errText}>{studentErrors.nsGender}</Text> : null}
+
+                <View>
+                  <TextInput style={s.input} placeholder="Residential Address *" value={nsAddress} onChangeText={setNsAddress} />
+                  {studentErrors.nsAddress ? <Text style={s.errText}>{studentErrors.nsAddress}</Text> : null}
+                </View>
+
+                <Text style={s.subTitle}>2. Academic Enrollment (* Mandatory)</Text>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <TextInput style={[s.input, { flex: 1, minWidth: 140 }]} placeholder="Admission No *" value={nsAdmissionNo} onChangeText={setNsAdmissionNo} />
+                  <TextInput style={[s.input, { flex: 1, minWidth: 120 }]} placeholder="Academic Year *" value={nsAcademicYear} onChangeText={setNsAcademicYear} />
+                  <View style={{ flex: 1, minWidth: 120 }}>
+                    <TextInput style={s.input} placeholder="Roll Number *" value={nsRollNumber} onChangeText={setNsRollNumber} />
+                    {studentErrors.nsRollNumber ? <Text style={s.errText}>{studentErrors.nsRollNumber}</Text> : null}
+                  </View>
+                </View>
+
+                <Text style={s.label}>Class / Grade / Course *</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {(branchCfg?.gradesOrCourses?.length > 0 ? branchCfg.gradesOrCourses.map((g: any) => g.name) : ['Nursery', 'Grade 1', 'Grade 6', 'Grade 10', 'B.Tech CSE']).map((c: string) => (
                     <TouchableOpacity key={c} style={[s.chip, nsClass === c && s.chipActive]} onPress={() => setNsClass(c)}>
@@ -457,16 +531,66 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     </TouchableOpacity>
                   ))}
                 </View>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <TextInput style={[s.input, { flex: 1 }]} placeholder="Section (A, B, C)" value={nsSection} onChangeText={setNsSection} />
-                  <TextInput style={[s.input, { flex: 1 }]} placeholder="Board / Dept (CBSE)" value={nsBoard} onChangeText={setNsBoard} />
+                {studentErrors.nsClass ? <Text style={s.errText}>{studentErrors.nsClass}</Text> : null}
+
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <Text style={s.label}>Section *:</Text>
+                  {['A', 'B', 'C', 'D'].map((sec) => (
+                    <TouchableOpacity key={sec} style={[s.chip, nsSection === sec && s.chipActive]} onPress={() => setNsSection(sec)}>
+                      <Text style={[s.chipText, nsSection === sec && s.chipTextActive]}>{sec}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  <TextInput style={[s.input, { flex: 1, minWidth: 120 }]} placeholder="Board / Dept (CBSE)" value={nsBoard} onChangeText={setNsBoard} />
                 </View>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <TextInput style={[s.input, { flex: 1 }]} placeholder="Parent / Guardian Name *" value={nsParentName} onChangeText={setNsParentName} />
-                  <TextInput style={[s.input, { flex: 1 }]} placeholder="Parent Mobile * (10 digits)" value={nsPhone} onChangeText={setNsPhone} keyboardType="numeric" maxLength={10} />
+
+                <Text style={s.subTitle}>3. Parent / Guardian & Portal Credentials (* Mandatory)</Text>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 1, minWidth: 180 }}>
+                    <TextInput style={s.input} placeholder="Father's / Guardian's Full Name *" value={nsParentName} onChangeText={setNsParentName} />
+                    {studentErrors.nsParentName ? <Text style={s.errText}>{studentErrors.nsParentName}</Text> : null}
+                  </View>
+                  <View style={{ flex: 1, minWidth: 180 }}>
+                    <TextInput style={s.input} placeholder="Mother's Full Name *" value={nsMotherName} onChangeText={setNsMotherName} />
+                    {studentErrors.nsMotherName ? <Text style={s.errText}>{studentErrors.nsMotherName}</Text> : null}
+                  </View>
                 </View>
-                <TextInput style={s.input} placeholder="Parent Email" value={nsParentEmail} onChangeText={setNsParentEmail} autoCapitalize="none" />
-                <TextInput style={s.input} placeholder="Residential Address" value={nsAddress} onChangeText={setNsAddress} />
+
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 1, minWidth: 160 }}>
+                    <TextInput style={s.input} placeholder="Parent 10-Digit Mobile *" value={nsPhone} onChangeText={(v) => setNsPhone(v.replace(/\D/g, ''))} keyboardType="numeric" maxLength={10} />
+                    {studentErrors.nsPhone ? <Text style={s.errText}>{studentErrors.nsPhone}</Text> : null}
+                  </View>
+                  <View style={{ flex: 1, minWidth: 180 }}>
+                    <TextInput style={s.input} placeholder="Parent Email *" value={nsParentEmail} onChangeText={setNsParentEmail} autoCapitalize="none" />
+                    {studentErrors.nsParentEmail ? <Text style={s.errText}>{studentErrors.nsParentEmail}</Text> : null}
+                  </View>
+                </View>
+
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 1, minWidth: 180 }}>
+                    <PasswordInput
+                      containerStyle={{ borderRadius: 8 }}
+                      inputStyle={{ paddingVertical: 8, fontSize: 13 }}
+                      placeholder="Student Login Password *"
+                      autoComplete="new-password"
+                      value={nsStudentPassword}
+                      onChangeText={setNsStudentPassword}
+                    />
+                    {studentErrors.nsStudentPassword ? <Text style={s.errText}>{studentErrors.nsStudentPassword}</Text> : null}
+                  </View>
+                  <View style={{ flex: 1, minWidth: 180 }}>
+                    <PasswordInput
+                      containerStyle={{ borderRadius: 8 }}
+                      inputStyle={{ paddingVertical: 8, fontSize: 13 }}
+                      placeholder="Parent Login Password *"
+                      autoComplete="new-password"
+                      value={nsParentPassword}
+                      onChangeText={setNsParentPassword}
+                    />
+                    {studentErrors.nsParentPassword ? <Text style={s.errText}>{studentErrors.nsParentPassword}</Text> : null}
+                  </View>
+                </View>
+
                 <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                   <TouchableOpacity style={[s.chip, nsTransport && s.chipActive]} onPress={() => setNsTransport((v) => !v)}>
                     <Text style={[s.chipText, nsTransport && s.chipTextActive]}>{nsTransport ? '✓ ' : '+ '}Opt Transport</Text>
@@ -476,35 +600,60 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                   </TouchableOpacity>
                 </View>
               </ScrollView>
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, justifyContent: 'flex-end' }}>
+                <TouchableOpacity style={s.outlineBtn} onPress={() => { setStudentErrors({}); setAddStudentOpen(false); }}>
+                  <Text style={s.outlineBtnText}>Cancel</Text>
+                </TouchableOpacity>
                 <TouchableOpacity
                   style={s.primaryBtn}
                   onPress={async () => {
-                    if (!nsFirst.trim() || !nsLast.trim() || !nsParentName.trim() || !nsPhone.trim()) {
-                      onNotify('⚠️ First Name, Last Name, Parent Name, and Parent Mobile are required.');
-                      return;
-                    }
+                    const errs: Record<string, string> = {};
+                    if (!nsFirst.trim()) errs.nsFirst = 'First Name is required.';
+                    if (!nsLast.trim()) errs.nsLast = 'Last Name is required.';
+                    if (!/^\d{4}-\d{2}-\d{2}$/.test(nsDob.trim())) errs.nsDob = 'Valid DOB (YYYY-MM-DD) required.';
+                    if (!nsGender.trim()) errs.nsGender = 'Gender is required.';
+                    if (!/^\d{12}$/.test(nsAadhaar.trim())) errs.nsAadhaar = 'Aadhaar must be exactly 12 digits.';
+                    if (!nsAddress.trim()) errs.nsAddress = 'Residential Address is required.';
+                    if (!nsClass.trim()) errs.nsClass = 'Class / Grade is required.';
+                    if (!nsRollNumber.trim()) errs.nsRollNumber = 'Roll Number is required.';
+                    if (!nsParentName.trim()) errs.nsParentName = "Father's / Guardian's Name is required.";
+                    if (!nsMotherName.trim()) errs.nsMotherName = "Mother's Name is required.";
+                    if (!/^\d{10}$/.test(nsPhone.trim())) errs.nsPhone = 'Parent Mobile must be 10 digits.';
+                    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nsParentEmail.trim())) errs.nsParentEmail = 'Valid Parent Email is required.';
+                    if (nsStudentPassword.length < 6) errs.nsStudentPassword = 'Min 6 chars required.';
+                    if (nsParentPassword.length < 6) errs.nsParentPassword = 'Min 6 chars required.';
+                    setStudentErrors(errs);
+                    if (Object.keys(errs).length > 0) return;
+
                     try {
                       const res = await api.createBranchStudent({
                         firstName: nsFirst.trim(),
                         middleName: nsMiddle.trim(),
                         lastName: nsLast.trim(),
-                        dob: nsDob,
-                        gender: nsGender,
-                        bloodGroup: nsBlood,
+                        dob: nsDob.trim(),
+                        gender: nsGender.trim(),
+                        bloodGroup: nsBlood.trim(),
                         aadhaarNumber: nsAadhaar.trim(),
+                        address: nsAddress.trim(),
+                        admissionNo: nsAdmissionNo.trim(),
+                        academicYear: nsAcademicYear.trim(),
                         classOrCourse: nsClass,
                         section: nsSection || 'A',
+                        rollNumber: nsRollNumber.trim(),
                         board: nsBoard || 'CBSE',
-                        parentName: nsParentName.trim(),
+                        fatherName: nsParentName.trim(),
+                        motherName: nsMotherName.trim(),
                         parentMobile: nsPhone.trim(),
                         parentEmail: nsParentEmail.trim(),
-                        address: nsAddress.trim(),
+                        studentPassword: nsStudentPassword,
+                        parentPassword: nsParentPassword,
                         transportOpted: nsTransport,
                         hostelOpted: nsHostel
                       });
-                      onNotify(`✅ Enrolled ${nsFirst} ${nsLast} | Login: ${res.provisioned?.studentEmail} (Pwd: ${res.provisioned?.password})`);
-                      setNsFirst(''); setNsLast(''); setNsParentName(''); setNsPhone('');
+                      onNotify(`✅ Enrolled ${nsFirst} ${nsLast} | Student: ${res.provisioned?.studentEmail} | Parent: ${res.provisioned?.parentEmail}`);
+                      setNsFirst(''); setNsMiddle(''); setNsLast(''); setNsAadhaar(''); setNsAddress(''); setNsRollNumber('');
+                      setNsParentName(''); setNsMotherName(''); setNsPhone(''); setNsParentEmail(''); setNsStudentPassword(''); setNsParentPassword('');
+                      setStudentErrors({});
                       setAddStudentOpen(false);
                       api.getBranchStudents().then((r) => setDbStudents(r?.students || [])).catch(() => {});
                       onReload();
@@ -513,10 +662,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     }
                   }}
                 >
-                  <Text style={s.primaryBtnText}>Enroll & Generate Logins</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.outlineBtn} onPress={() => setAddStudentOpen(false)}>
-                  <Text style={s.outlineBtnText}>Cancel</Text>
+                  <Text style={s.primaryBtnText}>Enroll & Provision Portals</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -582,38 +728,76 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           ))
         )}
 
-        <Modal visible={addStaffOpen} transparent animationType="fade" onRequestClose={() => setAddStaffOpen(false)}>
+        <Modal visible={addStaffOpen} transparent animationType="fade" onRequestClose={() => { setTeacherErrors({}); setAddStaffOpen(false); }}>
           <View style={s.modalOverlay}>
-            <View style={[s.modalCard, { maxWidth: 580, maxHeight: '85%' }]}>
-              <Text style={s.title}>{isTeachersOnly ? '👩‍🏫 + Add Branch Teacher' : '🛡️ + Provision Scoped Sub-Admin'}</Text>
-              <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 8, paddingVertical: 8 }}>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <TextInput style={[s.input, { flex: 1 }]} placeholder="Full Name *" value={stName} onChangeText={setStName} />
-                  <TextInput style={[s.input, { flex: 1 }]} placeholder="Official Email *" value={stEmail} onChangeText={setStEmail} autoCapitalize="none" />
+            <View style={[s.modalCard, { maxWidth: 660, maxHeight: '90%' }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                <Text style={s.title}>{isTeachersOnly ? '👩‍🏫 + Add Branch Teacher' : '🛡️ + Provision Scoped Sub-Admin'}</Text>
+                <TouchableOpacity onPress={() => { setTeacherErrors({}); setAddStaffOpen(false); }} style={s.closeIconBtn}>
+                  <Text style={s.closeIconText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView style={{ maxHeight: 500 }} contentContainerStyle={{ gap: 10, paddingVertical: 8 }}>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 1, minWidth: 200 }}>
+                    <TextInput style={s.input} placeholder="Full Name *" value={stName} onChangeText={setStName} />
+                    {teacherErrors.stName ? <Text style={s.errText}>{teacherErrors.stName}</Text> : null}
+                  </View>
+                  <View style={{ flex: 1, minWidth: 200 }}>
+                    <TextInput style={s.input} placeholder="Official Email *" value={stEmail} onChangeText={setStEmail} autoCapitalize="none" />
+                    {teacherErrors.stEmail ? <Text style={s.errText}>{teacherErrors.stEmail}</Text> : null}
+                  </View>
                 </View>
-                <View style={{ flexDirection: 'row', gap: 8 }}>
-                  <TextInput style={[s.input, { flex: 1 }]} placeholder="10-Digit Phone *" value={stPhone} onChangeText={setStPhone} keyboardType="numeric" maxLength={10} />
-                  <PasswordInput
-                    containerStyle={{ flex: 1, borderRadius: 8 }}
-                    inputStyle={{ paddingVertical: 8, fontSize: 13 }}
-                    placeholder="Password *"
-                    autoComplete="new-password"
-                    textContentType="newPassword"
-                    value={stPassword}
-                    onChangeText={setStPassword}
-                  />
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 1, minWidth: 180 }}>
+                    <TextInput style={s.input} placeholder="10-Digit Phone *" value={stPhone} onChangeText={(v) => setStPhone(v.replace(/\D/g, ''))} keyboardType="numeric" maxLength={10} />
+                    {teacherErrors.stPhone ? <Text style={s.errText}>{teacherErrors.stPhone}</Text> : null}
+                  </View>
+                  <View style={{ flex: 1, minWidth: 200 }}>
+                    <PasswordInput
+                      containerStyle={{ borderRadius: 8 }}
+                      inputStyle={{ paddingVertical: 8, fontSize: 13 }}
+                      placeholder="Password * (min 8 chars)"
+                      autoComplete="new-password"
+                      textContentType="newPassword"
+                      value={stPassword}
+                      onChangeText={setStPassword}
+                    />
+                    {teacherErrors.stPassword ? <Text style={s.errText}>{teacherErrors.stPassword}</Text> : null}
+                  </View>
                 </View>
 
                 {isTeachersOnly ? (
                   <>
-                    <View style={{ flexDirection: 'row', gap: 8 }}>
-                      <TextInput style={[s.input, { flex: 1 }]} placeholder="Qualification (e.g. M.Sc, B.Ed)" value={stQualification} onChangeText={setStQualification} />
-                      <TextInput style={[s.input, { flex: 1 }]} placeholder="Joining Date (YYYY-MM-DD)" value={stJoiningDate} onChangeText={setStJoiningDate} />
-                      <TextInput style={[s.input, { flex: 1 }]} placeholder="Monthly Salary (₹)" value={stSalary} onChangeText={setStSalary} keyboardType="numeric" />
+                    <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                      <View style={{ flex: 1, minWidth: 160 }}>
+                        <TextInput style={s.input} placeholder="Qualification * (e.g. M.Sc, B.Ed)" value={stQualification} onChangeText={setStQualification} />
+                        {teacherErrors.stQualification ? <Text style={s.errText}>{teacherErrors.stQualification}</Text> : null}
+                      </View>
+                      <View style={{ flex: 1, minWidth: 150 }}>
+                        <TextInput style={s.input} placeholder="Joining Date * (YYYY-MM-DD)" value={stJoiningDate} onChangeText={setStJoiningDate} />
+                        {teacherErrors.stJoiningDate ? <Text style={s.errText}>{teacherErrors.stJoiningDate}</Text> : null}
+                      </View>
+                      <View style={{ flex: 1, minWidth: 140 }}>
+                        <TextInput style={s.input} placeholder="Monthly Salary (₹) *" value={stSalary} onChangeText={(v) => setStSalary(v.replace(/[^\d]/g, ''))} keyboardType="numeric" />
+                        {teacherErrors.stSalary ? <Text style={s.errText}>{teacherErrors.stSalary}</Text> : null}
+                      </View>
                     </View>
-                    <Text style={s.label}>Subjects Taught</Text>
+                    <Text style={s.label}>Subjects Taught * (Select at least 1)</Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                      {['Mathematics', 'Science', 'English', 'Social Science', 'Computer Science', 'Physics', 'Chemistry'].map((sub) => {
+                      {Array.from(
+                        new Set([
+                          ...(branchCfg?.subjects?.map((sub: any) => sub.name) || []),
+                          'Mathematics',
+                          'Science',
+                          'English',
+                          'Social Science',
+                          'Computer Science',
+                          'Physics',
+                          'Chemistry',
+                          ...stSubjects
+                        ])
+                      ).map((sub) => {
                         const on = stSubjects.includes(sub);
                         return (
                           <TouchableOpacity
@@ -626,6 +810,26 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                         );
                       })}
                     </View>
+                    <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                      <TextInput
+                        style={[s.input, { flex: 1 }]}
+                        placeholder="Add custom subject..."
+                        value={stCustomSubject}
+                        onChangeText={setStCustomSubject}
+                      />
+                      <TouchableOpacity
+                        style={s.outlineBtn}
+                        onPress={() => {
+                          const val = stCustomSubject.trim();
+                          if (val && !stSubjects.includes(val)) setStSubjects((prev) => [...prev, val]);
+                          setStCustomSubject('');
+                        }}
+                      >
+                        <Text style={s.outlineBtnText}>+ Add</Text>
+                      </TouchableOpacity>
+                    </View>
+                    {teacherErrors.stSubjects ? <Text style={s.errText}>{teacherErrors.stSubjects}</Text> : null}
+
                     <TouchableOpacity
                       style={[s.chip, { alignSelf: 'flex-start', marginTop: 4 }, stIsClassTeacher && s.chipActive]}
                       onPress={() => setStIsClassTeacher((v) => !v)}
@@ -635,9 +839,44 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                       </Text>
                     </TouchableOpacity>
                     {stIsClassTeacher && (
-                      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                        <TextInput style={[s.input, { flex: 1 }]} placeholder="Assigned Class (e.g. Grade 10)" value={stAssignedClass} onChangeText={setStAssignedClass} />
-                        <TextInput style={[s.input, { flex: 1 }]} placeholder="Assigned Section (e.g. A)" value={stAssignedSection} onChangeText={setStAssignedSection} />
+                      <View style={{ gap: 8, padding: 10, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' }}>
+                        <Text style={s.label}>Assigned Class / Grade *</Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                          {(branchCfg?.gradesOrCourses?.length > 0
+                            ? branchCfg.gradesOrCourses.map((g: any) => g.name)
+                            : ['Nursery', 'Grade 1', 'Grade 6', 'Grade 10', 'B.Tech CSE']
+                          ).map((cls: string) => (
+                            <TouchableOpacity
+                              key={cls}
+                              style={[s.chip, stAssignedClass === cls && s.chipActive]}
+                              onPress={() => {
+                                setStAssignedClass(cls);
+                                if (!stAssignedSection) setStAssignedSection('A');
+                              }}
+                            >
+                              <Text style={[s.chipText, stAssignedClass === cls && s.chipTextActive]}>{cls}</Text>
+                            </TouchableOpacity>
+                          ))}
+                        </View>
+                        {teacherErrors.stAssignedClass ? <Text style={s.errText}>{teacherErrors.stAssignedClass}</Text> : null}
+
+                        <Text style={s.label}>Assigned Section *</Text>
+                        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                          {(() => {
+                            const gradeObj = branchCfg?.gradesOrCourses?.find((g: any) => g.name === stAssignedClass);
+                            const secs = Array.isArray(gradeObj?.sections) && gradeObj.sections.length > 0 ? gradeObj.sections : ['A', 'B', 'C', 'D'];
+                            return secs.map((sec: string) => (
+                              <TouchableOpacity
+                                key={sec}
+                                style={[s.chip, stAssignedSection === sec && s.chipActive]}
+                                onPress={() => setStAssignedSection(sec)}
+                              >
+                                <Text style={[s.chipText, stAssignedSection === sec && s.chipTextActive]}>Sec {sec}</Text>
+                              </TouchableOpacity>
+                            ));
+                          })()}
+                        </View>
+                        {teacherErrors.stAssignedSection ? <Text style={s.errText}>{teacherErrors.stAssignedSection}</Text> : null}
                       </View>
                     )}
                   </>
@@ -677,14 +916,31 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                   </>
                 )}
               </ScrollView>
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, justifyContent: 'flex-end' }}>
+                <TouchableOpacity style={s.outlineBtn} onPress={() => { setTeacherErrors({}); setAddStaffOpen(false); }}>
+                  <Text style={s.outlineBtnText}>Cancel</Text>
+                </TouchableOpacity>
                 <TouchableOpacity
                   style={s.primaryBtn}
                   onPress={async () => {
-                    if (!stName.trim() || !stEmail.trim() || !stPhone.trim() || !stPassword.trim()) {
-                      onNotify('⚠️ Full Name, Official Email, Phone Number, and Password are required.');
-                      return;
+                    const errs: Record<string, string> = {};
+                    if (!stName.trim()) errs.stName = 'Full Name is required.';
+                    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(stEmail.trim())) errs.stEmail = 'Valid Official Email is required.';
+                    if (!/^\d{10}$/.test(stPhone.trim())) errs.stPhone = 'Phone must be exactly 10 digits.';
+                    if (stPassword.length < 8) errs.stPassword = 'Password must be at least 8 characters.';
+                    if (isTeachersOnly) {
+                      if (!stQualification.trim()) errs.stQualification = 'Qualification is required.';
+                      if (!/^\d{4}-\d{2}-\d{2}$/.test(stJoiningDate.trim())) errs.stJoiningDate = 'Joining Date (YYYY-MM-DD) is required.';
+                      if (!stSalary.trim() || Number(stSalary) <= 0) errs.stSalary = 'Monthly Salary (> 0) is required.';
+                      if (stSubjects.length === 0) errs.stSubjects = 'Select at least 1 subject taught.';
+                      if (stIsClassTeacher) {
+                        if (!stAssignedClass.trim()) errs.stAssignedClass = 'Assigned Class / Grade is required.';
+                        if (!stAssignedSection.trim()) errs.stAssignedSection = 'Assigned Section is required.';
+                      }
                     }
+                    setTeacherErrors(errs);
+                    if (Object.keys(errs).length > 0) return;
+
                     try {
                       await api.provisionStaff({
                         branchId,
@@ -695,11 +951,22 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                         department: isTeachersOnly ? stSubjects.join(', ') : stDept.trim(),
                         role: stRole,
                         permissions: isTeachersOnly
-                          ? { isClassTeacher: stIsClassTeacher, assignedClass: stAssignedClass, assignedSection: stAssignedSection, subjects: stSubjects, qualification: stQualification, salary: stSalary }
+                          ? {
+                              isClassTeacher: stIsClassTeacher,
+                              assignedClass: stAssignedClass,
+                              assignedSection: stAssignedSection,
+                              subjects: stSubjects,
+                              qualification: stQualification.trim(),
+                              joiningDate: stJoiningDate.trim(),
+                              salary: Number(stSalary)
+                            }
                           : Object.fromEntries(stPerms.map((p) => [p, ['read', 'create', 'update', 'delete']]))
                       });
                       onNotify(`✅ Provisioned ${stName.trim()} (${stRole})${stIsClassTeacher ? ` as Class Teacher of ${stAssignedClass}-${stAssignedSection}` : ''}.`);
                       setStName(''); setStEmail(''); setStPhone(''); setStPassword('');
+                      setStQualification(''); setStJoiningDate(''); setStSalary(''); setStSubjects([]);
+                      setStIsClassTeacher(false); setStAssignedClass(''); setStAssignedSection('');
+                      setTeacherErrors({});
                       setAddStaffOpen(false);
                       api.getStaffUsers(branchId).then((r) => setStaffList(r?.users || []));
                     } catch (e: any) {
@@ -708,9 +975,6 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                   }}
                 >
                   <Text style={s.primaryBtnText}>Create Account</Text>
-                </TouchableOpacity>
-                <TouchableOpacity style={s.outlineBtn} onPress={() => setAddStaffOpen(false)}>
-                  <Text style={s.outlineBtnText}>Cancel</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -724,51 +988,186 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
     const syllabi = branchCfg?.syllabi || [];
     const classes = branchCfg?.gradesOrCourses || [];
     const subjects = branchCfg?.subjects || [];
+    const academicYears = branchCfg?.academicYears || [];
     return (
       <View style={s.card}>
         <Text style={s.title}>📚 Branch Academic Setup</Text>
-        <Text style={s.sub}>Active Session: {branchCfg?.branch?.activeAcademicYear || '2026-2027'} • Mode: {branchCfg?.branch?.institutionMode || 'SCHOOL'}</Text>
+        <Text style={s.sub}>
+          Active Session: {branchCfg?.branch?.activeAcademicYear || acSession} • Mode: {branchCfg?.branch?.institutionMode || 'SCHOOL'}
+        </Text>
 
         <View style={{ marginTop: 12, gap: 12 }}>
+          {/* 1. Academic Sessions */}
           <View style={s.subCard}>
-            <Text style={s.subTitle}>Enabled Boards / Departments ({syllabi.length})</Text>
-            {syllabi.length === 0 ? (
-              <Text style={s.rowMeta}>No boards or departments configured yet.</Text>
-            ) : (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                {syllabi.map((sy: any) => (
-                  <View key={sy.id} style={s.badge}>
-                    <Text style={s.badgeText}>{sy.name} ({sy.institutionType})</Text>
-                  </View>
-                ))}
-              </View>
-            )}
+            <Text style={s.subTitle}>1. Academic Sessions</Text>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
+              <TextInput style={[s.input, { flex: 1, minWidth: 160 }]} placeholder="e.g. 2026-2027" value={acSession} onChangeText={setAcSession} />
+              <TouchableOpacity
+                style={s.primaryBtn}
+                onPress={async () => {
+                  try {
+                    await api.saveAcademicSetup({ activeAcademicYear: acSession.trim() });
+                    onNotify(`✅ Activated Academic Session ${acSession.trim()}`);
+                    if (branchId) api.getBranchConfig(branchId).then((r) => setBranchCfg(r?.config || null));
+                  } catch (e: any) {
+                    onNotify(`⚠️ ${e.message || 'Failed to activate session.'}`);
+                  }
+                }}
+              >
+                <Text style={s.primaryBtnText}>Activate Session</Text>
+              </TouchableOpacity>
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {academicYears.map((ay: any) => (
+                <View key={ay.id} style={[s.badge, ay.isCurrent && { backgroundColor: '#1D4ED8' }]}>
+                  <Text style={[s.badgeText, ay.isCurrent && { color: '#FFFFFF' }]}>
+                    {ay.name} {ay.isCurrent ? '(ACTIVE)' : '(ARCHIVED)'}
+                  </Text>
+                </View>
+              ))}
+            </View>
           </View>
 
+          {/* 2. Boards / Curricula / Departments */}
           <View style={s.subCard}>
-            <Text style={s.subTitle}>Classes & Seat Capacity ({classes.length})</Text>
-            {classes.length === 0 ? (
-              <Text style={s.rowMeta}>No classes configured yet.</Text>
-            ) : (
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                {classes.map((c: any) => (
+            <Text style={s.subTitle}>2. Enabled Boards / Curricula / Departments ({syllabi.length})</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+              {['CBSE', 'ICSE', 'State Board', 'PU Board', 'VTU', 'Autonomous'].map((b) => (
+                <TouchableOpacity
+                  key={b}
+                  style={s.chip}
+                  onPress={async () => {
+                    if (!branchId || syllabi.some((sy: any) => sy.name === b)) return;
+                    await api.addBranchSyllabus(branchId, { name: b });
+                    onNotify(`✅ Added ${b}`);
+                    api.getBranchConfig(branchId).then((r) => setBranchCfg(r?.config || null));
+                  }}
+                >
+                  <Text style={s.chipText}>+ {b}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {syllabi.map((sy: any) => (
+                <View key={sy.id} style={[s.badge, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                  <Text style={s.badgeText}>{sy.name} ({sy.institutionType})</Text>
+                  <TouchableOpacity
+                    onPress={async () => {
+                      await api.deleteSyllabus(sy.id);
+                      if (branchId) api.getBranchConfig(branchId).then((r) => setBranchCfg(r?.config || null));
+                    }}
+                  >
+                    <Text style={{ color: '#DC2626', fontWeight: '800', fontSize: 11 }}>✕</Text>
+                  </TouchableOpacity>
+                </View>
+              ))}
+            </View>
+          </View>
+
+          {/* 3. Classes / Grades & Sections */}
+          <View style={s.subCard}>
+            <Text style={s.subTitle}>3. Classes / Grades & Sections ({classes.length})</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+              {classes.length === 0 ? (
+                <Text style={s.rowMeta}>No classes configured yet. Use Super Admin → Branches or add below.</Text>
+              ) : (
+                classes.map((c: any) => (
                   <View key={c.id} style={s.badge}>
-                    <Text style={s.badgeText}>{c.name} • {c.seatCapacity} seats</Text>
+                    <Text style={s.badgeText}>
+                      {c.name} • {c.seatCapacity} seats • Sec {(Array.isArray(c.sections) ? c.sections : ['A']).join(',')}
+                    </Text>
                   </View>
-                ))}
-              </View>
-            )}
+                ))
+              )}
+            </View>
           </View>
 
+          {/* 4. Class-Subject Mapping */}
           <View style={s.subCard}>
-            <Text style={s.subTitle}>Configured Subjects ({subjects.length})</Text>
+            <Text style={s.subTitle}>4. Class-Subject Mapping ({subjects.length})</Text>
             {subjects.length === 0 ? (
-              <Text style={s.rowMeta}>No subjects configured yet.</Text>
+              <Text style={s.rowMeta}>No subjects mapped yet.</Text>
             ) : (
               subjects.map((sb: any) => (
-                <Text key={sb.id} style={s.rowMeta}>• {sb.gradeOrCourse}: {sb.name} ({sb.category || 'Compulsory'})</Text>
+                <Text key={sb.id} style={s.rowMeta}>• {sb.gradeOrCourse}: {sb.name} ({sb.category || (sb.isCompulsory ? 'Compulsory' : 'Elective')})</Text>
               ))
             )}
+          </View>
+
+          {/* 5. Grading Scale & Passing Rules */}
+          <View style={s.subCard}>
+            <Text style={s.subTitle}>5. Grading Scale & Passing Rules</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+              {['A+ to F', 'CBSE_CGPA', 'GPA_10', 'PERCENTAGE'].map((gs) => (
+                <TouchableOpacity key={gs} style={[s.chip, acGradingScale === gs && s.chipActive]} onPress={() => setAcGradingScale(gs)}>
+                  <Text style={[s.chipText, acGradingScale === gs && s.chipTextActive]}>{gs}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <Text style={s.label}>Minimum Passing %:</Text>
+              <TextInput style={[s.input, { width: 90 }]} value={acPassingPct} onChangeText={setAcPassingPct} keyboardType="numeric" />
+            </View>
+          </View>
+
+          {/* 6. Academic Calendar & Holidays */}
+          <View style={s.subCard}>
+            <Text style={s.subTitle}>6. Academic Calendar, Working Days & Holidays</Text>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+              {(['MON_FRI', 'MON_SAT'] as const).map((wd) => (
+                <TouchableOpacity key={wd} style={[s.chip, acWorkingDays === wd && s.chipActive]} onPress={() => setAcWorkingDays(wd)}>
+                  <Text style={[s.chipText, acWorkingDays === wd && s.chipTextActive]}>{wd === 'MON_FRI' ? 'Mon – Fri' : 'Mon – Sat'}</Text>
+                </TouchableOpacity>
+              ))}
+            </View>
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
+              <TextInput style={[s.input, { flex: 1, minWidth: 160 }]} placeholder="Term 1 Dates" value={acTerm1} onChangeText={setAcTerm1} />
+              <TextInput style={[s.input, { flex: 1, minWidth: 160 }]} placeholder="Term 2 Dates" value={acTerm2} onChangeText={setAcTerm2} />
+            </View>
+            {acHolidays.map((h, idx) => (
+              <View key={`${h.name}-${idx}`} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 }}>
+                <Text style={s.rowMeta}>🗓️ {h.date} — {h.name}</Text>
+                <TouchableOpacity onPress={() => setAcHolidays((prev) => prev.filter((_, i) => i !== idx))}>
+                  <Text style={{ color: '#DC2626', fontWeight: '800', fontSize: 12 }}>✕</Text>
+                </TouchableOpacity>
+              </View>
+            ))}
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
+              <TextInput style={[s.input, { flex: 1, minWidth: 140 }]} placeholder="Holiday Name" value={newHolidayName} onChangeText={setNewHolidayName} />
+              <TextInput style={[s.input, { width: 130 }]} placeholder="YYYY-MM-DD" value={newHolidayDate} onChangeText={setNewHolidayDate} />
+              <TouchableOpacity
+                style={s.outlineBtn}
+                onPress={() => {
+                  if (!newHolidayName.trim() || !newHolidayDate.trim()) return;
+                  setAcHolidays((prev) => [...prev, { name: newHolidayName.trim(), date: newHolidayDate.trim() }]);
+                  setNewHolidayName('');
+                  setNewHolidayDate('');
+                }}
+              >
+                <Text style={s.outlineBtnText}>+ Add Holiday</Text>
+              </TouchableOpacity>
+            </View>
+            <TouchableOpacity
+              style={[s.primaryBtn, { alignSelf: 'flex-start', marginTop: 10 }]}
+              onPress={async () => {
+                try {
+                  await api.saveAcademicSetup({
+                    activeAcademicYear: acSession.trim(),
+                    workingDays: acWorkingDays,
+                    termDates: { term1: acTerm1.trim(), term2: acTerm2.trim() },
+                    holidays: acHolidays,
+                    gradingScale: acGradingScale,
+                    passingPercentage: Number(acPassingPct) || 35
+                  });
+                  onNotify('✅ Academic Setup & Calendar saved to MySQL.');
+                  if (branchId) api.getBranchConfig(branchId).then((r) => setBranchCfg(r?.config || null));
+                } catch (e: any) {
+                  onNotify(`⚠️ ${e.message || 'Failed to save academic setup.'}`);
+                }
+              }}
+            >
+              <Text style={s.primaryBtnText}>Save Academic Setup & Calendar</Text>
+            </TouchableOpacity>
           </View>
         </View>
       </View>
@@ -1033,47 +1432,158 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
     );
   }
 
+  useEffect(() => {
+    if (!branchId || tab !== 'reports') return;
+    let active = true;
+    setReportLoading(true);
+    api
+      .getBranchReports({
+        type: reportType,
+        classOrCourse: reportClass,
+        section: reportSection,
+        fromDate: reportFromDate || undefined,
+        toDate: reportToDate || undefined
+      })
+      .then((res) => {
+        if (active) setReportData(res || null);
+      })
+      .catch(() => {
+        if (active) setReportData(null);
+      })
+      .finally(() => {
+        if (active) setReportLoading(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [tab, branchId, reportType, reportClass, reportSection, reportFromDate, reportToDate]);
+
   if (tab === 'reports') {
+    const REPORT_OPTIONS: Array<{ key: string; label: string }> = [
+      { key: 'ATTENDANCE', label: 'Attendance Summary' },
+      { key: 'FEES', label: 'Fee Collection & Dues' },
+      { key: 'EXAMS', label: 'Exam Results & Pass/Fail' },
+      { key: 'ADMISSIONS', label: 'Admissions Conversion' },
+      { key: 'STAFF', label: 'Staff & Payroll' },
+      { key: 'OPERATIONS', label: 'Library / Transport / Hostel' }
+    ];
+    const cols: string[] = Array.isArray(reportData?.columns) ? reportData.columns : [];
+    const rows: any[][] = Array.isArray(reportData?.rows) ? reportData.rows : [];
+    const kpiCards: Array<{ label: string; value: any }> = Array.isArray(reportData?.kpis) ? reportData.kpis : [];
+    const branchClasses = branchCfg?.gradesOrCourses?.map((g: any) => g.name) || ['Grade 1', 'Grade 6', 'Grade 10'];
+
+    const downloadExcel = () => {
+      if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+      const headerHtml = `<tr>${cols.map((c) => `<th>${c}</th>`).join('')}</tr>`;
+      const bodyHtml = rows.map((r) => `<tr>${r.map((cell) => `<td>${String(cell ?? '')}</td>`).join('')}</tr>`).join('');
+      const html = `<html><head><meta charset="utf-8"/></head><body><table border="1">${headerHtml}${bodyHtml}</table></body></html>`;
+      const blob = new Blob([html], { type: 'application/vnd.ms-excel' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `${reportType.toLowerCase()}_report.xls`;
+      a.click();
+    };
+
     return (
       <View style={s.card}>
         <View style={s.headerRow}>
           <View>
             <Text style={s.title}>📈 Branch Analytics & Reports</Text>
-            <Text style={s.sub}>Generate and export live branch reports for {branchInfo?.name || 'Campus'}</Text>
+            <Text style={s.sub}>Live MySQL analytics for {branchInfo?.name || 'Campus'}</Text>
           </View>
-          <TouchableOpacity
-            style={s.primaryBtn}
-            onPress={() =>
-              exportCsv(
-                `${reportType.toLowerCase().replace(/\s+/g, '_')}_report.csv`,
-                ['Metric,Value'].concat([
-                  `Report Type,${reportType}`,
-                  `Total Students,${kpis?.totalStudents ?? 0}`,
-                  `Attendance %,${kpis?.attendancePct ?? 96}%`,
-                  `Fees Collected,${kpis?.feeCollected ?? 0}`,
-                  `Pending Dues,${kpis?.feeDues ?? 0}`,
-                  `Applications,${applications.length}`
-                ])
-              )
-            }
-          >
-            <Text style={s.primaryBtnText}>📥 Export CSV</Text>
-          </TouchableOpacity>
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <TouchableOpacity
+              style={s.primaryBtn}
+              onPress={() =>
+                exportCsv(
+                  `${reportType.toLowerCase()}_report.csv`,
+                  [cols.join(',')].concat(rows.map((r) => r.map((c) => `"${String(c ?? '').replace(/"/g, '""')}"`).join(',')))
+                )
+              }
+            >
+              <Text style={s.primaryBtnText}>📥 Download CSV</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={s.outlineBtn} onPress={downloadExcel}>
+              <Text style={s.outlineBtnText}>📊 Download Excel</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={s.outlineBtn}
+              onPress={() => {
+                if (Platform.OS === 'web' && typeof window !== 'undefined') window.print();
+              }}
+            >
+              <Text style={s.outlineBtnText}>🖨️ Print Report</Text>
+            </TouchableOpacity>
+          </View>
         </View>
-        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 14 }}>
-          {REPORT_TYPES.map((rt) => (
-            <TouchableOpacity key={rt} style={[s.chip, reportType === rt && s.chipActive]} onPress={() => setReportType(rt)}>
-              <Text style={[s.chipText, reportType === rt && s.chipTextActive]}>{rt}</Text>
+
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 12 }}>
+          {REPORT_OPTIONS.map((rt) => (
+            <TouchableOpacity key={rt.key} style={[s.chip, reportType === rt.key && s.chipActive]} onPress={() => setReportType(rt.key)}>
+              <Text style={[s.chipText, reportType === rt.key && s.chipTextActive]}>{rt.label}</Text>
             </TouchableOpacity>
           ))}
         </View>
-        <View style={s.subCard}>
-          <Text style={s.subTitle}>{reportType} Summary Preview</Text>
-          <Text style={s.rowMeta}>• Enrolled Students: {kpis?.totalStudents ?? 0}</Text>
-          <Text style={s.rowMeta}>• Attendance Average: {kpis?.attendancePct ?? 96}%</Text>
-          <Text style={s.rowMeta}>• Fees Collected: ₹{(kpis?.feeCollected ?? 0).toLocaleString()} (Dues: ₹{(kpis?.feeDues ?? 0).toLocaleString()})</Text>
-          <Text style={s.rowMeta}>• Total Applications: {applications.length}</Text>
+
+        {/* Filter Bar */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12, alignItems: 'center' }}>
+          <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, alignItems: 'center' }}>
+            <Text style={s.label}>Class:</Text>
+            {['ALL', ...branchClasses].map((c) => (
+              <TouchableOpacity key={c} style={[s.chip, reportClass === c && s.chipActive]} onPress={() => setReportClass(c)}>
+                <Text style={[s.chipText, reportClass === c && s.chipTextActive]}>{c}</Text>
+              </TouchableOpacity>
+            ))}
+          </ScrollView>
+          <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+            <Text style={s.label}>Sec:</Text>
+            {['ALL', 'A', 'B', 'C'].map((sec) => (
+              <TouchableOpacity key={sec} style={[s.chip, reportSection === sec && s.chipActive]} onPress={() => setReportSection(sec)}>
+                <Text style={[s.chipText, reportSection === sec && s.chipTextActive]}>{sec}</Text>
+              </TouchableOpacity>
+            ))}
+          </View>
+          <TextInput style={[s.input, { width: 130 }]} placeholder="From YYYY-MM-DD" value={reportFromDate} onChangeText={setReportFromDate} />
+          <TextInput style={[s.input, { width: 130 }]} placeholder="To YYYY-MM-DD" value={reportToDate} onChangeText={setReportToDate} />
         </View>
+
+        {/* Live KPI Strip */}
+        <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 14 }}>
+          {kpiCards.map((k, idx) => (
+            <View key={idx} style={[s.subCard, { flex: 1, minWidth: 140 }]}>
+              <Text style={s.label}>{k.label}</Text>
+              <Text style={{ fontSize: 20, fontWeight: '800', color: '#1D4ED8' }}>{k.value}</Text>
+            </View>
+          ))}
+        </View>
+
+        {/* Data Rows */}
+        {reportLoading ? (
+          <Text style={s.rowMeta}>Loading live MySQL report...</Text>
+        ) : rows.length === 0 ? (
+          <View style={s.emptyBox}>
+            <Text style={s.emptyTitle}>No records match the selected filters</Text>
+            <Text style={s.emptySub}>Try changing Class, Section, or Date Range to view records.</Text>
+          </View>
+        ) : (
+          <ScrollView horizontal showsHorizontalScrollIndicator>
+            <View style={{ borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, overflow: 'hidden' }}>
+              <View style={{ flexDirection: 'row', backgroundColor: '#EFF6FF', padding: 10, gap: 10 }}>
+                {cols.map((c, idx) => (
+                  <Text key={idx} style={{ width: 130, fontSize: 12, fontWeight: '800', color: '#1E3A8A' }}>{c}</Text>
+                ))}
+              </View>
+              {rows.slice(0, 100).map((r, rIdx) => (
+                <View key={rIdx} style={{ flexDirection: 'row', padding: 9, gap: 10, borderTopWidth: 1, borderTopColor: '#F1F5F9' }}>
+                  {r.map((cell, cIdx) => (
+                    <Text key={cIdx} style={{ width: 130, fontSize: 12, color: '#334155' }}>{String(cell ?? '-')}</Text>
+                  ))}
+                </View>
+              ))}
+            </View>
+          </ScrollView>
+        )}
       </View>
     );
   }
@@ -1176,11 +1686,25 @@ const s = StyleSheet.create({
     paddingVertical: 9,
     fontSize: 13,
     backgroundColor: '#FFFFFF',
-    color: '#0F172A'
+    color: '#0F172A',
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {})
   },
-  primaryBtn: { backgroundColor: '#1D4ED8', paddingHorizontal: 14, paddingVertical: 9, borderRadius: borderRadius.md },
+  errText: { color: '#DC2626', fontSize: 11, fontWeight: '700', marginTop: 3 },
+  closeIconBtn: {
+    width: 30,
+    height: 30,
+    borderRadius: 15,
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    alignItems: 'center',
+    justifyContent: 'center',
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {})
+  },
+  closeIconText: { fontSize: 13, fontWeight: '800', color: '#334155' },
+  primaryBtn: { backgroundColor: '#1D4ED8', paddingHorizontal: 14, paddingVertical: 9, borderRadius: borderRadius.md, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}) },
   primaryBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
-  outlineBtn: { borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 8, borderRadius: borderRadius.md },
+  outlineBtn: { borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 8, borderRadius: borderRadius.md, ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {}) },
   outlineBtnText: { color: '#1E293B', fontSize: 12, fontWeight: '700' },
   chip: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 999, paddingHorizontal: 12, paddingVertical: 6, backgroundColor: '#FFFFFF' },
   chipActive: { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' },

@@ -68,6 +68,7 @@ model Application {
   id                     String            @id @default(uuid()) @db.Char(36)
   applicationNo          String            @unique @db.VarChar(64)
   applicantUserId        String            @db.Char(36)
+  mobileNumber           String?           @db.VarChar(20)
   branchId               String?           @db.Char(36)
   academicYearId         String?           @db.Char(36)
   academicYear           String            @default("2026-2027") @db.VarChar(32)
@@ -75,9 +76,17 @@ model Application {
   currentStep            Int               @default(1)
   institutionType        InstitutionType?
   classOrCourse          String?           @db.VarChar(100)
+  course                 String?           @db.VarChar(100)
   board                  BoardType?
   specializationOrStream String?           @db.VarChar(100)
   mode                   String?           @db.VarChar(50)
+  attendanceMode         String?           @db.VarChar(64)
+  aadhaarNumber          String?           @db.VarChar(16)
+  previousTechRegNo      String?           @db.VarChar(100)
+  publicExamRegNo        String?           @db.VarChar(100)
+  hostelRequired         Boolean           @default(false)
+  transportRequired      Boolean           @default(false)
+  competitiveExams       Json?
   selectedSubjects       Json?
   studentDetails         Json?
   parentDetails          Json?
@@ -93,6 +102,7 @@ model Application {
   branch                 Branch?           @relation(fields: [branchId], references: [id], onDelete: SetNull)
 
   @@index([applicantUserId])
+  @@index([mobileNumber])
   @@index([branchId])
   @@map("applications")
 }
@@ -102,20 +112,37 @@ model Application {
 // ============================================================================
 
 model Branch {
-  id              String   @id @default(uuid()) @db.Char(36)
-  code            String   @unique @db.VarChar(32)
-  name            String   @db.VarChar(255)
-  city            String   @db.VarChar(100)
-  institutionMode String   @default("BOTH") @db.VarChar(32) // SCHOOL, COLLEGE, BOTH
-  address         String?  @db.VarChar(500)
-  phone           String?  @db.VarChar(32)
-  email           String?  @db.VarChar(255)
-  maxStudentBookLimit Int  @default(3)
-  maxFacultyBookLimit Int  @default(5)
-  libraryFinePerDay   Int  @default(10)
-  isActive        Boolean  @default(true)
-  createdAt       DateTime @default(now())
-  updatedAt       DateTime @updatedAt
+  id                  String   @id @default(uuid()) @db.Char(36)
+  code                String   @unique @db.VarChar(32)
+  name                String   @db.VarChar(255)
+  city                String   @db.VarChar(100)
+  state               String?  @db.VarChar(100)
+  pincode             String?  @db.VarChar(16)
+  institutionMode     String   @default("BOTH") @db.VarChar(32) // SCHOOL, COLLEGE, BOTH
+  institutionType     String   @default("SCHOOL") @db.VarChar(32) // SCHOOL, PU_COLLEGE, DEGREE_COLLEGE, MULTI_LEVEL
+  address             String?  @db.VarChar(500)
+  phone               String?  @db.VarChar(32)
+  email               String?  @db.VarChar(255)
+  affiliationNo       String?  @db.VarChar(100)
+  principalName       String?  @db.VarChar(150)
+  principalDesignation String? @db.VarChar(100)
+  principalEmail      String?  @db.VarChar(255)
+  principalPhone      String?  @db.VarChar(32)
+  startTime           String?  @default("09:00") @db.VarChar(16)
+  endTime             String?  @default("17:00") @db.VarChar(16)
+  campusTimings       String?  @db.VarChar(100)
+  activeAcademicYear  String   @default("2026-2027") @db.VarChar(32)
+  admissionStatus     String   @default("OPEN") @db.VarChar(32)
+  mediumOfInstruction String?  @db.VarChar(150)
+  facilities          Json?
+  academicConfig      Json?
+  operationalConfig   Json?
+  maxStudentBookLimit Int      @default(3)
+  maxFacultyBookLimit Int      @default(5)
+  libraryFinePerDay   Int      @default(10)
+  isActive            Boolean  @default(true)
+  createdAt           DateTime @default(now())
+  updatedAt           DateTime @updatedAt
 
   academicYears   AcademicYear[]
   syllabi         BranchSyllabus[]
@@ -180,6 +207,7 @@ model BranchSubject {
   branchId        String   @db.Char(36)
   gradeOrCourse   String   @db.VarChar(100)
   name            String   @db.VarChar(150)
+  category        String   @default("Compulsory") @db.VarChar(32) // Compulsory | Language | Elective
   isCompulsory    Boolean  @default(true)
 
   branch          Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
@@ -189,14 +217,17 @@ model BranchSubject {
 }
 
 model BranchFeeStructure {
-  id            String   @id @default(uuid()) @db.Char(36)
-  branchId      String   @db.Char(36)
-  gradeOrCourse String   @db.VarChar(100)
-  tuitionFee    Int      @default(85000)
-  transportFee  Int      @default(18000)
-  hostelFee     Int      @default(65000)
-  examFee       Int      @default(3500)
-  lateFineDaily Int      @default(50)
+  id               String   @id @default(uuid()) @db.Char(36)
+  branchId         String   @db.Char(36)
+  gradeOrCourse    String   @db.VarChar(100)
+  tuitionFee       Int      @default(85000)
+  admissionFee     Int      @default(15000)
+  installmentCount Int      @default(3)
+  transportFee     Int      @default(18000)
+  hostelFee        Int      @default(65000)
+  libraryFee       Int      @default(2500)
+  examFee          Int      @default(3500)
+  lateFineDaily    Int      @default(50)
 
   branch        Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
 
@@ -215,6 +246,10 @@ model User {
   permissions  Json?     // Granular module-level CRUD permissions for Scoped Sub-Admins
   department          String?   @db.VarChar(100)
   isActive            Boolean   @default(true)
+  mustChangePassword  Boolean   @default(false)
+  resetOtp            String?   @db.VarChar(10)
+  resetOtpExpiresAt   DateTime?
+  lastActivityAt      DateTime?
   failedLoginAttempts Int       @default(0)
   lockedUntil         DateTime?
   createdAt           DateTime  @default(now())
@@ -242,6 +277,13 @@ model StudentProfile {
   section        String   @default("A") @db.VarChar(16)
   institutionType String  @default("SCHOOL") @db.VarChar(32)
   boardOrDept    String?  @db.VarChar(100)
+  dob            String?  @db.VarChar(32)
+  gender         String?  @db.VarChar(32)
+  aadhaarNumber  String?  @db.VarChar(16)
+  bloodGroup     String?  @db.VarChar(16)
+  address        String?  @db.Text
+  fatherName     String?  @db.VarChar(150)
+  motherName     String?  @db.VarChar(150)
   hostelOpted    Boolean  @default(false)
   transportOpted Boolean  @default(false)
   libraryOpted   Boolean  @default(true)
@@ -372,8 +414,15 @@ model Exam {
   branchId       String   @db.Char(36)
   academicYearId String   @db.Char(36)
   name           String   @db.VarChar(150) // e.g. Mid-Term Examination 2026
+  examCategory   String?  @db.VarChar(64)
+  academicYear   String?  @db.VarChar(32)
   classOrCourse  String   @db.VarChar(100)
+  section        String?  @db.VarChar(32)
   examDate       String   @db.VarChar(32)
+  startDate      String?  @db.VarChar(32)
+  endDate        String?  @db.VarChar(32)
+  minPassingPct  Int      @default(35)
+  papers         Json?
   isLocked       Boolean  @default(false)
   isPublished    Boolean  @default(false)
   createdAt      DateTime @default(now())
@@ -1120,6 +1169,9 @@ model AlumniProfile {
   department     String   @db.VarChar(100)
   company        String   @db.VarChar(150)
   roleTitle      String   @db.VarChar(150)
+  photoUrl       String?  @db.VarChar(500)
+  story          String?  @db.Text
+  isPublished    Boolean  @default(true)
   status         String   @default("PENDING") @db.VarChar(24) // PENDING, VERIFIED
   createdAt      DateTime @default(now())
 
@@ -1160,4 +1212,38 @@ model PlacementApplication {
   @@unique([driveId, studentId])
   @@index([branchId, studentId])
   @@map("placement_applications")
+}
+
+model Notification {
+  id        String   @id @default(uuid()) @db.Char(36)
+  branchId  String?  @db.Char(36)
+  userId    String   @db.Char(36)
+  title     String   @db.VarChar(255)
+  message   String   @db.Text
+  category  String   @default("GENERAL") @db.VarChar(48)
+  targetTab String?  @db.VarChar(64)
+  isRead    Boolean  @default(false)
+  createdAt DateTime @default(now())
+
+  @@index([userId, isRead])
+  @@map("notifications")
+}
+
+model MessageThread {
+  id             String   @id @default(uuid()) @db.Char(36)
+  branchId       String   @db.Char(36)
+  academicYearId String?  @db.Char(36)
+  senderId       String   @db.Char(36)
+  senderName     String   @db.VarChar(160)
+  senderRole     String   @db.VarChar(40)
+  recipientId    String?  @db.Char(36)
+  recipientName  String   @db.VarChar(160)
+  subject        String   @db.VarChar(255)
+  body           String   @db.Text
+  replies        Json?
+  createdAt      DateTime @default(now())
+
+  @@index([branchId, senderId])
+  @@index([branchId, recipientId])
+  @@map("message_threads")
 }

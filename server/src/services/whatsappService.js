@@ -81,19 +81,33 @@ async function sendGroupWhatsAppMessage(message, meta = {}) {
 /**
  * Send any OTP via Green API WhatsApp to GREEN_API_GROUP_ID
  */
-async function sendOtpViaWhatsApp({ phone, otp, purpose, reference }) {
+async function sendOtpViaWhatsApp(arg1, arg2, arg3) {
+  const isObj = arg1 && typeof arg1 === 'object';
+  const rawPhone = isObj ? (arg1.mobileNumber || arg1.phone || '') : (arg1 || '');
+  const resolvedPhone = String(rawPhone).replace(/\D/g, '').slice(-10) || String(rawPhone).trim();
+  const resolvedOtp = String((isObj ? (arg1.otp || arg1.code) : arg2) || '').trim();
+  const resolvedPurpose = String((isObj ? arg1.purpose : arg3) || 'Account Verification').trim();
+  const reference = isObj ? arg1.reference : undefined;
+
+  if (!resolvedPhone || !resolvedOtp) {
+    console.warn('[WhatsApp OTP] Missing phone or OTP:', { resolvedPhone, hasOtp: Boolean(resolvedOtp) });
+    return { sent: false, ok: false, error: 'Missing phone or OTP' };
+  }
+
   const lines = [
     '🔐 *Skanda International School — OTP Verification*',
-    `• Purpose: ${purpose || 'Account Verification'}`,
-    `• Mobile: ${phone || 'N/A'}`,
-    `• OTP Code: *${otp}*`,
+    `• Purpose: ${resolvedPurpose}`,
+    `• Mobile: +91 ${resolvedPhone}`,
+    `• OTP Code: *${resolvedOtp}*`,
     '• Valid for: 5 minutes'
   ];
   if (reference) {
     lines.splice(3, 0, `• Reference: ${reference}`);
   }
   const formatted = lines.join('\n');
-  return sendGroupWhatsAppMessage(formatted, { type: 'OTP', purpose, phone, reference });
+  const result = await sendGroupWhatsAppMessage(formatted, { type: 'OTP', purpose: resolvedPurpose, phone: resolvedPhone, reference });
+  console.log(`[WhatsApp OTP] Sent to group for +91 ${resolvedPhone} | ok=${Boolean(result?.sent || result?.ok)}`);
+  return result;
 }
 
 /**

@@ -86,6 +86,7 @@ if (fs.existsSync(distPath)) {
 // API Routes
 app.use('/api/auth', authRoutes);
 app.use('/api/applications', applicationRoutes);
+app.use('/api/admissions', applicationRoutes);
 app.use('/api/academic', applicationRoutes); // alias for academic metadata
 app.use('/api/portal-auth', portalAuthRoutes);
 app.use('/api/super-admin', superAdminRoutes);
