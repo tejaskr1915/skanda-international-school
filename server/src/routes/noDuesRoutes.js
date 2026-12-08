@@ -99,6 +99,9 @@ router.post('/:studentId/generate-tc', requireRole('SUPER_ADMIN', 'ADMIN', 'ADMI
   try {
     const result = await evaluateNoDues(req.params.studentId);
     if (!result) return res.status(404).json({ success: false, message: 'Student profile not found.' });
+    if (req.portalUser.role !== 'SUPER_ADMIN' && result.student.branchId !== req.portalUser.branchId) {
+      return res.status(403).json({ success: false, message: 'Cross-branch TC issuance denied.' });
+    }
 
     if (!result.allCleared) {
       return res.status(403).json({
@@ -109,9 +112,29 @@ router.post('/:studentId/generate-tc', requireRole('SUPER_ADMIN', 'ADMIN', 'ADMI
       });
     }
 
+    const tcNumber = `SKD-TC-${new Date().getFullYear()}-${result.student.admissionNo}`;
+    await prisma.studentProfile.update({
+      where: { id: result.student.id },
+      data: { promotionStatus: 'TC_ISSUED' }
+    });
+    if (prisma.auditLog) {
+      await prisma.auditLog.create({
+        data: {
+          branchId: result.student.branchId,
+          actorId: req.portalUser.id,
+          actorName: req.portalUser.fullName || 'Admin',
+          actorRole: req.portalUser.role,
+          action: `Issued Transfer Certificate ${tcNumber} for ${result.student.admissionNo}`,
+          module: 'STUDENTS',
+          status: 'ISSUED'
+        }
+      }).catch(() => {});
+    }
+
     res.json({
       success: true,
-      tcNumber: `SKD-TC-${new Date().getFullYear()}-${result.student.admissionNo}`,
+      tcNumber,
+      enrollmentStatus: 'TC_ISSUED',
       issuedAt: new Date().toISOString(),
       studentName: result.student.user?.fullName
     });

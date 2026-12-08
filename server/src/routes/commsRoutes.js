@@ -101,6 +101,34 @@ router.post('/ptm/events', requireRole('SUPER_ADMIN', 'ADMIN', 'TEACHER'), async
   }
 });
 
+router.put('/ptm/events/:id', requireRole('SUPER_ADMIN', 'ADMIN', 'TEACHER'), async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const existing = await prisma.pTMEvent.findFirst({ where: { id: req.params.id, branchId } });
+    if (!existing) return res.status(404).json({ success: false, message: 'PTM Event not found in this branch.' });
+    const { title, eventDate, startTime, endTime, slotMinutes, meetingMode, meetingLink } = req.body || {};
+    if (!title || !eventDate || !startTime || !endTime) {
+      return res.status(400).json({ success: false, message: 'title, eventDate, startTime, and endTime are required.' });
+    }
+    const updated = await prisma.pTMEvent.update({
+      where: { id: existing.id },
+      data: {
+        title: String(title).trim(),
+        eventDate: String(eventDate).trim(),
+        startTime: String(startTime).trim(),
+        endTime: String(endTime).trim(),
+        slotMinutes: Number(slotMinutes) || existing.slotMinutes,
+        meetingMode: meetingMode || existing.meetingMode,
+        meetingLink: meetingLink !== undefined ? (meetingLink?.trim() || null) : existing.meetingLink
+      },
+      include: { slots: { orderBy: { startTime: 'asc' } } }
+    });
+    res.json({ success: true, event: updated });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 /**
  * Atomic PTM Slot Booking:
  * Uses updateMany with status='AVAILABLE' guard so two parents can never double-book the same slot.
@@ -181,6 +209,35 @@ router.post('/dlt-templates', requireRole('SUPER_ADMIN', 'ADMIN'), async (req, r
       }
     });
     res.status(201).json({ success: true, template });
+  } catch (err) {
+    if (err.code === 'P2002') {
+      return res.status(409).json({ success: false, message: 'DLT Template ID already exists in this branch.' });
+    }
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.put('/dlt-templates/:id', requireRole('SUPER_ADMIN', 'ADMIN'), async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const existing = await prisma.dltTemplate.findFirst({ where: { id: req.params.id, branchId } });
+    if (!existing) return res.status(404).json({ success: false, message: 'DLT template not found in this branch.' });
+    const { templateId, senderId, channel, eventTrigger, bodyWithPlaceholders, isActive } = req.body || {};
+    if (!templateId || !senderId || !channel || !eventTrigger || !bodyWithPlaceholders) {
+      return res.status(400).json({ success: false, message: 'All DLT template fields are required.' });
+    }
+    const template = await prisma.dltTemplate.update({
+      where: { id: existing.id },
+      data: {
+        templateId: String(templateId).trim().toUpperCase(),
+        senderId: String(senderId).trim().toUpperCase(),
+        channel,
+        eventTrigger,
+        bodyWithPlaceholders: String(bodyWithPlaceholders).trim(),
+        ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {})
+      }
+    });
+    res.json({ success: true, template });
   } catch (err) {
     if (err.code === 'P2002') {
       return res.status(409).json({ success: false, message: 'DLT Template ID already exists in this branch.' });

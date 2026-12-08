@@ -65,9 +65,12 @@ export const UnifiedLoginScreen: React.FC = () => {
       <View style={styles.card}>
         <View style={styles.brandHeader}>
           <SchoolLogoBadge size={44} />
-          <View>
+          <View style={{ flex: 1 }}>
             <Text style={styles.brandTitle}>Skanda International School</Text>
-            <Text style={styles.brandSub}>Unified Portal Sign-In</Text>
+            <Text style={styles.brandSub}>Staff, Admins, Teachers, Parents & Students Portal</Text>
+            <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
+              Sign in with your Email, 10-digit Mobile Number, or Student Admission No.
+            </Text>
           </View>
         </View>
 

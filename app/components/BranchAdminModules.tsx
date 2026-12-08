@@ -10,7 +10,7 @@ import {
   Alert,
   Modal
 } from 'react-native';
-import api from '../services/api';
+import api, { notifyBranchResourceChanged, subscribeBranchResourceChanged } from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { PasswordInput } from './PasswordInput';
 
@@ -87,6 +87,10 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   const [reportData, setReportData] = useState<any>(null);
   const [reportLoading, setReportLoading] = useState(false);
   const [selectedStudent, setSelectedStudent] = useState<any>(null);
+  const [editStudent, setEditStudent] = useState<any>(null);
+  const [editStudentForm, setEditStudentForm] = useState<any>({});
+  const [editingStaffId, setEditingStaffId] = useState<string | null>(null);
+  const [editStaffActive, setEditStaffActive] = useState<boolean>(true);
 
   // Issue 3: Full Enroll Student Modal
   const [addStudentOpen, setAddStudentOpen] = useState(false);
@@ -158,6 +162,8 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   const [cellRoom, setCellRoom] = useState('Room 101');
   const [cellTeacher, setCellTeacher] = useState<any>(null);
   const [availTeachers, setAvailTeachers] = useState<any[]>([]);
+  const [studentModalError, setStudentModalError] = useState('');
+  const [staffModalError, setStaffModalError] = useState('');
 
   // Gate & Settings local state
   const [gateLogs, setGateLogs] = useState<any[]>([]);
@@ -177,20 +183,26 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   useEffect(() => {
     if (!branchId) return;
     if (tab === 'teachers' || tab === 'users') {
-      api.getStaffUsers(branchId).then((r) => setStaffList(r?.users || [])).catch(() => {});
+      api
+        .getBranchStaffUsers()
+        .then((r) => setStaffList(r?.users || []))
+        .catch((e: any) => onNotify(`⚠️ ${e?.message || 'Failed to load staff roster.'}`));
     }
     if (tab === 'academic' || tab === 'students' || tab === 'teachers' || tab === 'timetable') {
-      api.getBranchConfig(branchId).then((r) => {
-        const cfg = r?.config || null;
-        setBranchCfg(cfg);
-        if (cfg?.gradesOrCourses?.length > 0) {
-          setNsClass(cfg.gradesOrCourses[0].name);
-          setStAssignedClass(cfg.gradesOrCourses[0].name);
-          setTtClass((prev) =>
-            cfg.gradesOrCourses.some((g: any) => g.name === prev) ? prev : cfg.gradesOrCourses[0].name
-          );
-        }
-      }).catch(() => {});
+      api
+        .getBranchAcademicConfig()
+        .then((r) => {
+          const cfg = r?.config || null;
+          setBranchCfg(cfg);
+          if (cfg?.gradesOrCourses?.length > 0) {
+            setNsClass(cfg.gradesOrCourses[0].name);
+            setStAssignedClass(cfg.gradesOrCourses[0].name);
+            setTtClass((prev) =>
+              cfg.gradesOrCourses.some((g: any) => g.name === prev) ? prev : cfg.gradesOrCourses[0].name
+            );
+          }
+        })
+        .catch(() => {});
     }
     if (tab === 'students') {
       api.getBranchStudents().then((r) => setDbStudents(r?.students || [])).catch(() => {});
@@ -201,6 +213,50 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
         .then((r) => setGateLogs(r?.logs || r?.passes || []))
         .catch(() => setGateLogs([]));
     }
+    if (tab === 'settings') {
+      api
+        .getBranchSettings()
+        .then((r) => {
+          if (r?.settings) setSettingsForm(r.settings);
+        })
+        .catch((e: any) => onNotify(`⚠️ ${e?.message || 'Failed to load branch settings.'}`));
+    }
+  }, [tab, branchId]);
+
+  // Cross-tab BroadcastChannel + visibilitychange sync for active single resource
+  useEffect(() => {
+    if (!branchId) return;
+    if (tab !== 'teachers' && tab !== 'users' && tab !== 'students') return;
+    const refreshActiveResource = () => {
+      if (tab === 'teachers' || tab === 'users') {
+        api.getBranchStaffUsers().then((r) => setStaffList(r?.users || [])).catch(() => {});
+      } else if (tab === 'students') {
+        api.getBranchStudents().then((r) => setDbStudents(r?.students || [])).catch(() => {});
+      }
+    };
+    const unsubMain = subscribeBranchResourceChanged(tab, branchId, refreshActiveResource);
+    const unsubAlt =
+      tab === 'teachers'
+        ? subscribeBranchResourceChanged('users', branchId, refreshActiveResource)
+        : tab === 'users'
+        ? subscribeBranchResourceChanged('teachers', branchId, refreshActiveResource)
+        : () => {};
+
+    const onVis = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        refreshActiveResource();
+      }
+    };
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVis);
+    }
+    return () => {
+      unsubMain();
+      unsubAlt();
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVis);
+      }
+    };
   }, [tab, branchId]);
 
   useEffect(() => {
@@ -337,6 +393,36 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 </Text>
               </View>
               <View style={{ flexDirection: 'row', gap: 6 }}>
+                <TouchableOpacity
+                  style={s.outlineBtn}
+                  onPress={() => {
+                    const rawDb = dbStudents.find((d) => d.id === st.id) || st;
+                    setEditStudent(rawDb);
+                    setEditStudentForm({
+                      fullName: rawDb.user?.fullName || st.studentDetails?.fullName || '',
+                      admissionNo: rawDb.admissionNo || st.applicationNo || '',
+                      rollNumber: rawDb.rollNumber || st.rollNumber || '',
+                      dob: rawDb.dob || st.studentDetails?.dob || '',
+                      gender: rawDb.gender || st.studentDetails?.gender || 'Female',
+                      aadhaarNumber: rawDb.aadhaarNumber || st.studentDetails?.aadhaarNumber || '',
+                      bloodGroup: rawDb.bloodGroup || st.studentDetails?.bloodGroup || '',
+                      address: rawDb.address || st.studentDetails?.address || '',
+                      classOrCourse: rawDb.classOrCourse || st.classOrCourse || '',
+                      section: rawDb.section || st.section || 'A',
+                      fatherName: rawDb.fatherName || st.parentDetails?.fatherName || '',
+                      motherName: rawDb.motherName || st.parentDetails?.motherName || '',
+                      parentMobile: rawDb.parentLinks?.[0]?.parent?.user?.mobile || rawDb.user?.mobile || st.parentDetails?.mobile || '',
+                      parentEmail: rawDb.parentLinks?.[0]?.parent?.user?.email || st.parentDetails?.email || '',
+                      promotionStatus: rawDb.promotionStatus || 'ACTIVE',
+                      hostelOpted: Boolean(rawDb.hostelOpted),
+                      transportOpted: Boolean(rawDb.transportOpted),
+                      studentPassword: '',
+                      parentPassword: '',
+                    });
+                  }}
+                >
+                  <Text style={s.outlineBtnText}>✏️ Edit</Text>
+                </TouchableOpacity>
                 <TouchableOpacity style={s.outlineBtn} onPress={() => setSelectedStudent(st)}>
                   <Text style={s.outlineBtnText}>Profile / TC</Text>
                 </TouchableOpacity>
@@ -375,7 +461,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     DOB: {selectedStudent?.studentDetails?.dob || 'N/A'} • Gender: {selectedStudent?.studentDetails?.gender || 'N/A'} • Blood Group: {selectedStudent?.studentDetails?.bloodGroup || 'N/A'}
                   </Text>
                   <Text style={s.rowMeta}>
-                    Category: {selectedStudent?.studentDetails?.category || 'General'} • Aadhaar: {selectedStudent?.studentDetails?.aadhaarNumber || 'N/A'}
+                    Category: {selectedStudent?.studentDetails?.category || 'General'} • Aadhaar: {selectedStudent?.aadhaarMasked || selectedStudent?.studentDetails?.aadhaarNumber || 'N/A'}
                   </Text>
                   <Text style={s.rowMeta}>
                     Address: {selectedStudent?.studentDetails?.address?.street || selectedStudent?.studentDetails?.address || 'N/A'}
@@ -448,15 +534,123 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 12, flexWrap: 'wrap' }}>
                 <TouchableOpacity
                   style={s.primaryBtn}
-                  onPress={() => {
-                    onNotify(`✅ TC & No-Dues Clearance verified for ${selectedStudent?.applicationNo}`);
-                    setSelectedStudent(null);
+                  onPress={async () => {
+                    if (!selectedStudent?.id) return;
+                    try {
+                      const res = await api.generateTransferCertificate(selectedStudent.id);
+                      setDbStudents((prev) =>
+                        prev.map((st) =>
+                          st.id === selectedStudent.id ? { ...st, promotionStatus: 'TC_ISSUED' } : st
+                        )
+                      );
+                      onNotify(`✅ Issued TC ${res.tcNumber} for ${selectedStudent?.fullName || selectedStudent?.admissionNo}`);
+                      setSelectedStudent(null);
+                    } catch (e: any) {
+                      onNotify(`⚠️ ${e?.message || 'Transfer Certificate blocked by pending dues.'}`);
+                    }
                   }}
                 >
                   <Text style={s.primaryBtnText}>Issue TC (No-Dues Check)</Text>
                 </TouchableOpacity>
                 <TouchableOpacity style={s.outlineBtn} onPress={() => setSelectedStudent(null)}>
                   <Text style={s.outlineBtnText}>Close</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </Modal>
+
+        {/* Full-Parity Edit Student Modal */}
+        <Modal visible={Boolean(editStudent)} transparent animationType="fade" onRequestClose={() => setEditStudent(null)}>
+          <View style={s.modalOverlay}>
+            <View style={[s.modalCard, { maxWidth: 680, maxHeight: '88%' }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                <Text style={s.title}>✏️ Edit Student — {editStudentForm.fullName || 'Student'}</Text>
+                <TouchableOpacity onPress={() => setEditStudent(null)} style={s.closeIconBtn}>
+                  <Text style={s.closeIconText}>✕</Text>
+                </TouchableOpacity>
+              </View>
+              <ScrollView style={{ maxHeight: 480 }} contentContainerStyle={{ gap: 10, paddingVertical: 6 }}>
+                <Text style={s.subTitle}>1. Student Identity</Text>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <TextInput style={[s.input, { flex: 2, minWidth: 180 }]} placeholder="Full Name *" value={editStudentForm.fullName || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, fullName: v })} />
+                  <TextInput style={[s.input, { flex: 1, minWidth: 120 }]} placeholder="Admission No *" value={editStudentForm.admissionNo || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, admissionNo: v })} />
+                  <TextInput style={[s.input, { flex: 1, minWidth: 110 }]} placeholder="Roll Number *" value={editStudentForm.rollNumber || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, rollNumber: v })} />
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <TextInput style={[s.input, { flex: 1, minWidth: 130 }]} placeholder="DOB * (YYYY-MM-DD)" value={editStudentForm.dob || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, dob: v })} />
+                  <TextInput style={[s.input, { flex: 1, minWidth: 100 }]} placeholder="Gender *" value={editStudentForm.gender || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, gender: v })} />
+                  <TextInput style={[s.input, { flex: 1, minWidth: 150 }]} placeholder="12-Digit Aadhaar *" maxLength={12} keyboardType="numeric" value={editStudentForm.aadhaarNumber || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, aadhaarNumber: v.replace(/\D/g, '') })} />
+                  <TextInput style={[s.input, { width: 95 }]} placeholder="Blood Grp" value={editStudentForm.bloodGroup || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, bloodGroup: v })} />
+                </View>
+                <TextInput style={s.input} placeholder="Residential Address *" value={editStudentForm.address || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, address: v })} />
+
+                <Text style={s.subTitle}>2. Academic Enrollment & Status</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {(branchCfg?.gradesOrCourses?.length > 0 ? branchCfg.gradesOrCourses.map((g: any) => g.name) : ['Nursery', 'Grade 1', 'Grade 6', 'Grade 10', 'B.Tech CSE']).map((c: string) => (
+                    <TouchableOpacity key={c} style={[s.chip, editStudentForm.classOrCourse === c && s.chipActive]} onPress={() => setEditStudentForm({ ...editStudentForm, classOrCourse: c })}>
+                      <Text style={[s.chipText, editStudentForm.classOrCourse === c && s.chipTextActive]}>{c}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  {['A', 'B', 'C', 'D'].map((sec) => (
+                    <TouchableOpacity key={sec} style={[s.chip, editStudentForm.section === sec && s.chipActive]} onPress={() => setEditStudentForm({ ...editStudentForm, section: sec })}>
+                      <Text style={[s.chipText, editStudentForm.section === sec && s.chipTextActive]}>Sec {sec}</Text>
+                    </TouchableOpacity>
+                  ))}
+                  {['ACTIVE', 'INACTIVE', 'ALUMNI', 'TC_ISSUED'].map((st) => (
+                    <TouchableOpacity key={st} style={[s.chip, editStudentForm.promotionStatus === st && s.chipActive]} onPress={() => setEditStudentForm({ ...editStudentForm, promotionStatus: st })}>
+                      <Text style={[s.chipText, editStudentForm.promotionStatus === st && s.chipTextActive]}>{st}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+
+                <Text style={s.subTitle}>3. Parent / Guardian & Optional Password Reset</Text>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <TextInput style={[s.input, { flex: 1, minWidth: 160 }]} placeholder="Father's Name *" value={editStudentForm.fatherName || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, fatherName: v })} />
+                  <TextInput style={[s.input, { flex: 1, minWidth: 160 }]} placeholder="Mother's Name *" value={editStudentForm.motherName || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, motherName: v })} />
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <TextInput style={[s.input, { flex: 1, minWidth: 140 }]} placeholder="Parent Mobile *" maxLength={10} keyboardType="numeric" value={editStudentForm.parentMobile || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, parentMobile: v.replace(/\D/g, '') })} />
+                  <TextInput style={[s.input, { flex: 1, minWidth: 180 }]} placeholder="Parent Email *" autoCapitalize="none" value={editStudentForm.parentEmail || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, parentEmail: v })} />
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <PasswordInput containerStyle={{ flex: 1, minWidth: 170, borderRadius: 8 }} inputStyle={{ paddingVertical: 8, fontSize: 13 }} placeholder="Reset Student Password (Opt)" autoComplete="new-password" value={editStudentForm.studentPassword || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, studentPassword: v })} />
+                  <PasswordInput containerStyle={{ flex: 1, minWidth: 170, borderRadius: 8 }} inputStyle={{ paddingVertical: 8, fontSize: 13 }} placeholder="Reset Parent Password (Opt)" autoComplete="new-password" value={editStudentForm.parentPassword || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, parentPassword: v })} />
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                  <TouchableOpacity style={[s.chip, editStudentForm.hostelOpted && s.chipActive]} onPress={() => setEditStudentForm({ ...editStudentForm, hostelOpted: !editStudentForm.hostelOpted })}>
+                    <Text style={[s.chipText, editStudentForm.hostelOpted && s.chipTextActive]}>Hostel: {editStudentForm.hostelOpted ? 'Yes' : 'No'}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity style={[s.chip, editStudentForm.transportOpted && s.chipActive]} onPress={() => setEditStudentForm({ ...editStudentForm, transportOpted: !editStudentForm.transportOpted })}>
+                    <Text style={[s.chipText, editStudentForm.transportOpted && s.chipTextActive]}>Transport: {editStudentForm.transportOpted ? 'Yes' : 'No'}</Text>
+                  </TouchableOpacity>
+                </View>
+              </ScrollView>
+              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, justifyContent: 'flex-end' }}>
+                <TouchableOpacity style={s.outlineBtn} onPress={() => setEditStudent(null)}>
+                  <Text style={s.outlineBtnText}>Cancel</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={s.primaryBtn}
+                  onPress={async () => {
+                    if (!editStudentForm.fullName?.trim() || !editStudentForm.classOrCourse?.trim()) {
+                      onNotify('⚠️ Full Name and Class/Course are required.');
+                      return;
+                    }
+                    try {
+                      await api.updateBranchStudent(editStudent.id, editStudentForm);
+                      onNotify(`✅ Updated student ${editStudentForm.fullName.trim()}`);
+                      setEditStudent(null);
+                      api.getBranchStudents().then((r) => setDbStudents(r?.students || [])).catch(() => {});
+                      onReload();
+                    } catch (e: any) {
+                      onNotify(`⚠️ ${e.message || 'Failed to update student.'}`);
+                    }
+                  }}
+                >
+                  <Text style={s.primaryBtnText}>Save Student Changes</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -600,13 +794,19 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                   </TouchableOpacity>
                 </View>
               </ScrollView>
+              {studentModalError ? (
+                <View style={{ backgroundColor: '#FEF2F2', borderColor: '#FECACA', borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 }}>
+                  <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '700' }}>⚠️ {studentModalError}</Text>
+                </View>
+              ) : null}
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, justifyContent: 'flex-end' }}>
-                <TouchableOpacity style={s.outlineBtn} onPress={() => { setStudentErrors({}); setAddStudentOpen(false); }}>
+                <TouchableOpacity style={s.outlineBtn} onPress={() => { setStudentErrors({}); setStudentModalError(''); setAddStudentOpen(false); }}>
                   <Text style={s.outlineBtnText}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={s.primaryBtn}
                   onPress={async () => {
+                    setStudentModalError('');
                     const errs: Record<string, string> = {};
                     if (!nsFirst.trim()) errs.nsFirst = 'First Name is required.';
                     if (!nsLast.trim()) errs.nsLast = 'Last Name is required.';
@@ -623,7 +823,10 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     if (nsStudentPassword.length < 6) errs.nsStudentPassword = 'Min 6 chars required.';
                     if (nsParentPassword.length < 6) errs.nsParentPassword = 'Min 6 chars required.';
                     setStudentErrors(errs);
-                    if (Object.keys(errs).length > 0) return;
+                    if (Object.keys(errs).length > 0) {
+                      setStudentModalError(Object.values(errs)[0]);
+                      return;
+                    }
 
                     try {
                       const res = await api.createBranchStudent({
@@ -654,11 +857,15 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                       setNsFirst(''); setNsMiddle(''); setNsLast(''); setNsAadhaar(''); setNsAddress(''); setNsRollNumber('');
                       setNsParentName(''); setNsMotherName(''); setNsPhone(''); setNsParentEmail(''); setNsStudentPassword(''); setNsParentPassword('');
                       setStudentErrors({});
+                      setStudentModalError('');
                       setAddStudentOpen(false);
+                      notifyBranchResourceChanged('students', branchId);
                       api.getBranchStudents().then((r) => setDbStudents(r?.students || [])).catch(() => {});
                       onReload();
                     } catch (e: any) {
-                      onNotify(`⚠️ ${e.message || 'Failed to enroll student.'}`);
+                      const msg = e?.message || 'Failed to enroll student.';
+                      setStudentModalError(msg);
+                      onNotify(`⚠️ ${msg}`);
                     }
                   }}
                 >
@@ -686,7 +893,14 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           <TouchableOpacity
             style={s.primaryBtn}
             onPress={() => {
+              setEditingStaffId(null);
+              setEditStaffActive(true);
+              setStName(''); setStEmail(''); setStPhone(''); setStPassword('');
+              setStQualification(''); setStJoiningDate(''); setStSalary(''); setStSubjects([]);
+              setStIsClassTeacher(false); setStAssignedClass(''); setStAssignedSection('');
               setStRole(isTeachersOnly ? 'TEACHER' : 'ADMISSION_OFFICER');
+              setStPerms(ROLE_DEFAULT_MODULES[isTeachersOnly ? 'TEACHER' : 'ADMISSION_OFFICER'] || ['admissions']);
+              setTeacherErrors({});
               setAddStaffOpen(true);
             }}
           >
@@ -711,6 +925,32 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
               <View style={{ flexDirection: 'row', gap: 6 }}>
                 <TouchableOpacity
                   style={s.outlineBtn}
+                  onPress={() => {
+                    const p = u.permissions && typeof u.permissions === 'object' ? u.permissions : {};
+                    setEditingStaffId(u.id);
+                    setEditStaffActive(u.isActive !== false);
+                    setStName(u.fullName || '');
+                    setStEmail(u.email || '');
+                    setStPhone(u.mobile || '');
+                    setStPassword('');
+                    setStRole(u.role || (isTeachersOnly ? 'TEACHER' : 'ADMIN'));
+                    setStDept(u.department || '');
+                    setStQualification(p.qualification || '');
+                    setStJoiningDate(p.joiningDate || '');
+                    setStSalary(p.salary ? String(p.salary) : '');
+                    setStSubjects(Array.isArray(p.subjects) ? p.subjects : (u.department ? String(u.department).split(',').map((x: string) => x.trim()).filter(Boolean) : []));
+                    setStIsClassTeacher(Boolean(p.isClassTeacher));
+                    setStAssignedClass(p.assignedClass || '');
+                    setStAssignedSection(p.assignedSection || '');
+                    setStPerms(Array.isArray(p) ? p : Object.keys(p).filter((k) => p[k] && !['isClassTeacher', 'assignedClass', 'assignedSection', 'subjects', 'qualification', 'joiningDate', 'salary'].includes(k)));
+                    setTeacherErrors({});
+                    setAddStaffOpen(true);
+                  }}
+                >
+                  <Text style={s.outlineBtnText}>✏️ Edit</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={s.outlineBtn}
                   onPress={async () => {
                     try {
                       await api.updateStaffUser(u.id, { isActive: !u.isActive });
@@ -732,8 +972,12 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           <View style={s.modalOverlay}>
             <View style={[s.modalCard, { maxWidth: 660, maxHeight: '90%' }]}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
-                <Text style={s.title}>{isTeachersOnly ? '👩‍🏫 + Add Branch Teacher' : '🛡️ + Provision Scoped Sub-Admin'}</Text>
-                <TouchableOpacity onPress={() => { setTeacherErrors({}); setAddStaffOpen(false); }} style={s.closeIconBtn}>
+                <Text style={s.title}>
+                  {editingStaffId
+                    ? (isTeachersOnly ? '✏️ Edit Branch Teacher' : '✏️ Edit Staff / Sub-Admin')
+                    : (isTeachersOnly ? '👩‍🏫 + Add Branch Teacher' : '🛡️ + Provision Scoped Sub-Admin')}
+                </Text>
+                <TouchableOpacity onPress={() => { setEditingStaffId(null); setTeacherErrors({}); setAddStaffOpen(false); }} style={s.closeIconBtn}>
                   <Text style={s.closeIconText}>✕</Text>
                 </TouchableOpacity>
               </View>
@@ -757,7 +1001,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     <PasswordInput
                       containerStyle={{ borderRadius: 8 }}
                       inputStyle={{ paddingVertical: 8, fontSize: 13 }}
-                      placeholder="Password * (min 8 chars)"
+                      placeholder={editingStaffId ? 'New Password (Optional, min 8 chars)' : 'Password * (min 8 chars)'}
                       autoComplete="new-password"
                       textContentType="newPassword"
                       value={stPassword}
@@ -884,7 +1128,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                   <>
                     <TextInput style={s.input} placeholder="Department / Designation (e.g. Chief Accountant)" value={stDept} onChangeText={setStDept} />
                     <Text style={s.label}>Role *</Text>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                    <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 6, paddingBottom: 6 }}>
                       {ALL_STAFF_ROLES.map((r) => (
                         <TouchableOpacity
                           key={r}
@@ -897,7 +1141,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                           <Text style={[s.chipText, stRole === r && s.chipTextActive]}>{r}</Text>
                         </TouchableOpacity>
                       ))}
-                    </View>
+                    </ScrollView>
                     <Text style={s.label}>Granular Module CRUD Permissions</Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                       {MODULE_PERMISSION_OPTIONS.map((mod) => {
@@ -915,19 +1159,36 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     </View>
                   </>
                 )}
+                {editingStaffId ? (
+                  <TouchableOpacity
+                    style={[s.chip, { alignSelf: 'flex-start' }, editStaffActive && s.chipActive]}
+                    onPress={() => setEditStaffActive((v) => !v)}
+                  >
+                    <Text style={[s.chipText, editStaffActive && s.chipTextActive]}>
+                      Account Status: {editStaffActive ? 'ACTIVE ✓' : 'INACTIVE'}
+                    </Text>
+                  </TouchableOpacity>
+                ) : null}
               </ScrollView>
+              {staffModalError ? (
+                <View style={{ backgroundColor: '#FEF2F2', borderColor: '#FECACA', borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 }}>
+                  <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '700' }}>⚠️ {staffModalError}</Text>
+                </View>
+              ) : null}
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, justifyContent: 'flex-end' }}>
-                <TouchableOpacity style={s.outlineBtn} onPress={() => { setTeacherErrors({}); setAddStaffOpen(false); }}>
+                <TouchableOpacity style={s.outlineBtn} onPress={() => { setEditingStaffId(null); setTeacherErrors({}); setStaffModalError(''); setAddStaffOpen(false); }}>
                   <Text style={s.outlineBtnText}>Cancel</Text>
                 </TouchableOpacity>
                 <TouchableOpacity
                   style={s.primaryBtn}
                   onPress={async () => {
+                    setStaffModalError('');
                     const errs: Record<string, string> = {};
                     if (!stName.trim()) errs.stName = 'Full Name is required.';
                     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(stEmail.trim())) errs.stEmail = 'Valid Official Email is required.';
                     if (!/^\d{10}$/.test(stPhone.trim())) errs.stPhone = 'Phone must be exactly 10 digits.';
-                    if (stPassword.length < 8) errs.stPassword = 'Password must be at least 8 characters.';
+                    if (!editingStaffId && stPassword.length < 8) errs.stPassword = 'Password must be at least 8 characters.';
+                    if (editingStaffId && stPassword.length > 0 && stPassword.length < 8) errs.stPassword = 'New password must be at least 8 characters.';
                     if (isTeachersOnly) {
                       if (!stQualification.trim()) errs.stQualification = 'Qualification is required.';
                       if (!/^\d{4}-\d{2}-\d{2}$/.test(stJoiningDate.trim())) errs.stJoiningDate = 'Joining Date (YYYY-MM-DD) is required.';
@@ -939,42 +1200,81 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                       }
                     }
                     setTeacherErrors(errs);
-                    if (Object.keys(errs).length > 0) return;
+                    if (Object.keys(errs).length > 0) {
+                      setStaffModalError(Object.values(errs)[0]);
+                      return;
+                    }
+
+                    const permsPayload = isTeachersOnly
+                      ? {
+                          isClassTeacher: stIsClassTeacher,
+                          assignedClass: stAssignedClass,
+                          assignedSection: stAssignedSection,
+                          subjects: stSubjects,
+                          qualification: stQualification.trim(),
+                          joiningDate: stJoiningDate.trim(),
+                          salary: Number(stSalary)
+                        }
+                      : Object.fromEntries(stPerms.map((p) => [p, ['read', 'create', 'update', 'delete']]));
 
                     try {
-                      await api.provisionStaff({
-                        branchId,
-                        fullName: stName.trim(),
-                        email: stEmail.trim(),
-                        mobile: stPhone.trim(),
-                        password: stPassword,
-                        department: isTeachersOnly ? stSubjects.join(', ') : stDept.trim(),
-                        role: stRole,
-                        permissions: isTeachersOnly
-                          ? {
-                              isClassTeacher: stIsClassTeacher,
-                              assignedClass: stAssignedClass,
-                              assignedSection: stAssignedSection,
-                              subjects: stSubjects,
-                              qualification: stQualification.trim(),
-                              joiningDate: stJoiningDate.trim(),
-                              salary: Number(stSalary)
-                            }
-                          : Object.fromEntries(stPerms.map((p) => [p, ['read', 'create', 'update', 'delete']]))
-                      });
-                      onNotify(`✅ Provisioned ${stName.trim()} (${stRole})${stIsClassTeacher ? ` as Class Teacher of ${stAssignedClass}-${stAssignedSection}` : ''}.`);
+                      if (editingStaffId) {
+                        const updatePayload: any = {
+                          fullName: stName.trim(),
+                          email: stEmail.trim(),
+                          mobile: stPhone.trim(),
+                          department: isTeachersOnly ? stSubjects.join(', ') : stDept.trim(),
+                          role: stRole,
+                          permissions: permsPayload,
+                          isActive: editStaffActive,
+                          ...(stPassword ? { password: stPassword } : {})
+                        };
+                        const res = isTeachersOnly
+                          ? await api.updateBranchTeacher(editingStaffId, updatePayload)
+                          : await api.updateBranchUser(editingStaffId, updatePayload);
+                        if (res?.user) {
+                          setStaffList((prev) => prev.map((u) => (u.id === editingStaffId ? res.user : u)));
+                        }
+                        onNotify(`✅ Updated ${stName.trim()} (${stRole}).`);
+                      } else {
+                        const res = await api.provisionStaff({
+                          branchId,
+                          fullName: stName.trim(),
+                          email: stEmail.trim(),
+                          mobile: stPhone.trim(),
+                          password: stPassword,
+                          department: isTeachersOnly ? stSubjects.join(', ') : stDept.trim(),
+                          qualification: stQualification.trim(),
+                          joiningDate: stJoiningDate.trim(),
+                          monthlySalary: Number(stSalary) || 0,
+                          subjects: stSubjects,
+                          isClassTeacher: stIsClassTeacher,
+                          assignedClass: stAssignedClass,
+                          assignedSection: stAssignedSection,
+                          role: stRole,
+                          permissions: permsPayload
+                        });
+                        if (res?.user) {
+                          setStaffList((prev) => [res.user, ...prev]);
+                        }
+                        onNotify(`✅ Provisioned ${stName.trim()} (${stRole})${stIsClassTeacher ? ` as Class Teacher of ${stAssignedClass}-${stAssignedSection}` : ''}.`);
+                      }
+                      setEditingStaffId(null);
                       setStName(''); setStEmail(''); setStPhone(''); setStPassword('');
                       setStQualification(''); setStJoiningDate(''); setStSalary(''); setStSubjects([]);
                       setStIsClassTeacher(false); setStAssignedClass(''); setStAssignedSection('');
                       setTeacherErrors({});
+                      setStaffModalError('');
                       setAddStaffOpen(false);
-                      api.getStaffUsers(branchId).then((r) => setStaffList(r?.users || []));
+                      notifyBranchResourceChanged(isTeachersOnly ? 'teachers' : 'users', branchId);
                     } catch (e: any) {
-                      onNotify(`⚠️ ${e.message || 'Failed to provision staff.'}`);
+                      const msg = e?.message || 'Failed to save staff account.';
+                      setStaffModalError(msg);
+                      onNotify(`⚠️ ${msg}`);
                     }
                   }}
                 >
-                  <Text style={s.primaryBtnText}>Create Account</Text>
+                  <Text style={s.primaryBtnText}>{editingStaffId ? 'Save Changes' : 'Create Account'}</Text>
                 </TouchableOpacity>
               </View>
             </View>
@@ -1629,7 +1929,33 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           })}
         </View>
         <View style={{ flexDirection: 'row', gap: 10, marginTop: 6, flexWrap: 'wrap' }}>
-          <TouchableOpacity style={s.primaryBtn} onPress={() => onNotify(`✅ Saved branch governance settings for ${branchInfo?.code || 'branch'}.`)}>
+          <TouchableOpacity
+            style={s.primaryBtn}
+            onPress={async () => {
+              const att = Number(settingsForm.attendanceThreshold);
+              const win = Number(settingsForm.editWindowHours);
+              const fine = Number(settingsForm.lateFinePerDay);
+              if (!Number.isFinite(att) || att < 1 || att > 100) {
+                onNotify('⚠️ Attendance shortage threshold must be between 1 and 100%.');
+                return;
+              }
+              if (!Number.isFinite(win) || win < 0 || win > 720) {
+                onNotify('⚠️ Teacher edit window must be between 0 and 720 hours.');
+                return;
+              }
+              if (!Number.isFinite(fine) || fine < 0) {
+                onNotify('⚠️ Late fine per day cannot be negative.');
+                return;
+              }
+              try {
+                const res = await api.updateBranchSettings(settingsForm);
+                if (res?.settings) setSettingsForm(res.settings);
+                onNotify(`✅ Saved branch governance settings for ${branchInfo?.code || 'branch'}.`);
+              } catch (e: any) {
+                onNotify(`⚠️ ${e?.message || 'Failed to save branch settings.'}`);
+              }
+            }}
+          >
             <Text style={s.primaryBtnText}>Save Branch Settings</Text>
           </TouchableOpacity>
           <TouchableOpacity

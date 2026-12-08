@@ -129,6 +129,32 @@ router.post('/drives', requireRole(...PLACEMENT_ROLES), async (req, res) => {
   }
 });
 
+router.put('/drives/:id', requireRole(...PLACEMENT_ROLES), async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const existing = await prisma.placementDrive.findFirst({ where: { id: req.params.id, branchId } });
+    if (!existing) return res.status(404).json({ success: false, message: 'Placement drive not found in this branch.' });
+    const { companyName, jobTitle, packageLpa, minCgpa, maxBacklogs, driveDate, moderationStatus } = req.body || {};
+    if (!companyName || !jobTitle) return res.status(400).json({ success: false, message: 'companyName and jobTitle are required.' });
+    const drive = await prisma.placementDrive.update({
+      where: { id: existing.id },
+      data: {
+        companyName: String(companyName).trim(),
+        jobTitle: String(jobTitle).trim(),
+        packageLpa: Number(packageLpa) || existing.packageLpa,
+        minCgpa: minCgpa !== undefined ? Number(minCgpa) : existing.minCgpa,
+        maxBacklogs: maxBacklogs !== undefined ? Number(maxBacklogs) : existing.maxBacklogs,
+        driveDate: driveDate ? String(driveDate).trim() : existing.driveDate,
+        moderationStatus: moderationStatus || existing.moderationStatus
+      },
+      include: { applications: true }
+    });
+    res.json({ success: true, drive });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 router.post('/drives/:id/moderate', requireRole(...PLACEMENT_ROLES), async (req, res) => {
   try {
     const drive = await prisma.placementDrive.update({

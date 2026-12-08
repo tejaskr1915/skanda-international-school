@@ -40,6 +40,7 @@ export const Sprint7Workspace: React.FC<Sprint7WorkspaceProps> = ({ mode, defaul
   // Alumni & Placement Drive Modals
   const [alumniModalOpen, setAlumniModalOpen] = useState(false);
   const [editingAlumniId, setEditingAlumniId] = useState<string | null>(null);
+  const [editingDriveId, setEditingDriveId] = useState<string | null>(null);
   const [alName, setAlName] = useState('');
   const [alYear, setAlYear] = useState('2024');
   const [alDept, setAlDept] = useState('B.Tech CSE');
@@ -237,6 +238,22 @@ export const Sprint7Workspace: React.FC<Sprint7WorkspaceProps> = ({ mode, defaul
                     {a.venue} • {a.scheduleSlot} • Seats: {a.enrollments?.length || 0}/{a.seatLimit} • Fee: ₹{a.feeAmount}
                   </Text>
                 </View>
+                {mode === 'admin' && (
+                  <TouchableOpacity
+                    style={{ backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
+                    onPress={() => {
+                      setEditingDriveId(dr.id);
+                      setDrCompany(dr.companyName || '');
+                      setDrRole(dr.jobTitle || '');
+                      setDrPkg(String(dr.packageLpa ?? '8'));
+                      setDrCgpa(String(dr.minCgpa ?? '7'));
+                      setDrDate(dr.driveDate || '2026-11-15');
+                      setDriveModalOpen(true);
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#1D4ED8' }}>✏️ Edit</Text>
+                  </TouchableOpacity>
+                )}
                 {mode === 'member' && (
                   <AnimatedButton
                     style={styles.primaryBtn}
@@ -488,6 +505,22 @@ export const Sprint7Workspace: React.FC<Sprint7WorkspaceProps> = ({ mode, defaul
                     Min CGPA: {dr.minCgpa} • Max Backlogs: {dr.maxBacklogs} • Date: {dr.driveDate}
                   </Text>
                 </View>
+                {mode === 'admin' && (
+                  <TouchableOpacity
+                    style={{ backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
+                    onPress={() => {
+                      setEditingDriveId(dr.id);
+                      setDrCompany(dr.companyName || '');
+                      setDrRole(dr.jobTitle || '');
+                      setDrPkg(String(dr.packageLpa ?? '8'));
+                      setDrCgpa(String(dr.minCgpa ?? '7'));
+                      setDrDate(dr.driveDate || '2026-11-15');
+                      setDriveModalOpen(true);
+                    }}
+                  >
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#1D4ED8' }}>✏️ Edit</Text>
+                  </TouchableOpacity>
+                )}
                 {mode === 'member' && (
                   <AnimatedButton
                     style={styles.primaryBtn}
@@ -572,10 +605,15 @@ export const Sprint7Workspace: React.FC<Sprint7WorkspaceProps> = ({ mode, defaul
       </Modal>
 
       {/* Create Placement Drive Modal */}
-      <Modal visible={driveModalOpen} transparent animationType="fade" onRequestClose={() => setDriveModalOpen(false)}>
+      <Modal visible={driveModalOpen} transparent animationType="fade" onRequestClose={() => { setDriveModalOpen(false); setEditingDriveId(null); }}>
         <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
-          <View style={{ width: '100%', maxWidth: 460, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20, gap: 8 }}>
-            <Text style={styles.cardTitle}>💼 + Create Placement Drive</Text>
+          <View style={{ width: '100%', maxWidth: 460, maxHeight: '85%', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20, gap: 8 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={styles.cardTitle}>{editingDriveId ? '✏️ Edit Placement Drive' : '💼 + Create Placement Drive'}</Text>
+              <TouchableOpacity onPress={() => { setDriveModalOpen(false); setEditingDriveId(null); }}>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: '#64748B' }}>✕</Text>
+              </TouchableOpacity>
+            </View>
             <TextInput style={styles.input} value={drCompany} onChangeText={setDrCompany} placeholder="Company Name *" />
             <TextInput style={styles.input} value={drRole} onChangeText={setDrRole} placeholder="Job Title *" />
             <View style={{ flexDirection: 'row', gap: 8 }}>
@@ -588,23 +626,30 @@ export const Sprint7Workspace: React.FC<Sprint7WorkspaceProps> = ({ mode, defaul
                 style={styles.primaryBtn}
                 onPress={async () => {
                   if (!drCompany.trim() || !drRole.trim()) return;
-                  await api.createPlacementDrive({
+                  const payload = {
                     companyName: drCompany.trim(),
                     jobTitle: drRole.trim(),
                     packageLpa: Number(drPkg) || 8,
                     minCgpa: Number(drCgpa) || 7,
                     maxBacklogs: 0,
                     driveDate: drDate
-                  });
-                  setNotice(`✅ Created placement drive for ${drCompany.trim()}`);
+                  };
+                  if (editingDriveId) {
+                    await api.updatePlacementDrive(editingDriveId, payload);
+                    setNotice(`✅ Updated placement drive for ${drCompany.trim()}`);
+                  } else {
+                    await api.createPlacementDrive(payload);
+                    setNotice(`✅ Created placement drive for ${drCompany.trim()}`);
+                  }
+                  setEditingDriveId(null);
                   setDrCompany(''); setDrRole('');
                   setDriveModalOpen(false);
                   loadAll();
                 }}
               >
-                <Text style={styles.primaryBtnText}>Create Drive</Text>
+                <Text style={styles.primaryBtnText}>{editingDriveId ? 'Save Changes' : 'Create Drive'}</Text>
               </AnimatedButton>
-              <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: '#F1F5F9' }]} onPress={() => setDriveModalOpen(false)}>
+              <TouchableOpacity style={[styles.primaryBtn, { backgroundColor: '#F1F5F9' }]} onPress={() => { setDriveModalOpen(false); setEditingDriveId(null); }}>
                 <Text style={{ fontSize: 12, fontWeight: '700', color: '#0F172A' }}>Cancel</Text>
               </TouchableOpacity>
             </View>

@@ -1,6 +1,23 @@
 import React, { createContext, useContext, useState, useEffect } from 'react';
 import { Platform } from 'react-native';
-import api from '../services/api';
+import api, {
+  clearToken,
+  getToken,
+  saveToken,
+  setActiveBranchId as persistBranchId
+} from '../services/api';
+
+function decodeJwtPayload(token: string): Record<string, any> | null {
+  try {
+    const part = token.split('.')[1];
+    if (!part) return null;
+    const base64 = part.replace(/-/g, '+').replace(/_/g, '/');
+    const json = typeof atob === 'function' ? atob(base64) : '';
+    return json ? JSON.parse(json) : null;
+  } catch {
+    return null;
+  }
+}
 
 export interface ApplicantUser {
   id: string;
@@ -153,52 +170,50 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   useEffect(() => {
     async function initAuth() {
       try {
-        const existingToken = api.getToken();
+        const existingToken = await getToken();
         if (existingToken) {
-          const res = await api.getMe();
-          if (res.success && res.application) {
-            setUser(res.application.applicantUser || null);
-            setApplication(res.application);
-            setToken(existingToken);
+          const decoded = decodeJwtPayload(existingToken);
+          if (decoded?.portalUserId) {
+            const pRes = await api.getPortalMe();
+            if (pRes.success && pRes.user) {
+              setPortalToken(existingToken);
+              setPortalUser(pRes.user);
+              if (pRes.user.branchId) {
+                setActiveBranchId(pRes.user.branchId);
+                await persistBranchId(pRes.user.branchId);
+              }
+              if (pRes.user.children && pRes.user.children.length > 0) {
+                setActiveChildId(pRes.user.children[0].studentId);
+              }
+            }
+          } else {
+            const res = await api.getMe();
+            if (res.success && res.application) {
+              setUser(res.application.applicantUser || null);
+              setApplication(res.application);
+              setToken(existingToken);
 
-            // Guard check on initial page load if user landed directly on /student/dashboard
-            if (Platform.OS === 'web' && typeof window !== 'undefined') {
-              const currentPath = window.location.pathname;
-              if (currentPath === '/student/dashboard' && res.application.status === 'DRAFT') {
-                const targetStep = `/apply/step/${res.application.currentStep || 1}`;
-                setCurrentRoute(targetStep);
-                window.history.replaceState({}, '', targetStep);
+              // Guard check on initial page load if user landed directly on /student/dashboard
+              if (Platform.OS === 'web' && typeof window !== 'undefined') {
+                const currentPath = window.location.pathname;
+                if (currentPath === '/student/dashboard' && res.application.status === 'DRAFT') {
+                  const targetStep = `/apply/step/${res.application.currentStep || 1}`;
+                  setCurrentRoute(targetStep);
+                  window.history.replaceState({}, '', targetStep);
+                }
               }
             }
           }
         }
       } catch (e) {
         console.warn('Session expired or error loading profile:', e);
-        api.setToken(null);
+        await clearToken();
         setToken(null);
+        setPortalToken(null);
         setUser(null);
+        setPortalUser(null);
         setApplication(null);
       } finally {
-        // Hydrate Phase 2 Portal session if present
-        const savedPortalToken = api.getPortalToken();
-        if (savedPortalToken) {
-          try {
-            const pRes = await api.getPortalMe();
-            if (pRes.success && pRes.user) {
-              setPortalUser(pRes.user);
-              if (pRes.user.branchId) {
-                setActiveBranchId(pRes.user.branchId);
-                api.setActiveBranchId(pRes.user.branchId);
-              }
-              if (pRes.user.children && pRes.user.children.length > 0) {
-                setActiveChildId(pRes.user.children[0].studentId);
-              }
-            }
-          } catch (_) {
-            api.setPortalToken(null);
-            setPortalToken(null);
-          }
-        }
         setIsLoading(false);
       }
     }
@@ -207,7 +222,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   }, []);
 
   const setAuthSession = (newToken: string, newUser: ApplicantUser, newApp: ApplicationData) => {
-    api.setToken(newToken);
+    void saveToken(newToken);
     setToken(newToken);
     setUser(newUser);
     setApplication(newApp);
@@ -223,43 +238,46 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const logout = () => {
-    api.setToken(null);
+    void clearToken();
     setToken(null);
     setUser(null);
     setApplication(null);
     navigateTo('/');
   };
 
-  // 30-minute inactivity timeout for authenticated portal sessions
+  // Consolidated 30-minute inactivity timeout for authenticated portal sessions
   useEffect(() => {
-    if (!portalUser || Platform.OS !== 'web' || typeof window === 'undefined') return;
-    let timer: any;
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || !portalUser?.id) return;
+    let timer: ReturnType<typeof setTimeout> | null = null;
     const resetTimer = () => {
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
       timer = setTimeout(() => {
-        api.setPortalToken(null);
+        void clearToken();
+        void persistBranchId(null);
         setPortalToken(null);
         setPortalUser(null);
-        navigateTo('/login');
+        setActiveBranchId(null);
+        setActiveChildId(null);
+        navigateTo('/login', { replace: true });
       }, 30 * 60 * 1000);
     };
-    const events = ['mousemove', 'keydown', 'click', 'scroll'];
-    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
     resetTimer();
+    const events = ['mousemove', 'keydown', 'click', 'scroll', 'touchstart'];
+    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
     return () => {
-      clearTimeout(timer);
+      if (timer) clearTimeout(timer);
       events.forEach((ev) => window.removeEventListener(ev, resetTimer));
     };
-  }, [portalUser]);
+  }, [portalUser?.id]);
 
   const portalLogin = async (email: string, password: string, roleTab?: string): Promise<PortalUser> => {
     const res = await api.portalLogin(email, password, roleTab);
-    api.setPortalToken(res.token);
+    await saveToken(res.token);
     setPortalToken(res.token);
     setPortalUser(res.user);
     if (res.user.branchId) {
       setActiveBranchId(res.user.branchId);
-      api.setActiveBranchId(res.user.branchId);
+      await persistBranchId(res.user.branchId);
     }
     if (res.user.children && res.user.children.length > 0) {
       setActiveChildId(res.user.children[0].studentId);
@@ -294,28 +312,9 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     return res.user;
   };
 
-  // 30-minute inactivity timeout for authenticated portal sessions
-  useEffect(() => {
-    if (Platform.OS !== 'web' || typeof window === 'undefined' || !portalUser) return;
-    let timer: any = null;
-    const resetTimer = () => {
-      if (timer) clearTimeout(timer);
-      timer = setTimeout(() => {
-        portalLogout();
-      }, 30 * 60 * 1000);
-    };
-    resetTimer();
-    const events = ['mousemove', 'keydown', 'click', 'touchstart'];
-    events.forEach((ev) => window.addEventListener(ev, resetTimer, { passive: true }));
-    return () => {
-      if (timer) clearTimeout(timer);
-      events.forEach((ev) => window.removeEventListener(ev, resetTimer));
-    };
-  }, [portalUser?.id]);
-
   const portalLogout = () => {
-    api.setPortalToken(null);
-    api.setActiveBranchId(null);
+    void clearToken();
+    void persistBranchId(null);
     setPortalToken(null);
     setPortalUser(null);
     setActiveBranchId(null);
@@ -325,7 +324,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
 
   const switchBranch = (branchId: string) => {
     setActiveBranchId(branchId);
-    api.setActiveBranchId(branchId);
+    void persistBranchId(branchId);
   };
 
   const switchChild = (studentId: string) => {

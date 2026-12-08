@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -10,7 +10,7 @@ import {
   ActivityIndicator
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
-import api from '../services/api';
+import api, { notifyBranchResourceChanged, subscribeBranchResourceChanged } from '../services/api';
 import { borderRadius, spacing, shadows } from '../theme/theme';
 import { SchoolLogoBadge } from '../components/SchoolLogoBadge';
 import { AnimatedHoverCard, AnimatedButton } from '../components/AnimatedUI';
@@ -119,10 +119,16 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
   }, [initialTab]);
   const [copilotQuery, setCopilotQuery] = useState('Show students with attendance under 75% and pending fees');
   const [copilotResult, setCopilotResult] = useState<string>('');
-  const [adminEditTarget, setAdminEditTarget] = useState<{ type: 'application' | 'exam' | 'fee' | 'cms'; item: any } | null>(null);
+  const [adminEditTarget, setAdminEditTarget] = useState<{ type: 'application' | 'exam' | 'fee' | 'notice' | 'leave' | 'cms'; item: any } | null>(null);
   const [aeField1, setAeField1] = useState('');
   const [aeField2, setAeField2] = useState('');
   const [aeReason, setAeReason] = useState('');
+
+  useEffect(() => {
+    if (!adminEditTarget) {
+      setAeForm({});
+    }
+  }, [adminEditTarget]);
   const [adminDeleteTarget, setAdminDeleteTarget] = useState<{ type: 'application' | 'exam' | 'fee' | 'cms'; id: string; label: string } | null>(null);
 
   // Issue 6: Attendance 3-Level Drill-Down
@@ -181,50 +187,238 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
       else if (type === 'cms') res = await api.deleteBranchCms(id);
       if (type === 'application') {
         setApplications((prev) => prev.filter((a) => a.id !== id));
+        invalidateTabs('kpis');
+      } else if (type === 'exam') {
+        setExams((prev) => prev.filter((e) => e.id !== id));
+      } else if (type === 'fee') {
+        setInvoices((prev) => prev.filter((f) => f.id !== id));
+        invalidateTabs('kpis');
+      } else if (type === 'cms') {
+        setNoticesList((prev) => prev.filter((n) => n.id !== id));
       }
       setNotice(`✅ ${res?.message || 'Deleted successfully.'}`);
       setAdminDeleteTarget(null);
-      loadDashboard();
     } catch (e: any) {
       setAdminDeleteTarget(null);
       setNotice(`⚠️ ${e.message || 'Cannot delete because active records depend on it.'}`);
     }
   };
 
-  const openAdminEdit = (type: 'application' | 'exam' | 'fee' | 'cms', item: any) => {
-    setAdminEditTarget({ type, item });
+  const [aeForm, setAeForm] = useState<any>({});
+
+  const openAdminEdit = (type: 'application' | 'exam' | 'fee' | 'notice' | 'leave' | 'cms', item: any) => {
+    setAdminEditTarget({ type: type as any, item });
+    if (type === 'leave') {
+      setAeForm({
+        requesterName: item.requesterName || '',
+        requesterType: item.requesterType || 'TEACHER',
+        fromDate: item.fromDate || '',
+        toDate: item.toDate || '',
+        reason: item.reason || '',
+        status: item.status || 'PENDING',
+      });
+      return;
+    }
     setAeReason('');
     if (type === 'application') {
-      setAeField1(item.classOrCourse || '');
-      setAeField2(item.status || 'SUBMITTED');
+      const sd = item.studentDetails || {};
+      const pd = item.parentDetails || {};
+      const pe = item.previousEducation || {};
+      setAeForm({
+        fullName: sd.fullName || [sd.firstName, sd.middleName, sd.lastName].filter(Boolean).join(' ') || item.applicantUser?.fullName || '',
+        dob: sd.dob || '',
+        gender: sd.gender || 'Female',
+        aadhaarNumber: item.aadhaarNumber || sd.aadhaarNumber || '',
+        bloodGroup: sd.bloodGroup || '',
+        address: sd.address || '',
+        classOrCourse: item.course || item.classOrCourse || '',
+        entryType: sd.entryType || 'Regular',
+        board: item.board || 'CBSE',
+        specializationOrStream: item.specializationOrStream || '',
+        competitiveExams: Array.isArray(item.competitiveExams) ? item.competitiveExams.join(', ') : '',
+        fatherName: pd.fatherName || '',
+        motherName: pd.motherName || '',
+        parentMobile: pd.mobile || item.applicantUser?.mobile || '',
+        parentEmail: pd.email || item.applicantUser?.email || '',
+        lastSchool: pe.lastSchool || '',
+        marksPct: pe.marksPct || '',
+        hostelRequired: Boolean(item.hostelRequired ?? item.facilities?.hostel?.opted),
+        transportRequired: Boolean(item.transportRequired ?? item.facilities?.transport?.opted),
+        libraryOpted: item.facilities?.library !== false,
+        status: item.status || 'SUBMITTED',
+      });
     } else if (type === 'exam') {
-      setAeField1(item.name || '');
-      setAeField2(item.examDate || '');
+      setAeForm({
+        name: item.name || '',
+        examCategory: item.examCategory || 'Mid-Term',
+        academicYear: item.academicYear || '2026-2027',
+        classOrCourse: item.classOrCourse || '',
+        section: item.section || 'All Sections',
+        startDate: item.startDate || item.examDate || '',
+        endDate: item.endDate || item.examDate || '',
+        minPassingPct: String(item.minPassingPct ?? 35),
+        papers: Array.isArray(item.papers) && item.papers.length > 0
+          ? item.papers.map((p: any) => ({
+              subject: p.subject || '',
+              examDate: p.examDate || item.examDate || '',
+              startTime: p.startTime || '09:30',
+              durationMins: String(p.durationMins ?? 180),
+              maxMarks: String(p.maxMarks ?? 100),
+              passMarks: String(p.passMarks ?? 35),
+              room: p.room || 'Hall A',
+            }))
+          : [{ subject: 'Mathematics', examDate: item.examDate || '', startTime: '09:30', durationMins: '180', maxMarks: '100', passMarks: '35', room: 'Hall A' }],
+      });
     } else if (type === 'fee') {
-      setAeField1(String(item.tuitionDue ?? 0));
-      setAeField2(String(item.finesDue ?? 0));
-    } else if (type === 'cms') {
-      setAeField1(item.title || '');
-      setAeField2(item.body || '');
+      setAeForm({
+        tuitionDue: String(item.tuitionDue ?? 0),
+        transportDue: String(item.transportDue ?? 0),
+        finesDue: String(item.finesDue ?? 0),
+        scholarshipDiscount: String(item.scholarshipDiscount ?? 0),
+        status: item.status || 'PENDING',
+        reason: '',
+      });
+    } else if (type === 'notice' || type === 'cms') {
+      const bodyStr = String(item.body || '');
+      const cleanBody = bodyStr.replace(/^\[Audience:[^\]]*\]\n?/, '');
+      setAeForm({
+        title: item.title || '',
+        body: cleanBody,
+        targetAudience: 'Students & Parents',
+        targetClass: 'ALL',
+        broadcastToWhatsappGroup: false,
+      });
     }
   };
 
   const handleSaveAdminEdit = async () => {
     if (!adminEditTarget) return;
     try {
-      const { type, item } = adminEditTarget;
+      const { type, item } = adminEditTarget as any;
       if (type === 'application') {
-        await api.updateBranchApplication(item.id, { classOrCourse: aeField1, status: aeField2 });
+        if (!aeForm.fullName?.trim() || !aeForm.classOrCourse?.trim()) {
+          setNotice('⚠️ Applicant Full Name and Class/Course are required.');
+          return;
+        }
+        const appPayload = {
+          classOrCourse: aeForm.classOrCourse.trim(),
+          course: aeForm.classOrCourse.trim(),
+          board: aeForm.board === 'CBSE' || aeForm.board === 'ICSE_ISC' || aeForm.board === 'STATE' ? aeForm.board : null,
+          specializationOrStream: aeForm.specializationOrStream.trim() || null,
+          competitiveExams: aeForm.competitiveExams ? aeForm.competitiveExams.split(',').map((s: string) => s.trim()).filter(Boolean) : [],
+          aadhaarNumber: aeForm.aadhaarNumber.trim(),
+          hostelRequired: aeForm.hostelRequired,
+          transportRequired: aeForm.transportRequired,
+          status: aeForm.status,
+          studentDetails: {
+            ...(item.studentDetails || {}),
+            fullName: aeForm.fullName.trim(),
+            dob: aeForm.dob.trim(),
+            gender: aeForm.gender,
+            aadhaarNumber: aeForm.aadhaarNumber.trim(),
+            bloodGroup: aeForm.bloodGroup.trim(),
+            address: aeForm.address.trim(),
+            entryType: aeForm.entryType,
+          },
+          parentDetails: {
+            ...(item.parentDetails || {}),
+            fatherName: aeForm.fatherName.trim(),
+            motherName: aeForm.motherName.trim(),
+            mobile: aeForm.parentMobile.trim(),
+            email: aeForm.parentEmail.trim(),
+          },
+          previousEducation: {
+            ...(item.previousEducation || {}),
+            lastSchool: aeForm.lastSchool.trim(),
+            marksPct: aeForm.marksPct.trim(),
+          },
+          facilities: {
+            hostel: { opted: aeForm.hostelRequired },
+            transport: { opted: aeForm.transportRequired },
+            library: aeForm.libraryOpted,
+          },
+        };
+        const res = await api.updateBranchApplication(item.id, appPayload);
+        const updatedApp = res?.application || appPayload;
+        setApplications((prev) => prev.map((a) => (a.id === item.id ? { ...a, ...updatedApp } : a)));
+        invalidateTabs('kpis');
       } else if (type === 'exam') {
-        await api.updateBranchExam(item.id, { title: aeField1, examDate: aeField2 });
+        if (!aeForm.name?.trim() || !aeForm.classOrCourse?.trim() || !aeForm.startDate?.trim()) {
+          setNotice('⚠️ Exam Name, Class/Grade, and Start Date are required.');
+          return;
+        }
+        const examPayload = {
+          name: aeForm.name.trim(),
+          examCategory: aeForm.examCategory,
+          academicYear: aeForm.academicYear.trim(),
+          classOrCourse: aeForm.classOrCourse.trim(),
+          section: aeForm.section.trim(),
+          startDate: aeForm.startDate.trim(),
+          endDate: aeForm.endDate.trim() || aeForm.startDate.trim(),
+          minPassingPct: Number(aeForm.minPassingPct) || 35,
+          papers: aeForm.papers.map((p: any) => ({
+            subject: p.subject.trim(),
+            examDate: p.examDate.trim(),
+            startTime: p.startTime.trim(),
+            durationMins: Number(p.durationMins) || 180,
+            maxMarks: Number(p.maxMarks) || 100,
+            passMarks: Number(p.passMarks) || 35,
+            room: p.room.trim() || 'Hall A',
+          })),
+        };
+        const res = await api.updateBranchExam(item.id, examPayload);
+        const updatedExam = res?.exam || examPayload;
+        setExams((prev) => prev.map((ex) => (ex.id === item.id ? { ...ex, ...updatedExam } : ex)));
       } else if (type === 'fee') {
-        await api.adjustBranchFee(item.id, { tuitionDue: Number(aeField1) || 0, finesDue: Number(aeField2) || 0, reason: aeReason || 'Admin invoice adjustment' });
+        if (!aeForm.reason?.trim()) {
+          setNotice('⚠️ Mandatory adjustment reason is required.');
+          return;
+        }
+        const feePayload = {
+          tuitionDue: Number(aeForm.tuitionDue) || 0,
+          transportDue: Number(aeForm.transportDue) || 0,
+          finesDue: Number(aeForm.finesDue) || 0,
+          scholarshipDiscount: Number(aeForm.scholarshipDiscount) || 0,
+          status: aeForm.status,
+          reason: aeForm.reason.trim(),
+        };
+        const res = await api.adjustBranchFee(item.id, feePayload);
+        const updatedInv = res?.invoice || feePayload;
+        setInvoices((prev) => prev.map((inv) => (inv.id === item.id ? { ...inv, ...updatedInv } : inv)));
+        invalidateTabs('kpis');
+      } else if (type === 'notice') {
+        const noticePayload = {
+          title: aeForm.title.trim(),
+          body: aeForm.body.trim(),
+          targetAudience: aeForm.targetAudience,
+          targetClass: aeForm.targetClass,
+          broadcastToWhatsappGroup: aeForm.broadcastToWhatsappGroup,
+        };
+        const res = await api.updateBranchNotice(item.id, noticePayload);
+        const updatedNotice = res?.notice || noticePayload;
+        setNoticesList((prev) => prev.map((n) => (n.id === item.id ? { ...n, ...updatedNotice } : n)));
+      } else if (type === 'leave') {
+        if (!aeForm.fromDate?.trim() || !aeForm.toDate?.trim() || !aeForm.reason?.trim()) {
+          setNotice('⚠️ From Date, To Date, and Reason are required.');
+          return;
+        }
+        const leavePayload = {
+          fromDate: aeForm.fromDate.trim(),
+          toDate: aeForm.toDate.trim(),
+          reason: aeForm.reason.trim(),
+          status: aeForm.status,
+        };
+        const res = await api.updateBranchLeave(item.id, leavePayload);
+        const updatedLeave = res?.leave || leavePayload;
+        setLeaves((prev) => prev.map((l) => (l.id === item.id ? { ...l, ...updatedLeave } : l)));
+        invalidateTabs('kpis');
       } else if (type === 'cms') {
-        await api.updateBranchCms(item.id, { title: aeField1, body: aeField2 });
+        const res = await api.updateBranchCms(item.id, { title: aeForm.title, body: aeForm.body });
+        const updatedCms = res?.cms || { title: aeForm.title, body: aeForm.body };
+        setNoticesList((prev) => prev.map((n) => (n.id === item.id ? { ...n, ...updatedCms } : n)));
       }
       setAdminEditTarget(null);
       setNotice('✅ Updated successfully.');
-      loadDashboard();
     } catch (e: any) {
       setNotice(`⚠️ ${e.message || 'Update failed.'}`);
     }
@@ -234,7 +428,17 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
 
   const [branchInfo, setBranchInfo] = useState<any>(null);
   const [kpis, setKpis] = useState<any>(null);
+  const [recentApplications, setRecentApplications] = useState<any[]>([]);
   const [applications, setApplications] = useState<any[]>([]);
+  const [admSearch, setAdmSearch] = useState('');
+  const [admStatusFilter, setAdmStatusFilter] = useState('ALL');
+  const [admDetailTarget, setAdmDetailTarget] = useState<any>(null);
+  const loadedTabsRef = useRef<Record<string, boolean>>({});
+  const invalidateTabs = (...tabs: AdminTab[]) => {
+    tabs.forEach((t) => {
+      loadedTabsRef.current[t] = false;
+    });
+  };
   const [attendanceRecords, setAttendanceRecords] = useState<any[]>([]);
   const [leaves, setLeaves] = useState<any[]>([]);
   const [subRecs, setSubRecs] = useState<{ leaveId: string; teachers: any[] } | null>(null);
@@ -261,33 +465,48 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
     }
   };
 
-  const loadDashboard = async () => {
-    setLoading(true);
+  const loadTabData = async (tabToLoad: AdminTab, force = false) => {
+    if (!force && loadedTabsRef.current[tabToLoad]) return;
+    const isInitialLoad = !loadedTabsRef.current[tabToLoad];
+    if (isInitialLoad) setLoading(true);
     try {
-      const kpiRes = await api.getBranchKpis();
-      setBranchInfo(kpiRes.branch);
-      setKpis(kpiRes.kpis);
-
-      const results = await Promise.allSettled([
-        api.getBranchApplications(),
-        api.getBranchAttendance({ date: attDate }),
-        api.getBranchLeaves(),
-        api.getBranchExams(),
-        api.getBranchFees(),
-        api.getBranchNotices()
-      ]);
-
-      if (results[0].status === 'fulfilled') setApplications(results[0].value.applications || []);
-      if (results[1].status === 'fulfilled') {
-        setAttendanceRecords(results[1].value.records || []);
-        setAttKpis(results[1].value.kpis || null);
-        setAttClassSummary(results[1].value.classSummary || []);
-        setAttLowAttendance(results[1].value.lowAttendance || []);
+      if (tabToLoad === 'kpis') {
+        const kpiRes = await api.getBranchKpis();
+        setBranchInfo(kpiRes.branch);
+        setKpis(kpiRes.kpis);
+        if (Array.isArray(kpiRes.recentApplications)) {
+          setRecentApplications(kpiRes.recentApplications);
+        }
+      } else if (tabToLoad === 'admissions') {
+        const res = await api.getBranchApplications();
+        setApplications(res.applications || []);
+      } else if (tabToLoad === 'attendance') {
+        const res = await api.getBranchAttendance({ date: attDate });
+        setAttendanceRecords(res.records || []);
+        setAttKpis(res.kpis || null);
+        setAttClassSummary(res.classSummary || []);
+        setAttLowAttendance(res.lowAttendance || []);
+      } else if (tabToLoad === 'leaves') {
+        const res = await api.getBranchLeaves();
+        setLeaves(res.leaves || []);
+      } else if (tabToLoad === 'exams') {
+        const res = await api.getBranchExams();
+        setExams(res.exams || []);
+      } else if (tabToLoad === 'fees') {
+        const res = await api.getBranchFees();
+        setInvoices(res.invoices || []);
+      } else if (tabToLoad === 'notices') {
+        const res = await api.getBranchNotices();
+        setNoticesList(res.notices || []);
+      } else if (!branchInfo) {
+        const kpiRes = await api.getBranchKpis();
+        setBranchInfo(kpiRes.branch);
+        setKpis(kpiRes.kpis);
+        if (Array.isArray(kpiRes.recentApplications)) {
+          setRecentApplications(kpiRes.recentApplications);
+        }
       }
-      if (results[2].status === 'fulfilled') setLeaves(results[2].value.leaves || []);
-      if (results[3].status === 'fulfilled') setExams(results[3].value.exams || []);
-      if (results[4].status === 'fulfilled') setInvoices(results[4].value.invoices || []);
-      if (results[5].status === 'fulfilled') setNoticesList(results[5].value.notices || []);
+      loadedTabsRef.current[tabToLoad] = true;
     } catch (e: any) {
       setNotice(`⚠️ ${e.message}`);
     } finally {
@@ -296,16 +515,45 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
   };
 
   useEffect(() => {
-    loadDashboard();
+    loadedTabsRef.current = {};
+    setBranchInfo(null);
   }, [activeBranchId]);
+
+  useEffect(() => {
+    loadTabData(activeTab);
+  }, [activeBranchId, activeTab]);
+
+  useEffect(() => {
+    const bId = branchInfo?.id || activeBranchId;
+    if (!bId || activeTab !== 'admissions') return;
+    const refreshAdm = () => loadTabData('admissions', true);
+    const unsub = subscribeBranchResourceChanged('admissions', bId, refreshAdm);
+    const onVis = () => {
+      if (typeof document !== 'undefined' && document.visibilityState === 'visible') {
+        refreshAdm();
+      }
+    };
+    if (Platform.OS === 'web' && typeof document !== 'undefined') {
+      document.addEventListener('visibilitychange', onVis);
+    }
+    return () => {
+      unsub();
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        document.removeEventListener('visibilitychange', onVis);
+      }
+    };
+  }, [activeBranchId, branchInfo?.id, activeTab]);
 
   const handleConvert = async (appId: string) => {
     try {
       const res = await api.convertApplicationToStudent(appId, 'A');
+      setApplications((prev) =>
+        prev.map((a) => (a.id === appId ? { ...a, status: 'ENROLLED' } : a))
+      );
+      invalidateTabs('kpis', 'students');
       setNotice(
         `✅ ${res.message} | Student: ${res.provisioned.studentEmail} | Parent: ${res.provisioned.parentEmail} (Pwd: Password@123)`
       );
-      loadDashboard();
     } catch (e: any) {
       setNotice(`⚠️ ${e.message}`);
     }
@@ -438,11 +686,11 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
 
                 {/* Recent Applications & Leaves Summary */}
                 <View style={styles.card}>
-                  <Text style={styles.cardTitle}>📝 Recent Admissions Activity ({applications.length})</Text>
-                  {applications.length === 0 ? (
+                  <Text style={styles.cardTitle}>📝 Recent Admissions Activity ({recentApplications.length})</Text>
+                  {recentApplications.length === 0 ? (
                     <Text style={styles.rowMeta}>No applications submitted for this branch yet.</Text>
                   ) : (
-                    applications.slice(0, 5).map((app) => (
+                    recentApplications.slice(0, 5).map((app) => (
                       <View key={app.id} style={styles.rowCard}>
                         <Text style={styles.rowTitle}>{app.applicationNo} — {app.studentDetails?.fullName || app.applicantUser?.fullName}</Text>
                         <Text style={styles.rowMeta}>{app.classOrCourse} • {app.status}</Text>
@@ -453,10 +701,41 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
               </View>
             )}
 
-            {activeTab === 'admissions' && (
+            {activeTab === 'admissions' && (() => {
+              const q = admSearch.trim().toLowerCase();
+              const filteredApps = applications.filter((app) => {
+                if (admStatusFilter !== 'ALL' && app.status !== admStatusFilter) return false;
+                if (!q) return true;
+                const name = (
+                  app.studentDetails?.firstName
+                    ? `${app.studentDetails.firstName} ${app.studentDetails.lastName || ''}`
+                    : app.studentDetails?.fullName || app.applicantUser?.fullName || ''
+                ).toLowerCase();
+                const appNo = String(app.applicationNo || '').toLowerCase();
+                const mob = String(app.applicantUser?.mobile || app.parentDetails?.mobile || '').toLowerCase();
+                return name.includes(q) || appNo.includes(q) || mob.includes(q);
+              });
+              return (
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>📝 Branch Admissions CRM & One-Click Conversion</Text>
-                {applications.map((app) => (
+                <Text style={styles.cardTitle}>📝 Branch Admissions CRM & One-Click Conversion ({filteredApps.length})</Text>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
+                  <TextInput
+                    style={[styles.input, { flex: 1, minWidth: 220 }]}
+                    value={admSearch}
+                    onChangeText={setAdmSearch}
+                    placeholder="Search by applicant name, application no., or mobile..."
+                  />
+                  {['ALL', 'SUBMITTED', 'UNDER_REVIEW', 'SHORTLISTED', 'ACCEPTED', 'REJECTED', 'ENROLLED'].map((st) => (
+                    <TouchableOpacity
+                      key={st}
+                      style={[styles.smallOutlineBtn, admStatusFilter === st && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]}
+                      onPress={() => setAdmStatusFilter(st)}
+                    >
+                      <Text style={[styles.smallOutlineText, admStatusFilter === st && { color: '#FFFFFF' }]}>{st}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                {filteredApps.map((app) => (
                   <View key={app.id} style={styles.rowCard}>
                     <View style={{ flex: 1 }}>
                       <Text style={styles.rowTitle}>
@@ -465,10 +744,16 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                           : app.studentDetails?.fullName || app.applicantUser?.fullName}
                       </Text>
                       <Text style={styles.rowMeta}>
-                        {app.classOrCourse} ({app.institutionType}) • Status: <Text style={{ fontWeight: '800', color: '#1D4ED8' }}>{app.status}</Text>
+                        {app.classOrCourse} ({app.institutionType}) • Mobile: {app.applicantUser?.mobile || app.parentDetails?.mobile || 'N/A'} • Status: <Text style={{ fontWeight: '800', color: '#1D4ED8' }}>{app.status}</Text>
                       </Text>
                     </View>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      <TouchableOpacity
+                        style={styles.smallOutlineBtn}
+                        onPress={() => setAdmDetailTarget(app)}
+                      >
+                        <Text style={styles.smallOutlineText}>🔍 View</Text>
+                      </TouchableOpacity>
                       {app.status !== 'ENROLLED' && (
                         <>
                           <TouchableOpacity
@@ -494,8 +779,8 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                                 try {
                                   await api.updateBranchApplicationStatus(app.id, 'SHORTLISTED');
                                   setApplications((prev) => prev.map((a) => (a.id === app.id ? { ...a, status: 'SHORTLISTED' } : a)));
+                                  invalidateTabs('kpis');
                                   setNotice(`✅ Marked ${app.applicationNo} as SHORTLISTED`);
-                                  loadDashboard();
                                 } catch (e: any) {
                                   setNotice(`⚠️ ${e.message || 'Failed to update status.'}`);
                                 }
@@ -529,7 +814,8 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                   </View>
                 ))}
               </View>
-            )}
+              );
+            })()}
 
             {activeTab === 'attendance' && (() => {
               const presentTotal = attKpis?.presentCount ?? attendanceRecords.filter((r) => r.status === 'PRESENT').length;
@@ -789,31 +1075,40 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                         {l.fromDate} to {l.toDate} • {l.reason}
                       </Text>
                     </View>
-                    {l.status === 'PENDING' && (
-                      <View style={{ flexDirection: 'row', gap: 8 }}>
-                        {l.requesterType === 'TEACHER' && (
-                          <TouchableOpacity
-                            style={styles.smallOutlineBtn}
-                            onPress={async () => {
-                              const recRes = await api.getLeaveSubstituteRecommendations(l.id);
-                              setSubRecs({ leaveId: l.id, teachers: recRes.recommendedTeachers || [] });
-                            }}
-                          >
-                            <Text style={styles.smallOutlineText}>Find Substitute</Text>
-                          </TouchableOpacity>
-                        )}
-                        <AnimatedButton
-                          style={styles.convertBtn}
-                          onPress={async () => {
-                            await api.approveLeaveRequest(l.id, { status: 'APPROVED' });
-                            setNotice('✅ Leave approved.');
-                            loadDashboard();
-                          }}
+                      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                        <TouchableOpacity
+                          style={styles.smallOutlineBtn}
+                          onPress={() => openAdminEdit('leave', l)}
                         >
-                          <Text style={styles.convertBtnText}>Approve</Text>
-                        </AnimatedButton>
+                          <Text style={styles.smallOutlineText}>✏️ Edit</Text>
+                        </TouchableOpacity>
+                        {l.status === 'PENDING' && (
+                          <>
+                            {l.requesterType === 'TEACHER' && (
+                              <TouchableOpacity
+                                style={styles.smallOutlineBtn}
+                                onPress={async () => {
+                                  const recRes = await api.getLeaveSubstituteRecommendations(l.id);
+                                  setSubRecs({ leaveId: l.id, teachers: recRes.recommendedTeachers || [] });
+                                }}
+                              >
+                                <Text style={styles.smallOutlineText}>Find Substitute</Text>
+                              </TouchableOpacity>
+                            )}
+                            <AnimatedButton
+                              style={styles.convertBtn}
+                              onPress={async () => {
+                                await api.approveLeaveRequest(l.id, { status: 'APPROVED' });
+                                setLeaves((prev) => prev.map((lv) => (lv.id === l.id ? { ...lv, status: 'APPROVED' } : lv)));
+                                invalidateTabs('kpis');
+                                setNotice('✅ Leave approved.');
+                              }}
+                            >
+                              <Text style={styles.convertBtnText}>Approve</Text>
+                            </AnimatedButton>
+                          </>
+                        )}
                       </View>
-                    )}
                   </View>
                 ))}
 
@@ -830,9 +1125,10 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                               status: 'APPROVED',
                               substituteTeacherId: t.id
                             });
+                            setLeaves((prev) => prev.map((lv) => (lv.id === subRecs.leaveId ? { ...lv, status: 'APPROVED' } : lv)));
+                            invalidateTabs('kpis');
                             setSubRecs(null);
                             setNotice(`✅ Approved leave & assigned substitute: ${t.fullName}`);
-                            loadDashboard();
                           }}
                         >
                           <Text style={styles.convertBtnText}>Assign & Approve</Text>
@@ -881,8 +1177,8 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                           onPress={async () => {
                             try {
                               const r = await api.issueExamHallTickets(ex.id);
+                              setExams((prev) => prev.map((item) => (item.id === ex.id ? { ...item, _count: { ...(item._count || {}), hallTickets: r.issuedCount || (item._count?.hallTickets || 0) } } : item)));
                               setNotice(`✅ Issued ${r.issuedCount} encrypted QR Hall Tickets for ${ex.name}.`);
-                              loadDashboard();
                             } catch (e: any) {
                               setNotice(`⚠️ ${e.message || 'Failed to issue hall tickets.'}`);
                             }
@@ -900,8 +1196,8 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                             onPress={async () => {
                               try {
                                 await api.publishExamResults(ex.id);
+                                setExams((prev) => prev.map((item) => (item.id === ex.id ? { ...item, isPublished: true } : item)));
                                 setNotice(`✅ Locked & published results for ${ex.name}`);
-                                loadDashboard();
                               } catch (e: any) {
                                 setNotice(`⚠️ ${e.message || 'Failed to publish exam.'}`);
                               }
@@ -1088,15 +1384,23 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                           <Text style={styles.rowTitle}>{n.title}</Text>
                           <Text style={styles.rowMeta}>{n.body}</Text>
                         </View>
-                        <TouchableOpacity
-                          style={[styles.smallOutlineBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
-                          onPress={async () => {
-                            await api.deleteBranchNotice(n.id);
-                            setNoticesList((prev) => prev.filter((x) => x.id !== n.id));
-                          }}
-                        >
-                          <Text style={[styles.smallOutlineText, { color: '#DC2626' }]}>🗑️</Text>
-                        </TouchableOpacity>
+                        <View style={{ flexDirection: 'row', gap: 6 }}>
+                          <TouchableOpacity
+                            style={styles.smallOutlineBtn}
+                            onPress={() => openAdminEdit('notice' as any, n)}
+                          >
+                            <Text style={styles.smallOutlineText}>✏️ Edit</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.smallOutlineBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                            onPress={async () => {
+                              await api.deleteBranchNotice(n.id);
+                              setNoticesList((prev) => prev.filter((x) => x.id !== n.id));
+                            }}
+                          >
+                            <Text style={[styles.smallOutlineText, { color: '#DC2626' }]}>🗑️</Text>
+                          </TouchableOpacity>
+                        </View>
                       </View>
                     ))
                   )}
@@ -1153,7 +1457,7 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                 applications={applications}
                 kpis={kpis}
                 onNotify={setNotice}
-                onReload={loadDashboard}
+                onReload={() => loadTabData(activeTab, true)}
                 onNavigate={navigateTo}
               />
             )}
@@ -1164,23 +1468,210 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
           </View>
       )}
 
-      {/* Branch Admin Unified Edit Modal */}
+      {/* Application Detail & Review Modal */}
+      <Modal visible={Boolean(admDetailTarget)} transparent animationType="fade" onRequestClose={() => setAdmDetailTarget(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+          <View style={{ width: '100%', maxWidth: 620, maxHeight: '85%', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <Text style={styles.cardTitle}>📋 Application Review — {admDetailTarget?.applicationNo}</Text>
+              <TouchableOpacity onPress={() => setAdmDetailTarget(null)} style={{ padding: 4 }}>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: '#475569' }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ maxHeight: 440 }} contentContainerStyle={{ gap: 8 }}>
+              <Text style={styles.rowTitle}>Applicant: {admDetailTarget?.studentDetails?.fullName || admDetailTarget?.applicantUser?.fullName || 'N/A'}</Text>
+              <Text style={styles.rowMeta}>Programme: {admDetailTarget?.classOrCourse} ({admDetailTarget?.institutionType}) • Board: {admDetailTarget?.board || 'N/A'}</Text>
+              <Text style={styles.rowMeta}>DOB: {admDetailTarget?.studentDetails?.dob || 'N/A'} • Gender: {admDetailTarget?.studentDetails?.gender || 'N/A'} • Status: {admDetailTarget?.status}</Text>
+              <Text style={styles.rowMeta}>Parent: {admDetailTarget?.parentDetails?.fatherName || admDetailTarget?.parentDetails?.motherName || 'N/A'} • Mobile: {admDetailTarget?.parentDetails?.mobile || admDetailTarget?.applicantUser?.mobile || 'N/A'}</Text>
+              <Text style={styles.rowMeta}>Address: {admDetailTarget?.studentDetails?.address || 'N/A'}</Text>
+              <Text style={styles.rowMeta}>Previous School: {admDetailTarget?.previousEducation?.lastSchool || 'N/A'} ({admDetailTarget?.previousEducation?.marksPct || 'N/A'})</Text>
+              <Text style={styles.rowMeta}>Facilities: Hostel={admDetailTarget?.hostelRequired ? 'Yes' : 'No'} • Transport={admDetailTarget?.transportRequired ? 'Yes' : 'No'}</Text>
+            </ScrollView>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', marginTop: 12 }}>
+              <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => setAdmDetailTarget(null)}>
+                <Text style={styles.smallOutlineText}>Close</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* Branch Admin Full-Parity Edit Modal */}
       <Modal visible={Boolean(adminEditTarget)} transparent animationType="fade" onRequestClose={() => setAdminEditTarget(null)}>
         <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
-          <View style={{ width: '100%', maxWidth: 460, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
-            <Text style={styles.cardTitle}>✏️ Edit {adminEditTarget?.type?.toUpperCase()}</Text>
-            <TextInput style={styles.input} value={aeField1} onChangeText={setAeField1} placeholder="Primary value..." />
-            <TextInput style={[styles.input, { marginTop: 10 }]} value={aeField2} onChangeText={setAeField2} placeholder="Secondary value..." />
-            {adminEditTarget?.type === 'fee' && (
-              <TextInput style={[styles.input, { marginTop: 10 }]} value={aeReason} onChangeText={setAeReason} placeholder="Mandatory adjustment reason..." />
-            )}
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
-              <AnimatedButton style={styles.convertBtn} onPress={handleSaveAdminEdit}>
-                <Text style={styles.convertBtnText}>Save Changes</Text>
-              </AnimatedButton>
+          <View style={{ width: '100%', maxWidth: 680, maxHeight: '85%', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 10 }}>
+              <Text style={styles.cardTitle}>✏️ Edit {adminEditTarget?.type?.toUpperCase()}</Text>
+              <TouchableOpacity onPress={() => setAdminEditTarget(null)} style={{ padding: 4 }}>
+                <Text style={{ fontSize: 16, fontWeight: '800', color: '#475569' }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+
+            <ScrollView style={{ maxHeight: 460 }} contentContainerStyle={{ gap: 10, paddingBottom: 8 }}>
+              {adminEditTarget?.type === 'application' && (
+                <>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8' }}>Student & Identity</Text>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 180 }]} value={aeForm.fullName || ''} onChangeText={(v) => setAeForm({ ...aeForm, fullName: v })} placeholder="Applicant Full Name *" />
+                    <TextInput style={[styles.input, { width: 140 }]} value={aeForm.dob || ''} onChangeText={(v) => setAeForm({ ...aeForm, dob: v })} placeholder="DOB * YYYY-MM-DD" />
+                    <TextInput style={[styles.input, { width: 110 }]} value={aeForm.gender || ''} onChangeText={(v) => setAeForm({ ...aeForm, gender: v })} placeholder="Gender *" />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 160 }]} value={aeForm.aadhaarNumber || ''} onChangeText={(v) => setAeForm({ ...aeForm, aadhaarNumber: v.replace(/\D/g, '') })} placeholder="12-Digit Aadhaar *" maxLength={12} />
+                    <TextInput style={[styles.input, { width: 110 }]} value={aeForm.bloodGroup || ''} onChangeText={(v) => setAeForm({ ...aeForm, bloodGroup: v })} placeholder="Blood Group" />
+                  </View>
+                  <TextInput style={styles.input} value={aeForm.address || ''} onChangeText={(v) => setAeForm({ ...aeForm, address: v })} placeholder="Residential Address *" />
+
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginTop: 4 }}>Programme, Board & Facilities</Text>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 140 }]} value={aeForm.classOrCourse || ''} onChangeText={(v) => setAeForm({ ...aeForm, classOrCourse: v })} placeholder="Class / Course *" />
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 120 }]} value={aeForm.board || ''} onChangeText={(v) => setAeForm({ ...aeForm, board: v })} placeholder="Board *" />
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 140 }]} value={aeForm.specializationOrStream || ''} onChangeText={(v) => setAeForm({ ...aeForm, specializationOrStream: v })} placeholder="Stream / Specialisation" />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 150 }]} value={aeForm.entryType || ''} onChangeText={(v) => setAeForm({ ...aeForm, entryType: v })} placeholder="Entry Type (Regular/Lateral)" />
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 150 }]} value={aeForm.competitiveExams || ''} onChangeText={(v) => setAeForm({ ...aeForm, competitiveExams: v })} placeholder="Competitive Exams" />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    {['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'SHORTLISTED', 'ACCEPTED', 'REJECTED', 'ENROLLED'].map((st) => (
+                      <TouchableOpacity key={st} style={[styles.smallOutlineBtn, aeForm.status === st && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]} onPress={() => setAeForm({ ...aeForm, status: st })}>
+                        <Text style={[styles.smallOutlineText, aeForm.status === st && { color: '#FFFFFF' }]}>{st}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TouchableOpacity style={[styles.smallOutlineBtn, aeForm.hostelRequired && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]} onPress={() => setAeForm({ ...aeForm, hostelRequired: !aeForm.hostelRequired })}>
+                      <Text style={[styles.smallOutlineText, aeForm.hostelRequired && { color: '#FFFFFF' }]}>Hostel: {aeForm.hostelRequired ? 'Yes' : 'No'}</Text>
+                    </TouchableOpacity>
+                    <TouchableOpacity style={[styles.smallOutlineBtn, aeForm.transportRequired && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]} onPress={() => setAeForm({ ...aeForm, transportRequired: !aeForm.transportRequired })}>
+                      <Text style={[styles.smallOutlineText, aeForm.transportRequired && { color: '#FFFFFF' }]}>Transport: {aeForm.transportRequired ? 'Yes' : 'No'}</Text>
+                    </TouchableOpacity>
+                  </View>
+
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginTop: 4 }}>Parent & Previous Education</Text>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 150 }]} value={aeForm.fatherName || ''} onChangeText={(v) => setAeForm({ ...aeForm, fatherName: v })} placeholder="Father's Name" />
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 150 }]} value={aeForm.motherName || ''} onChangeText={(v) => setAeForm({ ...aeForm, motherName: v })} placeholder="Mother's Name" />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 140 }]} value={aeForm.parentMobile || ''} onChangeText={(v) => setAeForm({ ...aeForm, parentMobile: v })} placeholder="Parent Mobile *" />
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 160 }]} value={aeForm.parentEmail || ''} onChangeText={(v) => setAeForm({ ...aeForm, parentEmail: v })} placeholder="Parent Email *" autoCapitalize="none" />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 160 }]} value={aeForm.lastSchool || ''} onChangeText={(v) => setAeForm({ ...aeForm, lastSchool: v })} placeholder="Previous School / College" />
+                    <TextInput style={[styles.input, { width: 120 }]} value={aeForm.marksPct || ''} onChangeText={(v) => setAeForm({ ...aeForm, marksPct: v })} placeholder="Marks % / CGPA" />
+                  </View>
+                </>
+              )}
+
+              {adminEditTarget?.type === 'exam' && (
+                <>
+                  <TextInput style={styles.input} value={aeForm.name || ''} onChangeText={(v) => setAeForm({ ...aeForm, name: v })} placeholder="Exam Name *" />
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={aeForm.examCategory || ''} onChangeText={(v) => setAeForm({ ...aeForm, examCategory: v })} placeholder="Category *" />
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 120 }]} value={aeForm.academicYear || ''} onChangeText={(v) => setAeForm({ ...aeForm, academicYear: v })} placeholder="Academic Year *" />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={aeForm.classOrCourse || ''} onChangeText={(v) => setAeForm({ ...aeForm, classOrCourse: v })} placeholder="Target Class / Grade *" />
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 120 }]} value={aeForm.section || ''} onChangeText={(v) => setAeForm({ ...aeForm, section: v })} placeholder="Section" />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 120 }]} value={aeForm.startDate || ''} onChangeText={(v) => setAeForm({ ...aeForm, startDate: v })} placeholder="Start Date *" />
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 120 }]} value={aeForm.endDate || ''} onChangeText={(v) => setAeForm({ ...aeForm, endDate: v })} placeholder="End Date *" />
+                    <TextInput style={[styles.input, { width: 110 }]} value={aeForm.minPassingPct || ''} onChangeText={(v) => setAeForm({ ...aeForm, minPassingPct: v })} placeholder="Min Pass %" keyboardType="numeric" />
+                  </View>
+                  <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginTop: 4 }}>Subject Papers Schedule</Text>
+                  {(aeForm.papers || []).map((p: any, idx: number) => (
+                    <View key={idx} style={{ padding: 10, borderRadius: 8, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', gap: 6 }}>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between' }}>
+                        <Text style={{ fontSize: 11.5, fontWeight: '800', color: '#0F172A' }}>Paper #{idx + 1}</Text>
+                        {aeForm.papers.length > 1 && (
+                          <TouchableOpacity onPress={() => setAeForm({ ...aeForm, papers: aeForm.papers.filter((_: any, i: number) => i !== idx) })}>
+                            <Text style={{ color: '#DC2626', fontSize: 11.5, fontWeight: '800' }}>Remove</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                        <TextInput style={[styles.input, { flex: 1, minWidth: 120 }]} value={p.subject} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, subject: v } : x)) })} placeholder="Subject *" />
+                        <TextInput style={[styles.input, { width: 120 }]} value={p.examDate} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, examDate: v } : x)) })} placeholder="Date *" />
+                        <TextInput style={[styles.input, { width: 85 }]} value={p.startTime} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, startTime: v } : x)) })} placeholder="Time" />
+                        <TextInput style={[styles.input, { width: 75 }]} value={p.maxMarks} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, maxMarks: v } : x)) })} placeholder="Max" keyboardType="numeric" />
+                        <TextInput style={[styles.input, { width: 75 }]} value={p.passMarks} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, passMarks: v } : x)) })} placeholder="Pass" keyboardType="numeric" />
+                        <TextInput style={[styles.input, { width: 100 }]} value={p.room} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, room: v } : x)) })} placeholder="Room" />
+                      </View>
+                    </View>
+                  ))}
+                  <TouchableOpacity
+                    style={[styles.smallOutlineBtn, { alignSelf: 'flex-start' }]}
+                    onPress={() => setAeForm({ ...aeForm, papers: [...(aeForm.papers || []), { subject: '', examDate: aeForm.startDate || '', startTime: '09:30', durationMins: '180', maxMarks: '100', passMarks: '35', room: 'Hall A' }] })}
+                  >
+                    <Text style={styles.smallOutlineText}>+ Add Subject Paper</Text>
+                  </TouchableOpacity>
+                </>
+              )}
+
+              {adminEditTarget?.type === 'fee' && (
+                <>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={aeForm.tuitionDue || ''} onChangeText={(v) => setAeForm({ ...aeForm, tuitionDue: v })} placeholder="Tuition Due (₹)" keyboardType="numeric" />
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={aeForm.transportDue || ''} onChangeText={(v) => setAeForm({ ...aeForm, transportDue: v })} placeholder="Transport Due (₹)" keyboardType="numeric" />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={aeForm.finesDue || ''} onChangeText={(v) => setAeForm({ ...aeForm, finesDue: v })} placeholder="Fines Due (₹)" keyboardType="numeric" />
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={aeForm.scholarshipDiscount || ''} onChangeText={(v) => setAeForm({ ...aeForm, scholarshipDiscount: v })} placeholder="Scholarship Discount (₹)" keyboardType="numeric" />
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                    {['PENDING', 'PARTIAL', 'PAID'].map((st) => (
+                      <TouchableOpacity key={st} style={[styles.smallOutlineBtn, aeForm.status === st && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]} onPress={() => setAeForm({ ...aeForm, status: st })}>
+                        <Text style={[styles.smallOutlineText, aeForm.status === st && { color: '#FFFFFF' }]}>{st}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                  <TextInput style={styles.input} value={aeForm.reason || ''} onChangeText={(v) => setAeForm({ ...aeForm, reason: v })} placeholder="Mandatory adjustment reason *" />
+                </>
+              )}
+
+              {(adminEditTarget?.type === ('notice' as any) || adminEditTarget?.type === 'cms') && (
+                <>
+                  <TextInput style={styles.input} value={aeForm.title || ''} onChangeText={(v) => setAeForm({ ...aeForm, title: v })} placeholder="Notice Title *" />
+                  <TextInput style={[styles.input, { minHeight: 90 }]} multiline value={aeForm.body || ''} onChangeText={(v) => setAeForm({ ...aeForm, body: v })} placeholder="Message Body *" />
+                  <TouchableOpacity
+                    style={[styles.smallOutlineBtn, { alignSelf: 'flex-start' }, aeForm.broadcastToWhatsappGroup && { backgroundColor: '#ECFDF5', borderColor: '#15803D' }]}
+                    onPress={() => setAeForm({ ...aeForm, broadcastToWhatsappGroup: !aeForm.broadcastToWhatsappGroup })}
+                  >
+                    <Text style={[styles.smallOutlineText, aeForm.broadcastToWhatsappGroup && { color: '#15803D' }]}>
+                      {aeForm.broadcastToWhatsappGroup ? '✓ Re-broadcast to WhatsApp Group' : '+ Re-broadcast to WhatsApp Group'}
+                    </Text>
+                  </TouchableOpacity>
+                </>
+              )}
+
+              {adminEditTarget?.type === 'leave' && (
+                <>
+                  <Text style={styles.rowMeta}>Applicant: {aeForm.requesterName} ({aeForm.requesterType})</Text>
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 140 }]} value={aeForm.fromDate || ''} onChangeText={(v) => setAeForm({ ...aeForm, fromDate: v })} placeholder="From Date * (YYYY-MM-DD)" />
+                    <TextInput style={[styles.input, { flex: 1, minWidth: 140 }]} value={aeForm.toDate || ''} onChangeText={(v) => setAeForm({ ...aeForm, toDate: v })} placeholder="To Date * (YYYY-MM-DD)" />
+                  </View>
+                  <TextInput style={[styles.input, { minHeight: 80, textAlignVertical: 'top' }]} multiline value={aeForm.reason || ''} onChangeText={(v) => setAeForm({ ...aeForm, reason: v })} placeholder="Leave Reason *" />
+                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                    {['PENDING', 'APPROVED', 'REJECTED'].map((st) => (
+                      <TouchableOpacity key={st} style={[styles.smallOutlineBtn, aeForm.status === st && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]} onPress={() => setAeForm({ ...aeForm, status: st })}>
+                        <Text style={[styles.smallOutlineText, aeForm.status === st && { color: '#FFFFFF' }]}>{st}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </>
+              )}
+            </ScrollView>
+
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 14, justifyContent: 'flex-end' }}>
               <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => setAdminEditTarget(null)}>
                 <Text style={styles.smallOutlineText}>Cancel</Text>
               </TouchableOpacity>
+              <AnimatedButton style={styles.convertBtn} onPress={handleSaveAdminEdit}>
+                <Text style={styles.convertBtnText}>Save Changes</Text>
+              </AnimatedButton>
             </View>
           </View>
         </View>
@@ -1372,7 +1863,7 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                     return;
                   }
                   try {
-                    await api.createBranchExam({
+                    const createdRes = await api.createBranchExam({
                       name: ceName.trim(),
                       examCategory: ceType,
                       academicYear: ceAcademicYear.trim(),
@@ -1391,10 +1882,12 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                         room: p.room.trim() || 'Hall A'
                       }))
                     });
+                    if (createdRes?.exam) {
+                      setExams((prev) => [createdRes.exam, ...prev]);
+                    }
                     setNotice(`✅ Created exam ${ceName.trim()} with ${cePapers.length} subject paper(s).`);
                     setCeName('');
                     setCreateExamOpen(false);
-                    loadDashboard();
                   } catch (e: any) {
                     setNotice(`⚠️ ${e.message || 'Failed to create exam.'}`);
                   }
@@ -1420,10 +1913,17 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                 onPress={async () => {
                   try {
                     const amt = Number(schAmount) || 0;
-                    await api.applyScholarship(scholarshipTarget.id, amt);
+                    const res = await api.applyScholarship(scholarshipTarget.id, amt);
+                    setInvoices((prev) =>
+                      prev.map((inv) =>
+                        inv.id === scholarshipTarget.id
+                          ? { ...inv, ...(res?.invoice || { scholarshipDiscount: amt }) }
+                          : inv
+                      )
+                    );
+                    invalidateTabs('kpis');
                     setNotice(`✅ Applied ₹${amt} ${schType} to ${scholarshipTarget.invoiceNo}`);
                     setScholarshipTarget(null);
-                    loadDashboard();
                   } catch (e: any) {
                     setNotice(`⚠️ ${e.message || 'Failed to apply scholarship.'}`);
                   }
@@ -1464,11 +1964,18 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                   try {
                     const amt = Number(payAmount) || 0;
                     const res = await api.recordBranchFeePayment(paymentTarget.id, amt);
+                    setInvoices((prev) =>
+                      prev.map((inv) =>
+                        inv.id === paymentTarget.id
+                          ? { ...inv, ...(res?.invoice || { totalPaid: (inv.totalPaid || 0) + amt }) }
+                          : inv
+                      )
+                    );
+                    invalidateTabs('kpis');
                     setNotice(
                       `✅ Paid ₹${amt} via ${payMode} (Allocated -> Fines: ₹${res.transaction.allocatedToFines}, Tuition: ₹${res.transaction.allocatedToTuition}, Transport: ₹${res.transaction.allocatedToTransport})`
                     );
                     setPaymentTarget(null);
-                    loadDashboard();
                   } catch (e: any) {
                     setNotice(`⚠️ ${e.message || 'Payment failed.'}`);
                   }

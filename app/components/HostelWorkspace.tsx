@@ -5,7 +5,9 @@ import {
   StyleSheet,
   TextInput,
   TouchableOpacity,
-  ActivityIndicator
+  ActivityIndicator,
+  Modal,
+  ScrollView
 } from 'react-native';
 import api from '../services/api';
 import { borderRadius, spacing, shadows } from '../theme/theme';
@@ -40,6 +42,9 @@ export const HostelWorkspace: React.FC<HostelWorkspaceProps> = ({ mode, isParent
   const [allocRoomId, setAllocRoomId] = useState('');
   const [allocBedNo, setAllocBedNo] = useState('1');
   const [allocStudentEmail, setAllocStudentEmail] = useState('');
+  const [editingBlock, setEditingBlock] = useState<{ id: string; blockName: string; genderType: string } | null>(null);
+  const [editingRoom, setEditingRoom] = useState<{ id: string; blockId: string; roomNumber: string; floor: string; capacity: string } | null>(null);
+  const [savingEdit, setSavingEdit] = useState(false);
 
   // Mess Menu Form
   const [messDay, setMessDay] = useState('Wednesday');
@@ -268,9 +273,17 @@ export const HostelWorkspace: React.FC<HostelWorkspaceProps> = ({ mode, isParent
             <Text style={styles.cardTitle}>Visual Block / Room / Bed Occupancy Grid</Text>
             {blocks.map((b) => (
               <View key={b.id} style={styles.blockSection}>
-                <Text style={styles.blockTitle}>
-                  🏢 {b.blockName} ({b.genderType})
-                </Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                  <Text style={[styles.blockTitle, { marginBottom: 0 }]}>
+                    🏢 {b.blockName} ({b.genderType})
+                  </Text>
+                  <TouchableOpacity
+                    style={{ backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderWidth: 1, paddingHorizontal: 10, paddingVertical: 4, borderRadius: 6 }}
+                    onPress={() => setEditingBlock({ id: b.id, blockName: b.blockName || '', genderType: b.genderType || 'BOYS' })}
+                  >
+                    <Text style={{ color: '#1D4ED8', fontSize: 12, fontWeight: '700' }}>✏️ Edit Block</Text>
+                  </TouchableOpacity>
+                </View>
                 <View style={styles.roomsGrid}>
                   {(b.rooms || []).map((r: any) => (
                     <TouchableOpacity
@@ -278,9 +291,25 @@ export const HostelWorkspace: React.FC<HostelWorkspaceProps> = ({ mode, isParent
                       style={[styles.roomCard, allocRoomId === r.id && styles.roomCardSelected]}
                       onPress={() => setAllocRoomId(r.id)}
                     >
-                      <Text style={styles.roomHeader}>
-                        Room {r.roomNumber} (Cap: {r.capacity})
-                      </Text>
+                      <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+                        <Text style={[styles.roomHeader, { marginBottom: 0 }]}>
+                          Room {r.roomNumber} (Cap: {r.capacity})
+                        </Text>
+                        <TouchableOpacity
+                          style={{ backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderWidth: 1, paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}
+                          onPress={() =>
+                            setEditingRoom({
+                              id: r.id,
+                              blockId: r.blockId || b.id,
+                              roomNumber: String(r.roomNumber || ''),
+                              floor: String(r.floor ?? 1),
+                              capacity: String(r.capacity ?? 3)
+                            })
+                          }
+                        >
+                          <Text style={{ color: '#1D4ED8', fontSize: 11, fontWeight: '700' }}>✏️ Edit</Text>
+                        </TouchableOpacity>
+                      </View>
                       <View style={styles.bedsRow}>
                         {Array.from({ length: r.capacity }).map((_, idx) => {
                           const bedNo = idx + 1;
@@ -376,6 +405,19 @@ export const HostelWorkspace: React.FC<HostelWorkspaceProps> = ({ mode, isParent
                   🍳 {m.breakfast} | 🍛 {m.lunch} | ☕ {m.snacks} | 🍽️ {m.dinner}
                 </Text>
               </View>
+              <TouchableOpacity
+                style={{ backgroundColor: '#EFF6FF', borderColor: '#BFDBFE', borderWidth: 1, paddingHorizontal: 10, paddingVertical: 5, borderRadius: 6 }}
+                onPress={() => {
+                  setMessDay(m.dayOfWeek || '');
+                  setBreakfast(m.breakfast || '');
+                  setLunch(m.lunch || '');
+                  setSnacks(m.snacks || '');
+                  setDinner(m.dinner || '');
+                  setNotice(`✏️ Loaded ${m.dayOfWeek} menu into editor above.`);
+                }}
+              >
+                <Text style={{ color: '#1D4ED8', fontSize: 11, fontWeight: '800' }}>✏️ Edit</Text>
+              </TouchableOpacity>
             </View>
           ))}
         </AnimatedHoverCard>
@@ -610,6 +652,172 @@ export const HostelWorkspace: React.FC<HostelWorkspaceProps> = ({ mode, isParent
           )}
         </View>
       )}
+
+      {/* EDIT HOSTEL BLOCK MODAL */}
+      <Modal visible={!!editingBlock} transparent animationType="fade" onRequestClose={() => setEditingBlock(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+          <View style={{ width: '100%', maxWidth: 480, maxHeight: '85%', backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#E2E8F0', backgroundColor: '#F8FAFC' }}>
+              <Text style={{ fontSize: 16, fontWeight: '800', color: '#1E3A8A' }}>Edit Hostel Block</Text>
+              <TouchableOpacity onPress={() => setEditingBlock(null)} style={{ padding: 4 }}>
+                <Text style={{ fontSize: 18, fontWeight: '700', color: '#64748B' }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ padding: 16 }}>
+              <Text style={styles.fieldLabel}>Block Name *</Text>
+              <TextInput
+                style={[styles.input, { outlineStyle: 'none' } as any]}
+                value={editingBlock?.blockName || ''}
+                onChangeText={(t) => setEditingBlock((prev) => (prev ? { ...prev, blockName: t } : prev))}
+                placeholder="e.g. Aryabhatta Boys Block"
+              />
+              <Text style={[styles.fieldLabel, { marginTop: 12 }]}>Hostel Type *</Text>
+              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                {['BOYS', 'GIRLS', 'CO_ED'].map((gt) => (
+                  <TouchableOpacity
+                    key={gt}
+                    style={{
+                      paddingHorizontal: 14,
+                      paddingVertical: 8,
+                      borderRadius: 8,
+                      borderWidth: 1,
+                      borderColor: editingBlock?.genderType === gt ? '#1D4ED8' : '#CBD5E1',
+                      backgroundColor: editingBlock?.genderType === gt ? '#1D4ED8' : '#FFFFFF'
+                    }}
+                    onPress={() => setEditingBlock((prev) => (prev ? { ...prev, genderType: gt } : prev))}
+                  >
+                    <Text style={{ color: editingBlock?.genderType === gt ? '#FFFFFF' : '#334155', fontWeight: '700', fontSize: 12 }}>{gt}</Text>
+                  </TouchableOpacity>
+                ))}
+              </View>
+            </ScrollView>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, padding: 16, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
+              <TouchableOpacity
+                onPress={() => setEditingBlock(null)}
+                style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#FFFFFF' }}
+              >
+                <Text style={{ color: '#475569', fontWeight: '700' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={savingEdit}
+                onPress={async () => {
+                  if (!editingBlock || !editingBlock.blockName.trim()) return;
+                  setSavingEdit(true);
+                  try {
+                    await api.updateHostelBlock(editingBlock.id, {
+                      blockName: editingBlock.blockName.trim(),
+                      genderType: editingBlock.genderType
+                    });
+                    setNotice(`✅ Updated block "${editingBlock.blockName.trim()}".`);
+                    setEditingBlock(null);
+                    await loadData();
+                  } catch (e: any) {
+                    setNotice(`⚠️ ${e?.message || 'Failed to update block'}`);
+                  } finally {
+                    setSavingEdit(false);
+                  }
+                }}
+                style={{ paddingHorizontal: 18, paddingVertical: 10, borderRadius: 8, backgroundColor: '#1D4ED8' }}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{savingEdit ? 'Saving...' : 'Save Changes'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* EDIT HOSTEL ROOM MODAL */}
+      <Modal visible={!!editingRoom} transparent animationType="fade" onRequestClose={() => setEditingRoom(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+          <View style={{ width: '100%', maxWidth: 480, maxHeight: '85%', backgroundColor: '#FFFFFF', borderRadius: 14, borderWidth: 1, borderColor: '#E2E8F0', overflow: 'hidden' }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', padding: 16, borderBottomWidth: 1, borderBottomColor: '#E2E8F0', backgroundColor: '#F8FAFC' }}>
+              <Text style={{ fontSize: 16, fontWeight: '800', color: '#1E3A8A' }}>Edit Hostel Room</Text>
+              <TouchableOpacity onPress={() => setEditingRoom(null)} style={{ padding: 4 }}>
+                <Text style={{ fontSize: 18, fontWeight: '700', color: '#64748B' }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView style={{ padding: 16 }}>
+              <Text style={styles.fieldLabel}>Hostel Block *</Text>
+              <ScrollView horizontal showsHorizontalScrollIndicator={false} style={{ marginBottom: 12 }}>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  {blocks.map((b) => (
+                    <TouchableOpacity
+                      key={b.id}
+                      style={{
+                        paddingHorizontal: 12,
+                        paddingVertical: 7,
+                        borderRadius: 8,
+                        borderWidth: 1,
+                        borderColor: editingRoom?.blockId === b.id ? '#1D4ED8' : '#CBD5E1',
+                        backgroundColor: editingRoom?.blockId === b.id ? '#1D4ED8' : '#FFFFFF'
+                      }}
+                      onPress={() => setEditingRoom((prev) => (prev ? { ...prev, blockId: b.id } : prev))}
+                    >
+                      <Text style={{ color: editingRoom?.blockId === b.id ? '#FFFFFF' : '#334155', fontWeight: '700', fontSize: 12 }}>{b.blockName}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+              </ScrollView>
+              <Text style={styles.fieldLabel}>Room Number *</Text>
+              <TextInput
+                style={[styles.input, { outlineStyle: 'none' } as any]}
+                value={editingRoom?.roomNumber || ''}
+                onChangeText={(t) => setEditingRoom((prev) => (prev ? { ...prev, roomNumber: t } : prev))}
+                placeholder="e.g. A-101"
+              />
+              <Text style={[styles.fieldLabel, { marginTop: 12 }]}>Floor</Text>
+              <TextInput
+                style={[styles.input, { outlineStyle: 'none' } as any]}
+                value={editingRoom?.floor || ''}
+                onChangeText={(t) => setEditingRoom((prev) => (prev ? { ...prev, floor: t } : prev))}
+                keyboardType="numeric"
+                placeholder="1"
+              />
+              <Text style={[styles.fieldLabel, { marginTop: 12 }]}>Bed Capacity *</Text>
+              <TextInput
+                style={[styles.input, { outlineStyle: 'none' } as any]}
+                value={editingRoom?.capacity || ''}
+                onChangeText={(t) => setEditingRoom((prev) => (prev ? { ...prev, capacity: t } : prev))}
+                keyboardType="numeric"
+                placeholder="3"
+              />
+            </ScrollView>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10, padding: 16, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
+              <TouchableOpacity
+                onPress={() => setEditingRoom(null)}
+                style={{ paddingHorizontal: 16, paddingVertical: 10, borderRadius: 8, borderWidth: 1, borderColor: '#CBD5E1', backgroundColor: '#FFFFFF' }}
+              >
+                <Text style={{ color: '#475569', fontWeight: '700' }}>Cancel</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                disabled={savingEdit}
+                onPress={async () => {
+                  if (!editingRoom || !editingRoom.roomNumber.trim()) return;
+                  setSavingEdit(true);
+                  try {
+                    await api.updateHostelRoom(editingRoom.id, {
+                      blockId: editingRoom.blockId,
+                      roomNumber: editingRoom.roomNumber.trim(),
+                      floor: Number(editingRoom.floor) || 1,
+                      capacity: Math.max(1, Number(editingRoom.capacity) || 3)
+                    });
+                    setNotice(`✅ Updated Room ${editingRoom.roomNumber.trim()}.`);
+                    setEditingRoom(null);
+                    await loadData();
+                  } catch (e: any) {
+                    setNotice(`⚠️ ${e?.message || 'Failed to update room'}`);
+                  } finally {
+                    setSavingEdit(false);
+                  }
+                }}
+                style={{ paddingHorizontal: 18, paddingVertical: 10, borderRadius: 8, backgroundColor: '#1D4ED8' }}
+              >
+                <Text style={{ color: '#FFFFFF', fontWeight: '700' }}>{savingEdit ? 'Saving...' : 'Save Changes'}</Text>
+              </TouchableOpacity>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };

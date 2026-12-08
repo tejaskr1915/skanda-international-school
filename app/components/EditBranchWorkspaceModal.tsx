@@ -140,6 +140,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
   const [boards, setBoards] = useState<string[]>(['CBSE']);
   const [customBoard, setCustomBoard] = useState('');
   const [customGrade, setCustomGrade] = useState('');
+  const [customGradeHint, setCustomGradeHint] = useState('');
   const [gradeRows, setGradeRows] = useState<GradeConfigRow[]>([]);
 
   // Defaults bar for Grade Table
@@ -339,23 +340,26 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
   const addCustomGrade = () => {
     const val = customGrade.trim();
     if (!val) return;
-    if (!gradeRows.some((r) => r.gradeName.toLowerCase() === val.toLowerCase())) {
-      const cat = institutionType === 'PU_COLLEGE' || institutionType === 'DEGREE_COLLEGE' ? 'COLLEGE' : 'SCHOOL';
-      setGradeRows((prev) => [
-        ...prev,
-        {
-          gradeName: val,
-          category: cat,
-          sectionsText: defSections,
-          maxIntake: defIntake,
-          medium: defMedium,
-          tuitionFee: defTuition,
-          admissionFee: defAdmission,
-          transportFee: defTransport,
-          libraryFee: defLibrary,
-        },
-      ]);
+    if (gradeRows.some((r) => r.gradeName.toLowerCase() === val.toLowerCase())) {
+      setCustomGradeHint(`"${val}" is already added.`);
+      return;
     }
+    setCustomGradeHint('');
+    const cat = institutionType === 'PU_COLLEGE' || institutionType === 'DEGREE_COLLEGE' ? 'COLLEGE' : 'SCHOOL';
+    setGradeRows((prev) => [
+      ...prev,
+      {
+        gradeName: val,
+        category: cat,
+        sectionsText: defSections,
+        maxIntake: defIntake,
+        medium: defMedium,
+        tuitionFee: defTuition,
+        admissionFee: defAdmission,
+        transportFee: defTransport,
+        libraryFee: defLibrary,
+      },
+    ]);
     setCustomGrade('');
   };
 
@@ -532,7 +536,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
           {/* Tab Navigation Bar */}
           <View style={styles.tabBar}>
             {[
-              { key: 'IDENTITY' as TabKey, label: '1. Identity, Leadership & Contact' },
+              { key: 'IDENTITY' as TabKey, label: '1. Identity & Contact' },
               { key: 'ACADEMICS' as TabKey, label: '2. Boards, Courses & Grade Structure' },
               { key: 'OPERATIONS' as TabKey, label: '3. Operational, Fee & Portal Setup' },
             ].map((t) => {
@@ -636,55 +640,6 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                         value={activeAcademicYear}
                         onChangeText={setActiveAcademicYear}
                         placeholder="2026-2027"
-                        autoComplete="off"
-                      />
-                    </View>
-                  </View>
-                </View>
-
-                <View style={styles.sectionBox}>
-                  <Text style={styles.sectionTitle}>Campus Leadership / Principal (Optional)</Text>
-                  <View style={styles.row2}>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Principal / Campus Head Name</Text>
-                      <TextInput
-                        style={[styles.input, webInputReset]}
-                        value={principalName}
-                        onChangeText={setPrincipalName}
-                        placeholder="Optional"
-                        autoComplete="off"
-                      />
-                    </View>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Designation</Text>
-                      <TextInput
-                        style={[styles.input, webInputReset]}
-                        value={principalDesignation}
-                        onChangeText={setPrincipalDesignation}
-                        placeholder="Principal / Dean"
-                        autoComplete="off"
-                      />
-                    </View>
-                  </View>
-                  <View style={[styles.row2, { marginTop: 10 }]}>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Principal Email</Text>
-                      <TextInput
-                        style={[styles.input, webInputReset]}
-                        value={principalEmail}
-                        onChangeText={setPrincipalEmail}
-                        placeholder="principal@skanda.edu.in"
-                        autoCapitalize="none"
-                        autoComplete="off"
-                      />
-                    </View>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Principal Phone</Text>
-                      <TextInput
-                        style={[styles.input, webInputReset]}
-                        value={principalPhone}
-                        onChangeText={setPrincipalPhone}
-                        placeholder="+91 ..."
                         autoComplete="off"
                       />
                     </View>
@@ -849,18 +804,29 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
 
                   <Text style={styles.subLabel}>PU & Degree College Programmes</Text>
                   <View style={[styles.chipRow, { marginBottom: 12 }]}>
-                    {COLLEGE_PROGRAMS.map((p) => {
-                      const active = gradeRows.some((r) => r.gradeName === p);
-                      return (
-                        <Pressable
-                          key={p}
-                          onPress={() => toggleGrade(p, 'COLLEGE')}
-                          style={[styles.miniChip, active && styles.miniChipActive]}
-                        >
-                          <Text style={[styles.miniChipText, active && styles.miniChipTextActive]}>{p}</Text>
-                        </Pressable>
-                      );
-                    })}
+                    {(() => {
+                      const schoolLower = new Set(SCHOOL_GRADES.map((g) => g.toLowerCase()));
+                      const merged: string[] = [];
+                      const seen = new Set<string>();
+                      for (const item of [...COLLEGE_PROGRAMS, ...gradeRows.map((r) => r.gradeName)]) {
+                        const key = item.trim().toLowerCase();
+                        if (!key || schoolLower.has(key) || seen.has(key)) continue;
+                        seen.add(key);
+                        merged.push(item.trim());
+                      }
+                      return merged.map((p) => {
+                        const active = gradeRows.some((r) => r.gradeName.toLowerCase() === p.toLowerCase());
+                        return (
+                          <Pressable
+                            key={p}
+                            onPress={() => toggleGrade(p, 'COLLEGE')}
+                            style={[styles.miniChip, active && styles.miniChipActive]}
+                          >
+                            <Text style={[styles.miniChipText, active && styles.miniChipTextActive]}>{p}</Text>
+                          </Pressable>
+                        );
+                      });
+                    })()}
                   </View>
 
                   <View style={[styles.row2, { alignItems: 'center' }]}>
@@ -868,12 +834,19 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                       style={[styles.input, webInputReset, { flex: 1 }]}
                       placeholder="Add custom grade / stream (e.g., B.Sc Data Science)"
                       value={customGrade}
-                      onChangeText={setCustomGrade}
+                      onChangeText={(t) => {
+                        setCustomGrade(t);
+                        if (customGradeHint) setCustomGradeHint('');
+                      }}
+                      onSubmitEditing={addCustomGrade}
                     />
                     <Pressable onPress={addCustomGrade} style={styles.secondaryBtn}>
                       <Text style={styles.secondaryBtnText}>+ Add Grade/Course</Text>
                     </Pressable>
                   </View>
+                  {customGradeHint ? (
+                    <Text style={{ fontSize: 11, color: '#D97706', fontWeight: '600', marginTop: 4 }}>{customGradeHint}</Text>
+                  ) : null}
                 </View>
 
                 {/* Apply Defaults Bar + Dynamic Grade-by-Grade Configuration Table */}

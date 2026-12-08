@@ -27,6 +27,7 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
 
   // PTM State
   const [events, setEvents] = useState<any[]>([]);
+  const [editingPtmId, setEditingPtmId] = useState<string | null>(null);
   const [ptmTitle, setPtmTitle] = useState('');
   const [ptmDate, setPtmDate] = useState('2026-12-10');
   const [ptmStart, setPtmStart] = useState('10:00');
@@ -34,6 +35,7 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
 
   // DLT Campaigns State
   const [templates, setTemplates] = useState<any[]>([]);
+  const [editingTplId, setEditingTplId] = useState<string | null>(null);
   const [logs, setLogs] = useState<any[]>([]);
   const [selectedTplId, setSelectedTplId] = useState('');
   const [varInputs, setVarInputs] = useState<Record<string, string>>({});
@@ -82,15 +84,28 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
       return;
     }
     try {
-      await api.createPtmEvent({
-        title: ptmTitle.trim(),
-        eventDate: ptmDate.trim(),
-        startTime: ptmStart.trim(),
-        endTime: ptmEnd.trim(),
-        slotMinutes: 10,
-        meetingMode: 'IN_PERSON'
-      });
-      setNotice('✅ PTM Event created & 10-minute non-overlapping slots generated.');
+      if (editingPtmId) {
+        await api.updatePtmEvent(editingPtmId, {
+          title: ptmTitle.trim(),
+          eventDate: ptmDate.trim(),
+          startTime: ptmStart.trim(),
+          endTime: ptmEnd.trim(),
+          slotMinutes: 10,
+          meetingMode: 'IN_PERSON'
+        });
+        setNotice('✅ PTM Event updated.');
+        setEditingPtmId(null);
+      } else {
+        await api.createPtmEvent({
+          title: ptmTitle.trim(),
+          eventDate: ptmDate.trim(),
+          startTime: ptmStart.trim(),
+          endTime: ptmEnd.trim(),
+          slotMinutes: 10,
+          meetingMode: 'IN_PERSON'
+        });
+        setNotice('✅ PTM Event created & 10-minute non-overlapping slots generated.');
+      }
       setPtmTitle('');
       loadData();
     } catch (e: any) {
@@ -183,9 +198,22 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
                 <TextInput style={styles.input} placeholder="Start (HH:MM)" value={ptmStart} onChangeText={setPtmStart} />
                 <TextInput style={styles.input} placeholder="End (HH:MM)" value={ptmEnd} onChangeText={setPtmEnd} />
               </View>
-              <AnimatedButton style={styles.primaryBtn} onPress={handleCreatePtm}>
-                <Text style={styles.primaryBtnText}>Publish & Generate 10-Min Slots</Text>
-              </AnimatedButton>
+              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                <AnimatedButton style={styles.primaryBtn} onPress={handleCreatePtm}>
+                  <Text style={styles.primaryBtnText}>{editingPtmId ? 'Update PTM Event' : 'Publish & Generate 10-Min Slots'}</Text>
+                </AnimatedButton>
+                {editingPtmId && (
+                  <TouchableOpacity
+                    style={styles.chip}
+                    onPress={() => {
+                      setEditingPtmId(null);
+                      setPtmTitle('');
+                    }}
+                  >
+                    <Text style={styles.chipText}>Cancel Edit</Text>
+                  </TouchableOpacity>
+                )}
+              </View>
             </AnimatedHoverCard>
           )}
 
@@ -193,9 +221,25 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
             <Text style={styles.cardTitle}>Available & Booked 10-Minute PTM Slots</Text>
             {events.map((ev) => (
               <View key={ev.id} style={styles.eventBlock}>
-                <Text style={styles.itemTitle}>
-                  {ev.title} — {ev.eventDate} ({ev.startTime} - {ev.endTime})
-                </Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <Text style={[styles.itemTitle, { flex: 1 }]}>
+                    {ev.title} — {ev.eventDate} ({ev.startTime} - {ev.endTime})
+                  </Text>
+                  {(mode === 'admin' || mode === 'teacher') && (
+                    <TouchableOpacity
+                      style={[styles.chip, { paddingVertical: 4 }]}
+                      onPress={() => {
+                        setEditingPtmId(ev.id);
+                        setPtmTitle(ev.title || '');
+                        setPtmDate(ev.eventDate || '');
+                        setPtmStart(ev.startTime || '');
+                        setPtmEnd(ev.endTime || '');
+                      }}
+                    >
+                      <Text style={styles.chipText}>✏️ Edit</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
                 <Text style={styles.itemSub}>
                   Teacher: {ev.teacher?.fullName || 'Faculty'} • Mode: {ev.meetingMode}
                 </Text>
@@ -296,25 +340,66 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
               value={newBody}
               onChangeText={setNewBody}
             />
-            <AnimatedButton
-              style={styles.primaryBtn}
-              onPress={async () => {
-                if (!newTplId.trim() || !newBody.trim()) return;
-                await api.createDltTemplate({
-                  templateId: newTplId,
-                  senderId: newSenderId,
-                  channel: newChannel,
-                  eventTrigger: newTrigger,
-                  bodyWithPlaceholders: newBody
-                });
-                setNewTplId('');
-                setNewBody('');
-                setNotice('✅ DLT Template registered.');
-                loadData();
-              }}
-            >
-              <Text style={styles.primaryBtnText}>Save DLT Template</Text>
-            </AnimatedButton>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <AnimatedButton
+                style={styles.primaryBtn}
+                onPress={async () => {
+                  if (!newTplId.trim() || !newBody.trim()) return;
+                  if (editingTplId) {
+                    await api.updateDltTemplate(editingTplId, {
+                      templateId: newTplId,
+                      senderId: newSenderId,
+                      channel: newChannel,
+                      eventTrigger: newTrigger,
+                      bodyWithPlaceholders: newBody
+                    });
+                    setEditingTplId(null);
+                    setNotice('✅ DLT Template updated.');
+                  } else {
+                    await api.createDltTemplate({
+                      templateId: newTplId,
+                      senderId: newSenderId,
+                      channel: newChannel,
+                      eventTrigger: newTrigger,
+                      bodyWithPlaceholders: newBody
+                    });
+                    setNotice('✅ DLT Template registered.');
+                  }
+                  setNewTplId('');
+                  setNewBody('');
+                  loadData();
+                }}
+              >
+                <Text style={styles.primaryBtnText}>{editingTplId ? 'Update DLT Template' : 'Save DLT Template'}</Text>
+              </AnimatedButton>
+              {editingTplId && (
+                <TouchableOpacity
+                  style={styles.chip}
+                  onPress={() => {
+                    setEditingTplId(null);
+                    setNewTplId('');
+                    setNewBody('');
+                  }}
+                >
+                  <Text style={styles.chipText}>Cancel Edit</Text>
+                </TouchableOpacity>
+              )}
+              {activeTemplate && (
+                <TouchableOpacity
+                  style={styles.chip}
+                  onPress={() => {
+                    setEditingTplId(activeTemplate.id);
+                    setNewTplId(activeTemplate.templateId || '');
+                    setNewSenderId(activeTemplate.senderId || 'SKANDA');
+                    setNewChannel((activeTemplate.channel as 'SMS' | 'WHATSAPP') || 'SMS');
+                    setNewTrigger(activeTemplate.eventTrigger || 'ABSENCE');
+                    setNewBody(activeTemplate.bodyWithPlaceholders || '');
+                  }}
+                >
+                  <Text style={styles.chipText}>✏️ Edit Selected Template</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           </AnimatedHoverCard>
 
           {logs.length > 0 && (

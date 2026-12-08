@@ -66,6 +66,47 @@ router.post('/blocks', requireRole(...WARDEN_ROLES), async (req, res) => {
   }
 });
 
+router.put('/blocks/:id', requireRole(...WARDEN_ROLES), async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const { id } = req.params;
+    const { blockName, genderType } = req.body;
+    if (!blockName || !String(blockName).trim()) {
+      return res.status(400).json({ success: false, message: 'blockName is required.' });
+    }
+    const existing = await prisma.hostelBlock.findFirst({ where: { id, branchId } });
+    if (!existing) return res.status(404).json({ success: false, message: 'Hostel block not found in this branch.' });
+
+    const block = await prisma.hostelBlock.update({
+      where: { id },
+      data: {
+        blockName: String(blockName).trim(),
+        genderType: ['BOYS', 'GIRLS', 'CO_ED'].includes(String(genderType).toUpperCase())
+          ? String(genderType).toUpperCase()
+          : existing.genderType
+      }
+    });
+    try {
+      if (prisma.auditLog) {
+        await prisma.auditLog.create({
+          data: {
+            branchId,
+            actorId: req.portalUser?.id || 'ADMIN',
+            actorName: req.portalUser?.fullName || 'Branch Admin',
+            actorRole: req.portalUser?.role || 'ADMIN',
+            module: 'HOSTEL',
+            action: `Updated Hostel Block ${block.blockName} (${block.genderType})`,
+            status: 'UPDATED'
+          }
+        });
+      }
+    } catch (_) {}
+    res.json({ success: true, block });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 router.post('/rooms', requireRole(...WARDEN_ROLES), async (req, res) => {
   try {
     const branchId = await resolveBranchId(req);
@@ -75,6 +116,52 @@ router.post('/rooms', requireRole(...WARDEN_ROLES), async (req, res) => {
       data: { branchId, blockId, roomNumber: roomNumber.trim(), floor: Number(floor) || 1, capacity: Number(capacity) || 3 }
     });
     res.status(201).json({ success: true, room });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
+router.put('/rooms/:id', requireRole(...WARDEN_ROLES), async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const { id } = req.params;
+    const { blockId, roomNumber, floor, capacity } = req.body;
+    if (!roomNumber || !String(roomNumber).trim()) {
+      return res.status(400).json({ success: false, message: 'roomNumber is required.' });
+    }
+    const existing = await prisma.hostelRoom.findFirst({ where: { id, branchId } });
+    if (!existing) return res.status(404).json({ success: false, message: 'Hostel room not found in this branch.' });
+
+    const targetBlockId = blockId || existing.blockId;
+    const validBlock = await prisma.hostelBlock.findFirst({ where: { id: targetBlockId, branchId } });
+    if (!validBlock) return res.status(400).json({ success: false, message: 'Selected hostel block not found in this branch.' });
+
+    const parsedCap = Math.max(1, Number(capacity) || existing.capacity);
+    const room = await prisma.hostelRoom.update({
+      where: { id },
+      data: {
+        blockId: targetBlockId,
+        roomNumber: String(roomNumber).trim(),
+        floor: Number(floor) || 1,
+        capacity: parsedCap
+      }
+    });
+    try {
+      if (prisma.auditLog) {
+        await prisma.auditLog.create({
+          data: {
+            branchId,
+            actorId: req.portalUser?.id || 'ADMIN',
+            actorName: req.portalUser?.fullName || 'Branch Admin',
+            actorRole: req.portalUser?.role || 'ADMIN',
+            module: 'HOSTEL',
+            action: `Updated Hostel Room ${room.roomNumber} (Block: ${validBlock.blockName}, Cap: ${room.capacity})`,
+            status: 'UPDATED'
+          }
+        });
+      }
+    } catch (_) {}
+    res.json({ success: true, room });
   } catch (err) {
     res.status(500).json({ success: false, message: err.message });
   }

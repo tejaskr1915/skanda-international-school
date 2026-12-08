@@ -131,6 +131,28 @@ router.post('/visitors/verify-otp', async (req, res) => {
   }
 });
 
+router.put('/visitors/:id', async (req, res) => {
+  try {
+    const { visitorName, visitorPhone, purpose, hostStudentAdmissionNo, otpVerified } = req.body || {};
+    if (!visitorName || !visitorPhone || !purpose) {
+      return res.status(400).json({ success: false, message: 'visitorName, visitorPhone, and purpose are required.' });
+    }
+    const updated = await prisma.hostelVisitorLog.update({
+      where: { id: req.params.id },
+      data: {
+        visitorName: String(visitorName).trim(),
+        visitorPhone: String(visitorPhone).trim(),
+        purpose: String(purpose).trim(),
+        ...(hostStudentAdmissionNo !== undefined ? { hostStudentAdmissionNo: hostStudentAdmissionNo?.trim() || null } : {}),
+        ...(otpVerified !== undefined ? { otpVerified: Boolean(otpVerified) } : {})
+      }
+    });
+    res.json({ success: true, visitorLog: updated });
+  } catch (err) {
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 router.post('/visitors/:id/checkout', async (req, res) => {
   try {
     const updated = await prisma.hostelVisitorLog.update({

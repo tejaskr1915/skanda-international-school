@@ -278,6 +278,55 @@ router.post('/routes', requireRole(...MANAGER_ROLES), async (req, res) => {
   }
 });
 
+router.put('/routes/:id', requireRole(...MANAGER_ROLES), async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const existing = await prisma.transportRoute.findFirst({ where: { id: req.params.id, branchId } });
+    if (!existing) return res.status(404).json({ success: false, message: 'Transport route not found in this branch.' });
+    const { vehicleId, routeCode, routeName, stops } = req.body || {};
+    if (!routeCode || !routeName) {
+      return res.status(400).json({ success: false, message: 'routeCode and routeName are required.' });
+    }
+    const targetVehicleId = vehicleId || existing.vehicleId;
+    const vehicle = await prisma.transportVehicle.findFirst({ where: { id: targetVehicleId, branchId } });
+    if (!vehicle) return res.status(404).json({ success: false, message: 'Vehicle not found in branch.' });
+
+    const route = await prisma.$transaction(async (tx) => {
+      if (Array.isArray(stops)) {
+        await tx.routeStop.deleteMany({ where: { routeId: existing.id } });
+      }
+      return tx.transportRoute.update({
+        where: { id: existing.id },
+        data: {
+          vehicleId: targetVehicleId,
+          routeCode: String(routeCode).trim().toUpperCase(),
+          routeName: String(routeName).trim(),
+          ...(Array.isArray(stops) && stops.length > 0
+            ? {
+                stops: {
+                  create: stops.map((s, idx) => ({
+                    sequenceOrder: Number(s.sequenceOrder) || idx + 1,
+                    stopName: String(s.stopName || '').trim(),
+                    lat: Number(s.lat) || 0,
+                    lng: Number(s.lng) || 0,
+                    scheduledTime: String(s.scheduledTime || '08:00').trim()
+                  }))
+                }
+              }
+            : {})
+        },
+        include: { vehicle: true, stops: { orderBy: { sequenceOrder: 'asc' } } }
+      });
+    });
+    res.json({ success: true, route });
+  } catch (err) {
+    if (err.code === 'P2002') {
+      return res.status(409).json({ success: false, message: 'Route code already exists in this branch.' });
+    }
+    res.status(500).json({ success: false, message: err.message });
+  }
+});
+
 router.delete('/routes/:id', requireRole(...MANAGER_ROLES), async (req, res) => {
   try {
     const branchId = await resolveBranchId(req);

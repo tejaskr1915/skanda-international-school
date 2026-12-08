@@ -73,7 +73,8 @@ app.use(cors({
   origin: true,
   credentials: true,
   methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
-  allowedHeaders: ['Content-Type', 'Authorization', 'x-setup-token', 'x-branch-id']
+  allowedHeaders: ['Content-Type', 'Authorization', 'x-setup-token', 'x-branch-id'],
+  maxAge: 86400
 }));
 app.use(express.json({ limit: '15mb' }));
 app.use(express.urlencoded({ extended: true, limit: '15mb' }));
@@ -87,6 +88,15 @@ const distPath = path.join(__dirname, '../../dist');
 if (fs.existsSync(distPath)) {
   app.use(express.static(distPath));
 }
+
+// Prevent stale 304 browser caching on authenticated admin/super-admin GET endpoints
+app.use(['/api/branch-admin', '/api/admin', '/api/super-admin'], (req, res, next) => {
+  if (req.method === 'GET') {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    res.setHeader('Pragma', 'no-cache');
+  }
+  next();
+});
 
 // API Routes
 app.use('/api/auth', authRoutes);

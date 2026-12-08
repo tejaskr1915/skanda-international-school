@@ -770,7 +770,7 @@ router.post('/verify/confirm-otp', async (req, res) => {
       data: updateUserData
     });
 
-    const token = jwt.sign({ userId: updatedUser.id, mobile: updatedUser.mobile }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ userId: updatedUser.id, mobile: updatedUser.mobile }, JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '35m' });
 
     const existingDraft = !forceNew ? (user.applications || []).find((a) => a.status === 'DRAFT') : null;
     if (existingDraft) {

@@ -6,6 +6,18 @@ const prisma = require('../db');
 const { JWT_SECRET } = require('../middleware/auth');
 const { sendOtpViaWhatsApp } = require('../services/whatsappService');
 
+const JWT_EXPIRES_IN = process.env.JWT_EXPIRES_IN || '35m';
+
+function getExpiresInSeconds(val) {
+  const str = String(val || '35m').trim();
+  const num = parseInt(str, 10);
+  if (isNaN(num)) return 2100;
+  if (str.endsWith('h')) return num * 3600;
+  if (str.endsWith('d')) return num * 86400;
+  if (str.endsWith('s')) return num;
+  return num * 60;
+}
+
 // Helper to generate next unique application number (collision-safe after deletions)
 async function generateApplicationNumber() {
   const currentYear = '2026';
@@ -133,7 +145,7 @@ router.post('/register-step1', async (req, res) => {
     });
 
     const application = newUser.applications[0];
-    const token = jwt.sign({ userId: newUser.id, mobile: newUser.mobile }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ userId: newUser.id, mobile: newUser.mobile }, JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '35m' });
 
     return res.status(201).json({
       success: true,
@@ -276,7 +288,7 @@ router.post('/verify-otp', async (req, res) => {
       });
     }
 
-    const token = jwt.sign({ userId: updatedUser.id, mobile: updatedUser.mobile }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ userId: updatedUser.id, mobile: updatedUser.mobile }, JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '35m' });
 
     return res.json({
       success: true,
@@ -350,7 +362,7 @@ router.post('/login-password', async (req, res) => {
       });
     }
 
-    const token = jwt.sign({ userId: user.id, mobile: user.mobile }, JWT_SECRET, { expiresIn: '7d' });
+    const token = jwt.sign({ userId: user.id, mobile: user.mobile }, JWT_SECRET, { expiresIn: process.env.JWT_EXPIRES_IN || '35m' });
 
     return res.json({
       success: true,
@@ -369,6 +381,52 @@ router.post('/login-password', async (req, res) => {
   } catch (error) {
     console.error('Error in login-password:', error);
     return res.status(500).json({ success: false, message: 'Login failed due to a server error.', error: error.message });
+  }
+});
+
+/**
+ * POST /api/auth/refresh
+ * Refreshes an active Portal or Applicant JWT before it expires (35m lifetime).
+ */
+router.post('/refresh', async (req, res) => {
+  try {
+    const authHeader = req.headers.authorization;
+    if (!authHeader || !authHeader.startsWith('Bearer ')) {
+      return res.status(401).json({ success: false, message: 'Authorization Bearer token is required.' });
+    }
+    const currentToken = authHeader.split(' ')[1];
+    const secret = process.env.JWT_SECRET || JWT_SECRET;
+    const decoded = jwt.verify(currentToken, secret);
+
+    if (decoded.portalUserId) {
+      const user = await prisma.user.findUnique({ where: { id: decoded.portalUserId } });
+      if (!user || !user.isActive) {
+        return res.status(401).json({ success: false, message: 'User account inactive or not found.' });
+      }
+    } else if (decoded.userId) {
+      const applicant = await prisma.applicantUser.findUnique({ where: { id: decoded.userId } });
+      if (!applicant) {
+        const appRecord = decoded.applicationId
+          ? await prisma.application.findUnique({ where: { id: decoded.applicationId } })
+          : null;
+        if (!appRecord) {
+          return res.status(401).json({ success: false, message: 'Applicant session not found.' });
+        }
+      }
+    } else {
+      return res.status(401).json({ success: false, message: 'Invalid token payload.' });
+    }
+
+    const { iat, exp, ...payload } = decoded;
+    const expiresIn = process.env.JWT_EXPIRES_IN || JWT_EXPIRES_IN || '35m';
+    const newToken = jwt.sign(payload, secret, { expiresIn });
+    return res.json({
+      success: true,
+      token: newToken,
+      expiresInSeconds: getExpiresInSeconds(expiresIn)
+    });
+  } catch (error) {
+    return res.status(401).json({ success: false, message: 'Invalid or expired token.' });
   }
 });
 

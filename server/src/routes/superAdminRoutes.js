@@ -568,7 +568,7 @@ router.put('/branches/:id', async (req, res) => {
 router.get('/branches/:id/config', async (req, res) => {
   try {
     const branchId = req.params.id;
-    const [branch, syllabi, gradesOrCourses, subjects, feeStructures, academicYears, assignedAdmins] = await Promise.all([
+    const [branch, syllabi, gradesOrCourses, subjects, feeStructures, academicYears, branchStaff, studentCount] = await Promise.all([
       prisma.branch.findUnique({ where: { id: branchId } }),
       prisma.branchSyllabus.findMany({ where: { branchId } }),
       prisma.branchGradeOrCourse.findMany({ where: { branchId } }),
@@ -576,14 +576,40 @@ router.get('/branches/:id/config', async (req, res) => {
       prisma.branchFeeStructure.findMany({ where: { branchId } }),
       prisma.academicYear.findMany({ where: { branchId } }),
       prisma.user.findMany({
-        where: { branchId, role: 'ADMIN' },
-        select: { id: true, fullName: true, email: true, mobile: true, role: true, isActive: true }
-      })
+        where: { branchId, role: { notIn: ['STUDENT', 'PARENT', 'SUPER_ADMIN'] } },
+        select: { id: true, fullName: true, email: true, mobile: true, role: true, department: true, isActive: true },
+        orderBy: { createdAt: 'desc' }
+      }),
+      prisma.studentProfile.count({ where: { branchId } })
     ]);
     if (!branch) return res.status(404).json({ success: false, message: 'Branch not found.' });
+
+    const branchAdmins = branchStaff.filter((u) => u.role === 'ADMIN' || u.role === 'BRANCH_ADMIN');
+    const teachers = branchStaff.filter((u) => u.role === 'TEACHER');
+    const ac = (branch.academicConfig && typeof branch.academicConfig === 'object') ? branch.academicConfig : {};
+    const bellSchedule = Array.isArray(ac.bellSchedule)
+      ? ac.bellSchedule
+      : Array.isArray(ac.periods)
+      ? ac.periods
+      : [];
+
     return res.json({
       success: true,
-      config: { branch, syllabi, gradesOrCourses, subjects, feeStructures, academicYears, assignedAdmins }
+      config: {
+        branch,
+        syllabi,
+        gradesOrCourses,
+        subjects,
+        feeStructures,
+        academicYears,
+        assignedAdmins: branchAdmins,
+        branchAdmins,
+        teachers,
+        users: branchStaff,
+        staffCount: branchStaff.length,
+        studentCount,
+        bellSchedule
+      }
     });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to load branch config.' });

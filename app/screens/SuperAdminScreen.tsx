@@ -451,19 +451,18 @@ export const SuperAdminScreen: React.FC<{
         }
         navigateTo(`/super-admin/${SUPER_TAB_TO_SLUG[tab] || 'dashboard'}`);
       }}
-      branches={branches}
-      activeBranchId={selectedBranchId}
-      onSwitchBranch={handleSelectBranch}
       topBarExtra={
-        <TouchableOpacity
-          style={[styles.newBranchBtn, { backgroundColor: '#1E3A8A' }]}
-          onPress={() => {
-            if (selectedBranchId) switchBranch(selectedBranchId);
-            navigateTo('/branch-admin');
-          }}
-        >
-          <Text style={styles.newBranchBtnText}>Open Branch Admin ➜</Text>
-        </TouchableOpacity>
+        superTab === 'Branches' && branchDrilldownId ? (
+          <TouchableOpacity
+            style={[styles.newBranchBtn, { backgroundColor: '#1E3A8A' }]}
+            onPress={() => {
+              if (selectedBranchId) switchBranch(selectedBranchId);
+              navigateTo('/branch-admin');
+            }}
+          >
+            <Text style={styles.newBranchBtnText}>Open Branch Admin ➜</Text>
+          </TouchableOpacity>
+        ) : undefined
       }
     >
       {!!notice && (

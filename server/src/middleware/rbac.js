@@ -66,6 +66,19 @@ function requireModulePermission(moduleName, action = 'read') {
   };
 }
 
+function enforceBranchScope(req, res, next) {
+  if (!req.portalUser) return res.status(401).json({ success: false, message: 'Unauthorized.' });
+  if (req.portalUser.role === 'SUPER_ADMIN') return next();
+  const explicitBranch = req.headers['x-branch-id'] || req.query.branchId || req.body?.branchId;
+  if (explicitBranch && String(explicitBranch) !== String(req.portalUser.branchId)) {
+    return res.status(403).json({
+      success: false,
+      message: 'Access denied: Cross-branch access is not permitted for your role.'
+    });
+  }
+  return next();
+}
+
 async function resolveBranchId(req) {
   if (req.portalUser.role === 'SUPER_ADMIN') {
     const requested = req.headers['x-branch-id'] || req.query.branchId || req.body?.branchId;
@@ -89,6 +102,7 @@ module.exports = {
   portalAuthMiddleware,
   requireRole,
   requireModulePermission,
+  enforceBranchScope,
   resolveBranchId,
   getCurrentAcademicYearId
 };

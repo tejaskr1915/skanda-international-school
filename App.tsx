@@ -1,7 +1,14 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, SafeAreaView, StatusBar, Platform, ActivityIndicator } from 'react-native';
 import { AuthProvider, useAuth } from './app/context/AuthContext';
-import api from './app/services/api';
+import api, {
+  getToken,
+  isTokenDueForRefresh,
+  refreshJwtToken,
+  registerSessionExpiredHandler,
+  startTokenAutoRefresh,
+  stopTokenAutoRefresh
+} from './app/services/api';
 import { SetupSuperAdminScreen } from './app/screens/SetupSuperAdminScreen';
 import { HomeScreen } from './app/screens/HomeScreen';
 import { GalleryScreen } from './app/screens/GalleryScreen';
@@ -26,6 +33,29 @@ import { colors } from './app/theme/theme';
 const MainNavigator: React.FC = () => {
   const { currentRoute, application, user, portalUser, isAuthHydrated, navigateTo } = useAuth();
   const [hasSuperAdmin, setHasSuperAdmin] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    registerSessionExpiredHandler(() => {
+      navigateTo('/login', { replace: true });
+    });
+
+    let mounted = true;
+    (async () => {
+      const token = await getToken();
+      if (!mounted || !token) return;
+      if (await isTokenDueForRefresh()) {
+        await refreshJwtToken();
+      }
+      if (mounted) {
+        startTokenAutoRefresh();
+      }
+    })();
+
+    return () => {
+      mounted = false;
+      stopTokenAutoRefresh();
+    };
+  }, []);
 
   useEffect(() => {
     api

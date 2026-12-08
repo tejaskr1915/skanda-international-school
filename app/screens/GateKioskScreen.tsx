@@ -5,7 +5,8 @@ import {
   StyleSheet,
   ScrollView,
   TextInput,
-  TouchableOpacity
+  TouchableOpacity,
+  Modal
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
@@ -31,6 +32,7 @@ export const GateKioskScreen: React.FC = () => {
   // QR Scanner
   const [qrInput, setQrInput] = useState('');
   const [scanResult, setScanResult] = useState<any>(null);
+  const [editingVisitor, setEditingVisitor] = useState<any>(null);
 
   const loadKiosk = async (branchIdOverride?: string) => {
     try {
@@ -226,22 +228,98 @@ export const GateKioskScreen: React.FC = () => {
                     {v.checkedOutAt ? new Date(v.checkedOutAt).toLocaleTimeString() : 'Active'}
                   </Text>
                 </View>
-                {v.otpVerified && !v.checkedOutAt && (
-                  <AnimatedButton
+                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                  <TouchableOpacity
                     style={styles.outlineBtn}
-                    onPress={async () => {
-                      await api.checkoutVisitor(v.id);
-                      loadKiosk(selectedBranchId);
-                    }}
+                    onPress={() =>
+                      setEditingVisitor({
+                        id: v.id,
+                        visitorName: v.visitorName || '',
+                        visitorPhone: v.visitorPhone || '',
+                        purpose: v.purpose || '',
+                        hostStudentAdmissionNo: v.hostStudentAdmissionNo || '',
+                        otpVerified: Boolean(v.otpVerified)
+                      })
+                    }
                   >
-                    <Text style={styles.outlineBtnText}>Check Out</Text>
-                  </AnimatedButton>
-                )}
+                    <Text style={styles.outlineBtnText}>✏️ Edit</Text>
+                  </TouchableOpacity>
+                  {v.otpVerified && !v.checkedOutAt && (
+                    <AnimatedButton
+                      style={styles.outlineBtn}
+                      onPress={async () => {
+                        await api.checkoutVisitor(v.id);
+                        loadKiosk(selectedBranchId);
+                      }}
+                    >
+                      <Text style={styles.outlineBtnText}>Check Out</Text>
+                    </AnimatedButton>
+                  )}
+                </View>
               </View>
             ))}
           </AnimatedHoverCard>
         </View>
       </ScrollView>
+
+      <Modal visible={Boolean(editingVisitor)} transparent animationType="fade" onRequestClose={() => setEditingVisitor(null)}>
+        <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
+          <View style={{ width: '100%', maxWidth: 460, maxHeight: '85%', backgroundColor: '#FFFFFF', borderRadius: 14, padding: 18, gap: 10 }}>
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+              <Text style={styles.cardTitle}>✏️ Edit Visitor Log</Text>
+              <TouchableOpacity onPress={() => setEditingVisitor(null)}>
+                <Text style={{ fontSize: 18, fontWeight: '700', color: '#64748B' }}>✕</Text>
+              </TouchableOpacity>
+            </View>
+            <ScrollView contentContainerStyle={{ gap: 8 }}>
+              <TextInput
+                style={[styles.input, { outlineStyle: 'none' } as any]}
+                value={editingVisitor?.visitorName || ''}
+                onChangeText={(t) => setEditingVisitor((p: any) => (p ? { ...p, visitorName: t } : p))}
+                placeholder="Visitor Name *"
+              />
+              <TextInput
+                style={[styles.input, { outlineStyle: 'none' } as any]}
+                value={editingVisitor?.visitorPhone || ''}
+                onChangeText={(t) => setEditingVisitor((p: any) => (p ? { ...p, visitorPhone: t } : p))}
+                placeholder="Phone *"
+              />
+              <TextInput
+                style={[styles.input, { outlineStyle: 'none' } as any]}
+                value={editingVisitor?.purpose || ''}
+                onChangeText={(t) => setEditingVisitor((p: any) => (p ? { ...p, purpose: t } : p))}
+                placeholder="Purpose of Visit *"
+              />
+              <TextInput
+                style={[styles.input, { outlineStyle: 'none' } as any]}
+                value={editingVisitor?.hostStudentAdmissionNo || ''}
+                onChangeText={(t) => setEditingVisitor((p: any) => (p ? { ...p, hostStudentAdmissionNo: t } : p))}
+                placeholder="Person / Student Admission No."
+              />
+            </ScrollView>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
+              <TouchableOpacity style={styles.outlineBtn} onPress={() => setEditingVisitor(null)}>
+                <Text style={styles.outlineBtnText}>Cancel</Text>
+              </TouchableOpacity>
+              <AnimatedButton
+                style={styles.primaryBtn}
+                onPress={async () => {
+                  if (!editingVisitor?.visitorName?.trim() || !editingVisitor?.visitorPhone?.trim() || !editingVisitor?.purpose?.trim()) {
+                    setNotice('⚠️ Visitor Name, Phone, and Purpose are required.');
+                    return;
+                  }
+                  await api.updateKioskVisitor(editingVisitor.id, editingVisitor);
+                  setEditingVisitor(null);
+                  setNotice('✅ Visitor log updated.');
+                  loadKiosk(selectedBranchId);
+                }}
+              >
+                <Text style={styles.primaryBtnText}>Save Changes</Text>
+              </AnimatedButton>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </View>
   );
 };

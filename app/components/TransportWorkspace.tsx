@@ -118,13 +118,16 @@ export const TransportWorkspace: React.FC<TransportWorkspaceProps> = ({ mode, st
     };
   }, [mode, studentId]);
 
+  const [editingVehicleId, setEditingVehicleId] = useState<string | null>(null);
+  const [editingRouteId, setEditingRouteId] = useState<string | null>(null);
+
   const handleAddVehicle = async () => {
     if (!busNumber.trim() || !registrationNo.trim() || !driverName.trim() || !driverPhone.trim()) {
       setNotice('⚠️ Please fill in Bus Number, Registration No, Driver Name, and Phone.');
       return;
     }
     try {
-      await api.createTransportVehicle({
+      const payload = {
         busNumber,
         registrationNo,
         capacity: Number(capacity) || 40,
@@ -133,8 +136,15 @@ export const TransportWorkspace: React.FC<TransportWorkspaceProps> = ({ mode, st
         insuranceExpiry,
         fitnessExpiry,
         driverLicenseExpiry
-      });
-      setNotice('✅ Vehicle & driver added to branch fleet.');
+      };
+      if (editingVehicleId) {
+        await api.updateTransportVehicle(editingVehicleId, payload);
+        setNotice('✅ Vehicle & driver updated.');
+        setEditingVehicleId(null);
+      } else {
+        await api.createTransportVehicle(payload);
+        setNotice('✅ Vehicle & driver added to branch fleet.');
+      }
       setBusNumber('');
       setRegistrationNo('');
       setDriverName('');
@@ -151,8 +161,14 @@ export const TransportWorkspace: React.FC<TransportWorkspaceProps> = ({ mode, st
       return;
     }
     try {
-      await api.createTransportRoute({ vehicleId: selectedVehicleId, routeCode, routeName });
-      setNotice('✅ Transport route created.');
+      if (editingRouteId) {
+        await api.updateTransportRoute(editingRouteId, { vehicleId: selectedVehicleId, routeCode, routeName });
+        setNotice('✅ Transport route updated.');
+        setEditingRouteId(null);
+      } else {
+        await api.createTransportRoute({ vehicleId: selectedVehicleId, routeCode, routeName });
+        setNotice('✅ Transport route created.');
+      }
       setRouteCode('');
       setRouteName('');
       loadData();
@@ -333,9 +349,25 @@ export const TransportWorkspace: React.FC<TransportWorkspaceProps> = ({ mode, st
               <TextInput style={styles.input} placeholder="Fitness Expiry (YYYY-MM-DD)" value={fitnessExpiry} onChangeText={setFitnessExpiry} />
               <TextInput style={styles.input} placeholder="License Expiry (YYYY-MM-DD)" value={driverLicenseExpiry} onChangeText={setDriverLicenseExpiry} />
             </View>
-            <AnimatedButton style={styles.primaryBtn} onPress={handleAddVehicle}>
-              <Text style={styles.primaryBtnText}>Add Vehicle</Text>
-            </AnimatedButton>
+            <View style={{ flexDirection: 'row', gap: 8 }}>
+              <AnimatedButton style={styles.primaryBtn} onPress={handleAddVehicle}>
+                <Text style={styles.primaryBtnText}>{editingVehicleId ? 'Update Vehicle' : 'Add Vehicle'}</Text>
+              </AnimatedButton>
+              {editingVehicleId && (
+                <TouchableOpacity
+                  style={[styles.chip, { justifyContent: 'center' }]}
+                  onPress={() => {
+                    setEditingVehicleId(null);
+                    setBusNumber('');
+                    setRegistrationNo('');
+                    setDriverName('');
+                    setDriverPhone('');
+                  }}
+                >
+                  <Text style={styles.chipText}>Cancel Edit</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           </AnimatedHoverCard>
 
           <AnimatedHoverCard style={styles.card}>
@@ -364,6 +396,22 @@ export const TransportWorkspace: React.FC<TransportWorkspaceProps> = ({ mode, st
                       <Text style={styles.okBadgeText}>Compliant</Text>
                     </View>
                   )}
+                  <TouchableOpacity
+                    style={[styles.chip, { paddingHorizontal: 10, paddingVertical: 5 }]}
+                    onPress={() => {
+                      setEditingVehicleId(v.id);
+                      setBusNumber(v.busNumber || '');
+                      setRegistrationNo(v.registrationNo || '');
+                      setCapacity(String(v.capacity ?? 40));
+                      setDriverName(v.driverName || '');
+                      setDriverPhone(v.driverPhone || '');
+                      setInsuranceExpiry(v.insuranceExpiry ? String(v.insuranceExpiry).slice(0, 10) : '2027-03-31');
+                      setFitnessExpiry(v.fitnessExpiry ? String(v.fitnessExpiry).slice(0, 10) : '2027-03-31');
+                      setDriverLicenseExpiry(v.driverLicenseExpiry ? String(v.driverLicenseExpiry).slice(0, 10) : '2028-03-31');
+                    }}
+                  >
+                    <Text style={styles.chipText}>✏️ Edit</Text>
+                  </TouchableOpacity>
                   <TouchableOpacity
                     style={styles.dangerBtn}
                     onPress={async () => {
@@ -401,9 +449,23 @@ export const TransportWorkspace: React.FC<TransportWorkspaceProps> = ({ mode, st
                 </TouchableOpacity>
               ))}
             </View>
-            <AnimatedButton style={styles.primaryBtn} onPress={handleAddRoute}>
-              <Text style={styles.primaryBtnText}>Create Route</Text>
-            </AnimatedButton>
+            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <AnimatedButton style={styles.primaryBtn} onPress={handleAddRoute}>
+                <Text style={styles.primaryBtnText}>{editingRouteId ? 'Update Route' : 'Create Route'}</Text>
+              </AnimatedButton>
+              {editingRouteId && (
+                <TouchableOpacity
+                  style={styles.chip}
+                  onPress={() => {
+                    setEditingRouteId(null);
+                    setRouteCode('');
+                    setRouteName('');
+                  }}
+                >
+                  <Text style={styles.chipText}>Cancel Edit</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           </AnimatedHoverCard>
 
           <AnimatedHoverCard style={styles.card}>
@@ -431,9 +493,22 @@ export const TransportWorkspace: React.FC<TransportWorkspaceProps> = ({ mode, st
 
             {routes.map((r) => (
               <View key={r.id} style={styles.routeBlock}>
-                <Text style={styles.itemTitle}>
-                  {r.routeCode}: {r.routeName} (Bus: {r.vehicle?.busNumber} • {r._count?.allocations || 0}/{r.vehicle?.capacity} Seats)
-                </Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                  <Text style={[styles.itemTitle, { flex: 1 }]}>
+                    {r.routeCode}: {r.routeName} (Bus: {r.vehicle?.busNumber} • {r._count?.allocations || 0}/{r.vehicle?.capacity} Seats)
+                  </Text>
+                  <TouchableOpacity
+                    style={[styles.chip, { paddingVertical: 4 }]}
+                    onPress={() => {
+                      setEditingRouteId(r.id);
+                      setRouteCode(r.routeCode || '');
+                      setRouteName(r.routeName || '');
+                      setSelectedVehicleId(r.vehicleId || r.vehicle?.id || '');
+                    }}
+                  >
+                    <Text style={styles.chipText}>✏️ Edit</Text>
+                  </TouchableOpacity>
+                </View>
                 {(r.stops || []).map((s: any) => (
                   <View key={s.id} style={styles.stopRow}>
                     <Text style={styles.itemSub}>
