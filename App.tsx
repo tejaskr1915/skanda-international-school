@@ -281,7 +281,19 @@ const MainNavigator: React.FC = () => {
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" backgroundColor={colors.brandDark} />
-      <PortalErrorBoundary>
+      <PortalErrorBoundary
+        resetKey={currentRoute}
+        onBackToDashboard={() =>
+          navigateTo(
+            portalUser?.role === 'SUPER_ADMIN'
+              ? '/super-admin'
+              : portalUser
+              ? '/branch-admin'
+              : '/',
+            { replace: true }
+          )
+        }
+      >
         <View
           key={currentRoute}
           style={styles.appContainer}

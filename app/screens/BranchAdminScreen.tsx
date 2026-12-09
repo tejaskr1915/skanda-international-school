@@ -7,7 +7,8 @@ import {
   TouchableOpacity,
   TextInput,
   Modal,
-  ActivityIndicator
+  ActivityIndicator,
+  Platform
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import api, { notifyBranchResourceChanged, subscribeBranchResourceChanged } from '../services/api';
