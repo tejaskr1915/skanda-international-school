@@ -1,3 +1,4 @@
+import { apiClient } from '../apiClient';
 import { getApiBaseUrl, getServerBaseUrl, resolveFileUrl } from '../../config/api';
 import {
   clearToken,
@@ -14,6 +15,7 @@ import { adminApi } from './adminApi';
 import { teacherApi } from './teacherApi';
 import { studentApi } from './studentApi';
 import { systemApi } from './systemApi';
+import { gateApi } from './gateApi';
 
 export * from './authApi';
 export * from './publicApi';
@@ -23,6 +25,7 @@ export * from './adminApi';
 export * from './teacherApi';
 export * from './studentApi';
 export * from './systemApi';
+export * from './gateApi';
 export * from '../tokenManager';
 export * from '../tabSync';
 export { apiClient } from '../apiClient';
@@ -58,6 +61,9 @@ export const api = {
   getActiveBranchId(): string | null {
     return getActiveBranchIdSync();
   },
+  portalRequest(endpoint: string, options?: any) {
+    return apiClient.request(endpoint, options);
+  },
   ...authApi,
   ...publicApi,
   ...admissionApi,
@@ -65,7 +71,8 @@ export const api = {
   ...adminApi,
   ...teacherApi,
   ...studentApi,
-  ...systemApi
+  ...systemApi,
+  ...gateApi
 };
 
 export default api;

@@ -13,6 +13,7 @@ import {
 import api, { notifyBranchResourceChanged, subscribeBranchResourceChanged } from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { PasswordInput } from './PasswordInput';
+import { GateWorkspace } from './GateWorkspace';
 
 interface BranchAdminModulesProps {
   tab: 'students' | 'teachers' | 'academic' | 'timetable' | 'gate' | 'reports' | 'users' | 'settings';
@@ -206,12 +207,6 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
     }
     if (tab === 'students') {
       api.getBranchStudents().then((r) => setDbStudents(r?.students || [])).catch(() => {});
-    }
-    if (tab === 'gate') {
-      api
-        .portalRequest('/kiosk/logs')
-        .then((r) => setGateLogs(r?.logs || r?.passes || []))
-        .catch(() => setGateLogs([]));
     }
     if (tab === 'settings') {
       api
@@ -1697,38 +1692,12 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
 
   if (tab === 'gate') {
     return (
-      <View style={s.card}>
-        <View style={s.headerRow}>
-          <View>
-            <Text style={s.title}>🛂 Gate & Visitors Security Log</Text>
-            <Text style={s.sub}>Live Visitor Check-Ins, Early Pickups & Hostel QR Out-Pass exits for {branchInfo?.name || 'Campus'}</Text>
-          </View>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <TouchableOpacity
-              style={s.outlineBtn}
-              onPress={() => exportCsv('gate_logs.csv', ['Time,Visitor,Purpose,Status'].concat(gateLogs.map((g) => `${g.createdAt || ''},${g.visitorName || g.studentName || 'Visitor'},${g.purpose || 'Campus Visit'},${g.status || 'VERIFIED'}`)))}
-            >
-              <Text style={s.outlineBtnText}>📥 Export</Text>
-            </TouchableOpacity>
-            <TouchableOpacity style={s.primaryBtn} onPress={() => onNavigate('/kiosk/gate')}>
-              <Text style={s.primaryBtnText}>Launch Gate Kiosk Tablet ↗</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
-        {gateLogs.length === 0 ? (
-          <View style={s.emptyBox}>
-            <Text style={s.emptyTitle}>No gate entries logged today</Text>
-            <Text style={s.emptySub}>Use the Launch Gate Kiosk Tablet button to check in visitors or scan student QR out-passes.</Text>
-          </View>
-        ) : (
-          gateLogs.map((g: any, idx: number) => (
-            <View key={g.id || idx} style={s.rowCard}>
-              <Text style={s.rowTitle}>{g.visitorName || g.studentName || 'Gate Entry'} — {g.status || 'CHECKED_IN'}</Text>
-              <Text style={s.rowMeta}>{g.purpose || 'Campus Gate Log'}</Text>
-            </View>
-          ))
-        )}
-      </View>
+      <GateWorkspace
+        branchId={branchId}
+        branchName={branchInfo?.name}
+        onNavigate={onNavigate}
+        onNotify={onNotify}
+      />
     );
   }
 

@@ -793,6 +793,13 @@ model HostelVisitorLog {
   visitorName   String    @db.VarChar(150)
   visitorPhone  String    @db.VarChar(20)
   purpose       String    @db.VarChar(255)
+  personToMeet  String?   @db.VarChar(150)
+  idProofType   String?   @db.VarChar(48)
+  idProofNumber String?   @db.VarChar(64)
+  vehicleNumber String?   @db.VarChar(32)
+  notes         String?   @db.VarChar(500)
+  status        String    @default("CHECKED_IN") @db.VarChar(24) // CHECKED_IN, CHECKED_OUT
+  checkedOutBy  String?   @db.Char(36)
   hostStudentId String?   @db.Char(36)
   otpCode       String    @db.VarChar(10)
   otpVerified   Boolean   @default(false)
@@ -801,25 +808,32 @@ model HostelVisitorLog {
   createdAt     DateTime  @default(now())
 
   @@index([branchId, otpVerified])
+  @@index([branchId, status])
   @@map("hostel_visitor_logs")
 }
 
 model GatePass {
-  id               String    @id @default(uuid()) @db.Char(36)
-  branchId         String    @db.Char(36)
-  studentId        String?   @db.Char(36)
-  passType         String    @db.VarChar(24) // HOSTEL_OUTPASS, EARLY_PICKUP, VISITOR
-  reason           String    @db.VarChar(300)
-  destination      String?   @db.VarChar(200)
-  qrPayload        String    @unique @db.VarChar(255)
-  expiresAt        DateTime
-  parentApprovedAt DateTime?
-  wardenApprovedAt DateTime?
-  rejectedAt       DateTime?
-  exitScannedAt    DateTime?
-  entryScannedAt   DateTime?
-  status           String    @default("PENDING_PARENT") @db.VarChar(24) // PENDING_PARENT, PENDING_WARDEN, APPROVED, EXITED, RETURNED, REJECTED
-  createdAt        DateTime  @default(now())
+  id                String    @id @default(uuid()) @db.Char(36)
+  branchId          String    @db.Char(36)
+  studentId         String?   @db.Char(36)
+  passType          String    @db.VarChar(24) // HOSTEL_OUTPASS, EARLY_PICKUP, VISITOR
+  reason            String    @db.VarChar(300)
+  destination       String?   @db.VarChar(200)
+  pickupPersonName  String?   @db.VarChar(150)
+  pickupPersonPhone String?   @db.VarChar(20)
+  relation          String?   @db.VarChar(48)
+  approvedBy        String?   @db.Char(36)
+  exitedBy          String?   @db.Char(36)
+  rejectionReason   String?   @db.VarChar(300)
+  qrPayload         String    @unique @db.VarChar(255)
+  expiresAt         DateTime
+  parentApprovedAt  DateTime?
+  wardenApprovedAt  DateTime?
+  rejectedAt        DateTime?
+  exitScannedAt     DateTime?
+  entryScannedAt    DateTime?
+  status            String    @default("PENDING_PARENT") @db.VarChar(24) // PENDING_PARENT, PENDING_WARDEN, APPROVED, EXITED, RETURNED, REJECTED
+  createdAt         DateTime  @default(now())
 
   student          StudentProfile? @relation(fields: [studentId], references: [id], onDelete: Cascade)
 
