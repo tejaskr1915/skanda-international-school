@@ -18,6 +18,14 @@ export const systemApi = {
     return data;
   },
 
+  async getSystemSuperAdmin(setupToken?: string) {
+    const token = setupToken || (await getSetupToken()) || '';
+    return apiClient.get('/system/super-admin', {
+      skipAuth: true,
+      headers: setupHeaders(token)
+    });
+  },
+
   async createSuperAdmin(
     setupToken: string,
     payload: { fullName: string; email: string; phone: string; password: string }

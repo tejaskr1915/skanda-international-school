@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { getSetupToken, setSetupToken } from '../services/tokenManager';
 import { SchoolLogoBadge } from '../components/SchoolLogoBadge';
 import { PasswordInput } from '../components/PasswordInput';
 import { borderRadius, shadows } from '../theme/theme';
@@ -29,11 +30,11 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
   const { navigateTo, portalLogout } = useAuth();
 
   // Step 1: Master Credentials Gate
+  const [hydratingSetup, setHydratingSetup] = useState(true);
   const [unlocked, setUnlocked] = useState(false);
-  const [setupToken, setSetupToken] = useState('');
+  const [setupToken, setSetupTokenState] = useState('');
   const [setupUser, setSetupUser] = useState('');
   const [setupPass, setSetupPass] = useState('');
-  const [showSetupPass, setShowSetupPass] = useState(false);
   const [unlockLoading, setUnlockLoading] = useState(false);
   const [unlockError, setUnlockError] = useState('');
 
@@ -42,12 +43,18 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
 
   // Panel 1: Super Admin Account (Create / Edit)
   const [hasSuperAdmin, setHasSuperAdmin] = useState(false);
+  const [isEditingSuperAdmin, setIsEditingSuperAdmin] = useState(false);
+  const [savedProfile, setSavedProfile] = useState<{ fullName: string; email: string; phone: string }>({
+    fullName: '',
+    email: '',
+    phone: ''
+  });
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
-  const [showPwd, setShowPwd] = useState(false);
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [savingAdmin, setSavingAdmin] = useState(false);
 
   // Panel 2: One-Click Dummy Data Seeder
@@ -89,6 +96,43 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
   };
 
   useEffect(() => {
+    let mounted = true;
+    (async () => {
+      try {
+        const storedTok = await getSetupToken();
+        if (!storedTok) return;
+        const res = await api.getSystemSuperAdmin(storedTok);
+        if (!mounted) return;
+        if (res?.success) {
+          setSetupTokenState(storedTok);
+          const exists = Boolean(res.hasSuperAdmin);
+          setHasSuperAdmin(exists);
+          if (res.superAdmin) {
+            const prof = {
+              fullName: res.superAdmin.fullName || '',
+              email: res.superAdmin.email || '',
+              phone: res.superAdmin.phone || ''
+            };
+            setSavedProfile(prof);
+            setFullName(prof.fullName);
+            setEmail(prof.email);
+            setPhone(prof.phone);
+          }
+          setIsEditingSuperAdmin(false);
+          setUnlocked(true);
+        }
+      } catch {
+        await setSetupToken(null);
+      } finally {
+        if (mounted) setHydratingSetup(false);
+      }
+    })();
+    return () => {
+      mounted = false;
+    };
+  }, []);
+
+  useEffect(() => {
     if (unlocked && setupToken) {
       fetchTables(setupToken, false);
     }
@@ -104,17 +148,26 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
     try {
       const res = await api.verifySetupKey(setupUser.trim(), setupPass);
       if (res?.unlocked && res?.setupToken) {
-        setSetupToken(res.setupToken);
+        await setSetupToken(res.setupToken);
+        setSetupTokenState(res.setupToken);
         setHasSuperAdmin(Boolean(res.hasSuperAdmin));
         if (res.superAdmin) {
-          setFullName(res.superAdmin.fullName || '');
-          setEmail(res.superAdmin.email || '');
-          setPhone(res.superAdmin.phone || '');
+          const prof = {
+            fullName: res.superAdmin.fullName || '',
+            email: res.superAdmin.email || '',
+            phone: res.superAdmin.phone || ''
+          };
+          setSavedProfile(prof);
+          setFullName(prof.fullName);
+          setEmail(prof.email);
+          setPhone(prof.phone);
         } else {
+          setSavedProfile({ fullName: '', email: '', phone: '' });
           setFullName('');
           setEmail('');
           setPhone('');
         }
+        setIsEditingSuperAdmin(false);
         setPassword('');
         setConfirmPassword('');
         setSeedSummary(null);
@@ -129,8 +182,9 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
   };
 
   const handleLockAndExit = () => {
+    void setSetupToken(null);
     setUnlocked(false);
-    setSetupToken('');
+    setSetupTokenState('');
     setSetupPass('');
     setToast(null);
     setSeedSummary(null);
@@ -138,21 +192,42 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
 
   const handleSaveSuperAdmin = async () => {
     setToast(null);
-    if (!fullName.trim() || !email.trim() || !phone.trim()) {
-      setToast({ type: 'err', text: 'Full Name, Official Email, and 10-Digit Phone Number are required.' });
-      return;
+    const cleanName = fullName.trim();
+    const cleanEmail = email.trim();
+    const cleanPhone = phone.replace(/\D/g, '').trim();
+    const errs: Record<string, string> = {};
+
+    if (cleanName.length < 2) {
+      errs.fullName = 'Full Name must be at least 2 characters.';
     }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      errs.email = 'Please enter a valid Official Email address.';
+    }
+    if (!/^\d{10}$/.test(cleanPhone)) {
+      errs.phone = '10-Digit Phone must be exactly 10 digits.';
+    }
+
     if (!hasSuperAdmin) {
       if (!password || password.length < 6) {
-        setToast({ type: 'err', text: 'Password must be at least 6 characters.' });
-        return;
+        errs.password = 'Password must be at least 6 characters.';
+      }
+      if (!confirmPassword || password !== confirmPassword) {
+        errs.confirmPassword = 'Password and Confirm Password do not match.';
+      }
+    } else if (password.length > 0) {
+      if (password.length < 6) {
+        errs.password = 'New password must be at least 6 characters.';
       }
       if (password !== confirmPassword) {
-        setToast({ type: 'err', text: 'Passwords do not match.' });
-        return;
+        errs.confirmPassword = 'New Password and Confirm New Password do not match.';
       }
-    } else if (password && password.length < 6) {
-      setToast({ type: 'err', text: 'New password must be at least 6 characters.' });
+    } else if (confirmPassword.length > 0) {
+      errs.password = 'Please enter the new password above.';
+    }
+
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      setToast({ type: 'err', text: Object.values(errs)[0] });
       return;
     }
 
@@ -160,17 +235,22 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
     try {
       if (!hasSuperAdmin) {
         const res = await api.createSuperAdmin(setupToken, {
-          fullName: fullName.trim(),
-          email: email.trim(),
-          phone: phone.trim(),
+          fullName: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone,
           password
         });
         setHasSuperAdmin(true);
-        if (res?.user) {
-          setFullName(res.user.fullName || fullName.trim());
-          setEmail(res.user.email || email.trim());
-          setPhone(res.user.phone || phone.trim());
-        }
+        const prof = {
+          fullName: res?.user?.fullName || cleanName,
+          email: res?.user?.email || cleanEmail,
+          phone: res?.user?.phone || cleanPhone
+        };
+        setSavedProfile(prof);
+        setFullName(prof.fullName);
+        setEmail(prof.email);
+        setPhone(prof.phone);
+        setIsEditingSuperAdmin(false);
         setPassword('');
         setConfirmPassword('');
         onSetupComplete?.();
@@ -178,17 +258,22 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
         await fetchTables(setupToken, true);
       } else {
         const payload: any = {
-          fullName: fullName.trim(),
-          email: email.trim(),
-          phone: phone.trim()
+          fullName: cleanName,
+          email: cleanEmail,
+          phone: cleanPhone
         };
         if (password.trim()) payload.password = password;
         const res = await api.updateSuperAdmin(setupToken, payload);
-        if (res?.user) {
-          setFullName(res.user.fullName || fullName.trim());
-          setEmail(res.user.email || email.trim());
-          setPhone(res.user.phone || phone.trim());
-        }
+        const prof = {
+          fullName: res?.user?.fullName || cleanName,
+          email: res?.user?.email || cleanEmail,
+          phone: res?.user?.phone || cleanPhone
+        };
+        setSavedProfile(prof);
+        setFullName(prof.fullName);
+        setEmail(prof.email);
+        setPhone(prof.phone);
+        setIsEditingSuperAdmin(false);
         setPassword('');
         setConfirmPassword('');
         setToast({ type: 'ok', text: '✅ Super Admin account updated successfully!' });
@@ -285,6 +370,14 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
     }
   };
 
+  if (hydratingSetup) {
+    return (
+      <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#F4F7FB' }}>
+        <ActivityIndicator size="large" color="#1D4ED8" />
+      </View>
+    );
+  }
+
   // STEP 1 — Master Credentials Login Card
   if (!unlocked) {
     return (
@@ -315,6 +408,7 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
               value={setupUser}
               onChangeText={setSetupUser}
               placeholder="Enter master setup username"
+              placeholderTextColor="#94A3B8"
               autoCapitalize="none"
               autoComplete="off"
             />
@@ -324,6 +418,7 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
               value={setupPass}
               onChangeText={setSetupPass}
               placeholder="Enter master setup password"
+              placeholderTextColor="#94A3B8"
               autoComplete="off"
             />
 
@@ -333,7 +428,7 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
               </Text>
             </TouchableOpacity>
 
-            <TouchableOpacity style={s.linkBtn} onPress={() => navigateTo('/login', { replace: true })}>
+            <TouchableOpacity style={s.linkBtn} onPress={() => navigateTo('/login?tab=admin', { replace: true })}>
               <Text style={s.linkBtnText}>Go to Portal Login ➜</Text>
             </TouchableOpacity>
           </View>
@@ -356,7 +451,7 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
             </View>
           </View>
           <View style={s.headerActions}>
-            <TouchableOpacity style={s.outlineBtn} onPress={() => navigateTo('/login', { replace: true })}>
+            <TouchableOpacity style={s.outlineBtn} onPress={() => navigateTo('/login?tab=admin', { replace: true })}>
               <Text style={s.outlineBtnText}>Go to Portal Login ➜</Text>
             </TouchableOpacity>
             <TouchableOpacity style={s.lockExitBtn} onPress={handleLockAndExit}>
@@ -371,96 +466,196 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
           </View>
         )}
 
-        {/* PANEL 1: Super Admin Account (Create / Edit) */}
+        {/* PANEL 1: Super Admin Account (Create / Read-Only / Edit) */}
         <View style={s.panelCard}>
           <View style={s.panelHeaderRow}>
             <View style={{ flex: 1 }}>
               <Text style={s.panelTitle}>
-                {hasSuperAdmin ? '1. Edit Super Admin Account' : '1. Create Super Admin Account'}
+                {hasSuperAdmin ? '1. Super Admin Account' : '1. Create Super Admin Account'}
               </Text>
               <Text style={s.panelSub}>
                 {hasSuperAdmin
-                  ? 'Update the active Super Admin profile. Leave password blank to keep current password.'
+                  ? isEditingSuperAdmin
+                    ? 'Update the active Super Admin profile. Leave password blank to keep current password.'
+                    : 'Primary Super Admin account is active. Click Edit to update profile details or reset password.'
                   : 'No Super Admin exists yet. Create the primary Super Admin account to unlock portal logins.'}
               </Text>
             </View>
-            <View style={[s.statusPill, hasSuperAdmin ? s.statusPillActive : s.statusPillWarn]}>
-              <Text style={[s.statusPillText, hasSuperAdmin ? s.statusPillTextActive : s.statusPillTextWarn]}>
-                {hasSuperAdmin ? 'Initialized' : 'Setup Required'}
-              </Text>
-            </View>
-          </View>
-
-          <View style={s.formGrid}>
-            <View style={s.formField}>
-              <Text style={s.label}>Full Name *</Text>
-              <TextInput
-                style={s.input}
-                value={fullName}
-                onChangeText={setFullName}
-                placeholder="e.g. Dr. Ramesh Rao"
-              />
-            </View>
-            <View style={s.formField}>
-              <Text style={s.label}>Official Email *</Text>
-              <TextInput
-                style={s.input}
-                value={email}
-                onChangeText={setEmail}
-                placeholder="superadmin@skanda.edu.in"
-                autoCapitalize="none"
-                keyboardType="email-address"
-              />
-            </View>
-            <View style={s.formField}>
-              <Text style={s.label}>10-Digit Phone *</Text>
-              <TextInput
-                style={s.input}
-                value={phone}
-                onChangeText={setPhone}
-                placeholder="10-digit mobile number"
-                keyboardType="numeric"
-                maxLength={10}
-              />
-            </View>
-            <View style={s.formField}>
-              <Text style={s.label}>
-                {hasSuperAdmin ? 'New Password (leave blank to keep current)' : 'Password *'}
-              </Text>
-              <PasswordInput
-                value={password}
-                onChangeText={setPassword}
-                placeholder={hasSuperAdmin ? 'Optional new password' : 'Min 6 characters'}
-                autoComplete="new-password"
-              />
-            </View>
-
-            {!hasSuperAdmin && (
-              <View style={s.formField}>
-                <Text style={s.label}>Confirm Password *</Text>
-                <PasswordInput
-                  value={confirmPassword}
-                  onChangeText={setConfirmPassword}
-                  placeholder="Re-enter password"
-                  autoComplete="new-password"
-                />
+            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+              <View style={[s.statusPill, hasSuperAdmin ? s.statusPillActive : s.statusPillWarn]}>
+                <Text
+                  style={[
+                    s.statusPillText,
+                    hasSuperAdmin ? s.statusPillTextActive : s.statusPillTextWarn,
+                    Platform.OS === 'web' ? ({ userSelect: 'none' } as any) : null
+                  ]}
+                >
+                  {hasSuperAdmin ? 'Active' : 'Setup Required'}
+                </Text>
               </View>
-            )}
+              {hasSuperAdmin && !isEditingSuperAdmin && (
+                <TouchableOpacity
+                  style={s.outlineBtn}
+                  onPress={() => {
+                    setFullName(savedProfile.fullName);
+                    setEmail(savedProfile.email);
+                    setPhone(savedProfile.phone);
+                    setPassword('');
+                    setConfirmPassword('');
+                    setFieldErrors({});
+                    setToast(null);
+                    setIsEditingSuperAdmin(true);
+                  }}
+                >
+                  <Text style={s.outlineBtnText}>Edit</Text>
+                </TouchableOpacity>
+              )}
+            </View>
           </View>
 
-          <TouchableOpacity
-            style={[s.primaryBtn, { alignSelf: 'flex-start', paddingHorizontal: 20 }]}
-            onPress={handleSaveSuperAdmin}
-            disabled={savingAdmin}
-          >
-            <Text style={s.primaryBtnText}>
-              {savingAdmin
-                ? 'Saving...'
-                : hasSuperAdmin
-                ? 'Update Super Admin Account'
-                : 'Create Super Admin Account'}
-            </Text>
-          </TouchableOpacity>
+          {hasSuperAdmin && !isEditingSuperAdmin ? (
+            <View style={s.formGrid}>
+              <View style={[s.formField, s.readOnlyBox]}>
+                <Text style={s.readOnlyLabel}>Full Name</Text>
+                <Text style={s.readOnlyValue}>{savedProfile.fullName || fullName || '—'}</Text>
+              </View>
+              <View style={[s.formField, s.readOnlyBox]}>
+                <Text style={s.readOnlyLabel}>Official Email</Text>
+                <Text style={s.readOnlyValue}>{savedProfile.email || email || '—'}</Text>
+              </View>
+              <View style={[s.formField, s.readOnlyBox]}>
+                <Text style={s.readOnlyLabel}>10-Digit Phone</Text>
+                <Text style={s.readOnlyValue}>{savedProfile.phone || phone || '—'}</Text>
+              </View>
+            </View>
+          ) : (
+            <>
+              {/* Row 1: 3 equal columns on desktop, stacked on mobile */}
+              <View style={s.formGrid}>
+                <View style={[s.formField, { minWidth: 220 }]}>
+                  <Text style={s.label}>Full Name *</Text>
+                  <TextInput
+                    style={[s.input, fieldErrors.fullName ? s.inputError : null]}
+                    value={fullName}
+                    onChangeText={(v) => {
+                      setFullName(v);
+                      if (fieldErrors.fullName) setFieldErrors((p) => ({ ...p, fullName: '' }));
+                    }}
+                    placeholder="e.g. Dr. Ramesh Rao"
+                    placeholderTextColor="#94A3B8"
+                  />
+                  {!!fieldErrors.fullName && <Text style={s.inlineErr}>{fieldErrors.fullName}</Text>}
+                </View>
+                <View style={[s.formField, { minWidth: 220 }]}>
+                  <Text style={s.label}>Official Email *</Text>
+                  <TextInput
+                    style={[s.input, fieldErrors.email ? s.inputError : null]}
+                    value={email}
+                    onChangeText={(v) => {
+                      setEmail(v);
+                      if (fieldErrors.email) setFieldErrors((p) => ({ ...p, email: '' }));
+                    }}
+                    placeholder="superadmin@skanda.edu.in"
+                    placeholderTextColor="#94A3B8"
+                    autoCapitalize="none"
+                    keyboardType="email-address"
+                  />
+                  {!!fieldErrors.email && <Text style={s.inlineErr}>{fieldErrors.email}</Text>}
+                </View>
+                <View style={[s.formField, { minWidth: 220 }]}>
+                  <Text style={s.label}>10-Digit Phone *</Text>
+                  <TextInput
+                    style={[s.input, fieldErrors.phone ? s.inputError : null]}
+                    value={phone}
+                    onChangeText={(v) => {
+                      setPhone(v.replace(/\D/g, '').slice(0, 10));
+                      if (fieldErrors.phone) setFieldErrors((p) => ({ ...p, phone: '' }));
+                    }}
+                    placeholder="10-digit mobile number"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="numeric"
+                    maxLength={10}
+                  />
+                  {!!fieldErrors.phone && <Text style={s.inlineErr}>{fieldErrors.phone}</Text>}
+                </View>
+              </View>
+
+              {/* Row 2: 2 equal columns on desktop, stacked on mobile */}
+              <View style={s.formGrid}>
+                <View style={[s.formField, { minWidth: 260 }]}>
+                  <Text style={s.label} numberOfLines={1}>
+                    {hasSuperAdmin ? 'New Password' : 'Password *'}
+                  </Text>
+                  <PasswordInput
+                    value={password}
+                    onChangeText={(v) => {
+                      setPassword(v);
+                      if (fieldErrors.password) setFieldErrors((p) => ({ ...p, password: '' }));
+                    }}
+                    placeholder={hasSuperAdmin ? 'Optional new password (min 6 characters)' : 'Min 6 characters'}
+                    placeholderTextColor="#94A3B8"
+                    autoComplete="new-password"
+                    containerStyle={fieldErrors.password ? { borderColor: '#DC2626' } : undefined}
+                  />
+                  {hasSuperAdmin && !fieldErrors.password && (
+                    <Text style={s.helperNote}>Leave blank to keep current password</Text>
+                  )}
+                  {!!fieldErrors.password && <Text style={s.inlineErr}>{fieldErrors.password}</Text>}
+                </View>
+
+                <View style={[s.formField, { minWidth: 260 }]}>
+                  <Text style={s.label} numberOfLines={1}>
+                    {hasSuperAdmin ? 'Confirm New Password' : 'Confirm Password *'}
+                  </Text>
+                  <PasswordInput
+                    value={confirmPassword}
+                    onChangeText={(v) => {
+                      setConfirmPassword(v);
+                      if (fieldErrors.confirmPassword) setFieldErrors((p) => ({ ...p, confirmPassword: '' }));
+                    }}
+                    placeholder={hasSuperAdmin ? 'Re-enter new password' : 'Re-enter password'}
+                    placeholderTextColor="#94A3B8"
+                    autoComplete="new-password"
+                    containerStyle={fieldErrors.confirmPassword ? { borderColor: '#DC2626' } : undefined}
+                  />
+                  {!!fieldErrors.confirmPassword && <Text style={s.inlineErr}>{fieldErrors.confirmPassword}</Text>}
+                </View>
+              </View>
+
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, marginTop: 4 }}>
+                {hasSuperAdmin && (
+                  <TouchableOpacity
+                    style={s.lockExitBtn}
+                    onPress={() => {
+                      setFullName(savedProfile.fullName);
+                      setEmail(savedProfile.email);
+                      setPhone(savedProfile.phone);
+                      setPassword('');
+                      setConfirmPassword('');
+                      setFieldErrors({});
+                      setToast(null);
+                      setIsEditingSuperAdmin(false);
+                    }}
+                  >
+                    <Text style={s.lockExitBtnText}>Cancel</Text>
+                  </TouchableOpacity>
+                )}
+                <TouchableOpacity
+                  style={[s.primaryBtn, { alignSelf: 'flex-start', paddingHorizontal: 20, marginTop: 0 }]}
+                  onPress={handleSaveSuperAdmin}
+                  disabled={savingAdmin}
+                >
+                  <Text style={s.primaryBtnText}>
+                    {savingAdmin
+                      ? 'Saving...'
+                      : hasSuperAdmin
+                      ? 'Update Super Admin Account'
+                      : 'Create Super Admin Account'}
+                  </Text>
+                </TouchableOpacity>
+              </View>
+            </>
+          )}
         </View>
 
         {/* PANEL 2: One-Click Dummy Data Seeder */}
@@ -697,11 +892,22 @@ const s = StyleSheet.create({
   panelTitle: { fontSize: 16, fontWeight: '900', color: '#0F172A' },
   panelSub: { fontSize: 12, color: '#475569', marginTop: 2, lineHeight: 17 },
   statusPill: { paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999, borderWidth: 1 },
-  statusPillActive: { backgroundColor: '#ECFDF5', borderColor: '#A7F3D0' },
+  statusPillActive: { backgroundColor: '#DCFCE7', borderColor: '#86EFAC' },
   statusPillWarn: { backgroundColor: '#FEF3C7', borderColor: '#FDE68A' },
-  statusPillText: { fontSize: 11, fontWeight: '800' },
-  statusPillTextActive: { color: '#047857' },
+  statusPillText: { fontSize: 11, fontWeight: '700' },
+  statusPillTextActive: { color: '#15803D', fontWeight: '700' },
   statusPillTextWarn: { color: '#B45309' },
+  readOnlyBox: {
+    backgroundColor: '#F8FAFC',
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    borderRadius: 10,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    gap: 2
+  },
+  readOnlyLabel: { fontSize: 11, fontWeight: '700', color: '#64748B' },
+  readOnlyValue: { fontSize: 14, fontWeight: '700', color: '#0F172A' },
   formGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 12 },
   formField: { flex: 1, minWidth: 230, gap: 6 },
   label: { fontSize: 12, fontWeight: '700', color: '#334155' },
@@ -715,6 +921,9 @@ const s = StyleSheet.create({
     color: '#0F172A',
     backgroundColor: '#FFFFFF'
   },
+  inputError: { borderColor: '#DC2626' },
+  inlineErr: { fontSize: 11, fontWeight: '700', color: '#DC2626', marginTop: 2 },
+  helperNote: { fontSize: 11, color: '#64748B', marginTop: 2 },
   pwdRow: {
     flexDirection: 'row',
     alignItems: 'center',

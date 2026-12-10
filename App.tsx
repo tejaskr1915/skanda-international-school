@@ -90,13 +90,13 @@ const MainNavigator: React.FC = () => {
     }
     // Wait until auth hydration finishes before evaluating protected role guards
     const isProtectedRoute =
-      currentRoute.startsWith('/student/') ||
-      currentRoute.startsWith('/teacher/') ||
-      currentRoute.startsWith('/admin/') ||
-      currentRoute.startsWith('/super-admin') ||
-      currentRoute === '/branch-admin' ||
-      currentRoute === '/portal' ||
-      currentRoute === '/first-login-reset';
+      routePath.startsWith('/student/') ||
+      routePath.startsWith('/teacher/') ||
+      routePath.startsWith('/admin/') ||
+      routePath.startsWith('/super-admin') ||
+      routePath === '/branch-admin' ||
+      routePath === '/portal' ||
+      routePath === '/first-login-reset';
     if (!isAuthHydrated && isProtectedRoute) {
       return (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF' }}>
@@ -105,26 +105,26 @@ const MainNavigator: React.FC = () => {
       );
     }
     // 1. Home Page
-    if (currentRoute === '/' || currentRoute === '') {
+    if (routePath === '/' || routePath === '') {
       return <HomeScreen />;
     }
 
     // 1.5 Gallery Page
-    if (currentRoute === '/gallery') {
+    if (routePath === '/gallery') {
       return <GalleryScreen />;
     }
 
     // 1.6 Unified Auth Routes (Wireframes pp. 3, 32-34)
-    if (currentRoute === '/login') {
+    if (routePath === '/login') {
       return <UnifiedLoginScreen />;
     }
-    if (currentRoute === '/forgot-password') {
+    if (routePath === '/forgot-password') {
       return <ForgotPasswordScreen />;
     }
-    if (currentRoute === '/verify-otp-reset') {
+    if (routePath === '/verify-otp-reset') {
       return <VerifyOtpResetScreen />;
     }
-    if (currentRoute === '/first-login-reset') {
+    if (routePath === '/first-login-reset') {
       return <FirstLoginResetScreen />;
     }
 
@@ -150,9 +150,9 @@ const MainNavigator: React.FC = () => {
     }
 
     // 4. Student Portal & Dashboard (/student/*)
-    if (currentRoute.startsWith('/student/')) {
+    if (routePath.startsWith('/student/')) {
       if ((application && application.status !== 'DRAFT') || portalUser?.role === 'STUDENT' || portalUser?.role === 'PARENT') {
-        const slug = currentRoute.replace('/student/', '').toLowerCase();
+        const slug = routePath.replace('/student/', '').toLowerCase();
         const slugMap: Record<string, string> = {
           dashboard: 'Dashboard',
           attendance: 'Attendance',
@@ -182,9 +182,9 @@ const MainNavigator: React.FC = () => {
     }
 
     // 5. Phase 2 Super Admin Portal (/super-admin & /super-admin/*)
-    if (currentRoute === '/super-admin' || currentRoute.startsWith('/super-admin/')) {
+    if (routePath === '/super-admin' || routePath.startsWith('/super-admin/')) {
       if (portalUser?.role === 'SUPER_ADMIN') {
-        const slug = currentRoute.replace('/super-admin/', '').replace('/super-admin', '').toLowerCase();
+        const slug = routePath.replace('/super-admin/', '').replace('/super-admin', '').toLowerCase();
         const superMap: Record<string, any> = {
           dashboard: 'Dashboard',
           branches: 'Branches',
@@ -198,14 +198,14 @@ const MainNavigator: React.FC = () => {
     }
 
     // 6. Phase 2 Branch Admin / Principal / Sub-Admin Portal (/branch-admin & /admin/*)
-    if (currentRoute === '/branch-admin' || currentRoute.startsWith('/admin/')) {
+    if (routePath === '/branch-admin' || routePath.startsWith('/admin/')) {
       if (
         portalUser &&
         ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'ADMISSION_OFFICER', 'EXAM_CONTROLLER', 'LIBRARIAN', 'TRANSPORT_MANAGER', 'DRIVER', 'HOSTEL_WARDEN', 'LAB_ASSISTANT', 'ACTIVITY_COORDINATOR', 'PLACEMENT_OFFICER'].includes(
           portalUser.role
         )
       ) {
-        const slug = currentRoute.replace('/admin/', '').replace('/branch-admin', '').toLowerCase();
+        const slug = routePath.replace('/admin/', '').replace('/branch-admin', '').toLowerCase();
         const adminMap: Record<string, any> = {
           dashboard: 'kpis',
           admissions: 'admissions',
@@ -236,9 +236,9 @@ const MainNavigator: React.FC = () => {
     }
 
     // 7. Phase 2 Teacher Portal (/teacher/*)
-    if (currentRoute.startsWith('/teacher/')) {
+    if (routePath.startsWith('/teacher/')) {
       if (portalUser?.role === 'TEACHER') {
-        const slug = currentRoute.replace('/teacher/', '').toLowerCase();
+        const slug = routePath.replace('/teacher/', '').toLowerCase();
         const teacherMap: Record<string, string> = {
           dashboard: 'Dashboard',
           classes: 'MyClasses',
@@ -262,7 +262,7 @@ const MainNavigator: React.FC = () => {
     }
 
     // 8. Phase 2 Student / Parent / Teacher Portal (/portal)
-    if (currentRoute === '/portal') {
+    if (routePath === '/portal') {
       if (portalUser && ['STUDENT', 'PARENT', 'TEACHER'].includes(portalUser.role)) {
         return <RolePortalScreen />;
       }
@@ -410,6 +410,11 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
       input:focus-visible, textarea:focus-visible, select:focus-visible {
         outline: none !important;
         box-shadow: none !important;
+      }
+
+      input[type="password"]::-ms-reveal,
+      input[type="password"]::-ms-clear {
+        display: none !important;
       }
 
       ::-webkit-scrollbar {

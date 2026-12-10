@@ -5,7 +5,7 @@ import { api } from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { PublicHeader } from '../components/PublicHeader';
 import { PublicFooter } from '../components/PublicFooter';
-import { LoginModal } from '../components/LoginModal';
+import { LoginPortalModal } from '../components/LoginPortalModal';
 import { StatusModal } from '../components/StatusModal';
 
 export const ApplyLandingScreen: React.FC = () => {
@@ -298,7 +298,7 @@ export const ApplyLandingScreen: React.FC = () => {
       </ScrollView>
 
       {/* Modals */}
-      <LoginModal visible={loginVisible} onClose={() => setLoginVisible(false)} />
+      <LoginPortalModal visible={loginVisible} onClose={() => setLoginVisible(false)} />
       <StatusModal
         visible={statusVisible}
         onClose={() => setStatusVisible(false)}

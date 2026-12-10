@@ -114,6 +114,7 @@ export const SuperAdminScreen: React.FC<{
     role: string;
     permissions: string[];
     password: string;
+    confirmPassword: string;
     isActive: boolean;
   }>({
     fullName: '',
@@ -123,6 +124,7 @@ export const SuperAdminScreen: React.FC<{
     role: 'ADMIN',
     permissions: [],
     password: '',
+    confirmPassword: '',
     isActive: true
   });
   const [editBranchWorkspace, setEditBranchWorkspace] = useState<any | null>(null);
@@ -237,6 +239,7 @@ export const SuperAdminScreen: React.FC<{
         role: item.role || 'ADMIN',
         permissions: rawPerms,
         password: '',
+        confirmPassword: '',
         isActive: item.isActive !== false
       });
     }
@@ -276,12 +279,24 @@ export const SuperAdminScreen: React.FC<{
       } else if (type === 'fee') {
         await api.updateFeeStructure(item.id, { gradeOrCourse: editField1, tuitionFee: Number(editField2) || 0, transportFee: Number(editField3) || 0 });
       } else if (type === 'user') {
-        if (!editUserForm.fullName.trim() || !editUserForm.email.trim()) {
-          setEditError('Full Name and Official Email are required.');
+        if (editUserForm.fullName.trim().length < 2) {
+          setEditError('Full Name must be at least 2 characters.');
+          return;
+        }
+        if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editUserForm.email.trim())) {
+          setEditError('Please enter a valid Official Email address.');
+          return;
+        }
+        if (!/^\d{10}$/.test(editUserForm.mobile.replace(/\D/g, ''))) {
+          setEditError('10-Digit Phone Number must be exactly 10 digits.');
           return;
         }
         if (editUserForm.password && editUserForm.password.length < 6) {
           setEditError('New password must be at least 6 characters.');
+          return;
+        }
+        if (editUserForm.password && editUserForm.password !== editUserForm.confirmPassword) {
+          setEditError('New Password and Confirm Password do not match.');
           return;
         }
         const payload: any = {
@@ -595,25 +610,77 @@ export const SuperAdminScreen: React.FC<{
             <View style={styles.contentWrap}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 4 }}>
                 <Text style={styles.cardTitle}>🏫 All Campus Branches</Text>
-                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                  {(['ALL', 'SCHOOL', 'COLLEGE', 'BOTH'] as const).map((m) => (
-                    <TouchableOpacity
-                      key={m}
-                      style={[styles.modeChip, branchModeFilter === m && styles.modeChipActive]}
-                      onPress={() => setBranchModeFilter(m)}
-                    >
-                      <Text style={[styles.modeChipText, branchModeFilter === m && styles.modeChipTextActive]}>{m === 'ALL' ? 'All' : m}</Text>
-                    </TouchableOpacity>
-                  ))}
+                <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
+                  {branches.length > 0 && (
+                    <View style={styles.segmentedFilterBar}>
+                      <Text style={styles.segmentedFilterLabel}>Filter:</Text>
+                      {(['ALL', 'SCHOOL', 'COLLEGE', 'BOTH'] as const).map((m) => {
+                        const active = branchModeFilter === m;
+                        return (
+                          <TouchableOpacity
+                            key={m}
+                            style={[styles.segmentedFilterItem, active && styles.segmentedFilterItemActive]}
+                            onPress={() => setBranchModeFilter(m)}
+                          >
+                            <Text style={[styles.segmentedFilterText, active && styles.segmentedFilterTextActive]}>
+                              {m === 'ALL' ? 'All' : m}
+                            </Text>
+                          </TouchableOpacity>
+                        );
+                      })}
+                    </View>
+                  )}
                   <AnimatedButton style={styles.newBranchBtn} onPress={() => setNewBranchModal(true)}>
-                    <Text style={styles.newBranchBtnText}>+ Create New Branch</Text>
+                    <Text style={styles.newBranchBtnText}>
+                      {branches.length === 0 ? '+ Create New' : '+ Create New Branch'}
+                    </Text>
                   </AnimatedButton>
                 </View>
               </View>
-              <View style={styles.gridRow}>
-                {branches
-                  .filter((b) => branchModeFilter === 'ALL' || b.institutionMode === branchModeFilter)
-                  .map((b) => (
+
+              {branches.length === 0 ? (
+                <View
+                  style={{
+                    flex: 1,
+                    justifyContent: 'center',
+                    alignItems: 'center',
+                    minHeight: Platform.OS === 'web' ? ('60vh' as any) : 360,
+                    paddingVertical: 32
+                  }}
+                >
+                  <View
+                    style={{
+                      backgroundColor: '#FFFFFF',
+                      borderRadius: 16,
+                      borderWidth: 1,
+                      borderColor: '#E2E8F0',
+                      padding: 32,
+                      maxWidth: 480,
+                      width: '100%',
+                      alignItems: 'center',
+                      gap: 10
+                    }}
+                  >
+                    <Text style={{ fontSize: 40 }}>🏫</Text>
+                    <Text style={{ fontSize: 18, fontWeight: '900', color: '#0F172A', textAlign: 'center' }}>
+                      No branches, schools, or colleges added yet
+                    </Text>
+                    <Text style={{ fontSize: 13, color: '#64748B', textAlign: 'center', lineHeight: 20 }}>
+                      Create your first school or college campus to start configuring boards, classes, fees, and portals.
+                    </Text>
+                    <AnimatedButton
+                      style={[styles.newBranchBtn, { marginTop: 8, paddingHorizontal: 22, paddingVertical: 11 }]}
+                      onPress={() => setNewBranchModal(true)}
+                    >
+                      <Text style={styles.newBranchBtnText}>+ Create New</Text>
+                    </AnimatedButton>
+                  </View>
+                </View>
+              ) : (
+                <View style={styles.gridRow}>
+                  {branches
+                    .filter((b) => branchModeFilter === 'ALL' || b.institutionMode === branchModeFilter)
+                    .map((b) => (
                   <TouchableOpacity
                     key={b.id}
                     style={[styles.halfCard, { minWidth: 300, borderColor: selectedBranchId === b.id ? '#1D4ED8' : '#E2E8F0', borderWidth: selectedBranchId === b.id ? 2 : 1 }]}
@@ -653,7 +720,8 @@ export const SuperAdminScreen: React.FC<{
                     </Text>
                   </TouchableOpacity>
                 ))}
-              </View>
+                </View>
+              )}
             </View>
           )}
 
@@ -840,10 +908,9 @@ export const SuperAdminScreen: React.FC<{
         onClose={() => setNewBranchModal(false)}
         onCreated={async (branch) => {
           setNewBranchModal(false);
-          setNotice(`✅ Created campus branch ${branch.name} (${branch.code}). Continue configuring below.`);
+          setNotice(`✅ Completed 3-step setup for ${branch.name} (${branch.code}).`);
           setBranchDrilldownId(branch.id);
           await loadAll(branch.id);
-          setEditBranchWorkspace(branch);
         }}
       />
 
@@ -1051,6 +1118,19 @@ export const SuperAdminScreen: React.FC<{
                       value={editUserForm.password}
                       onChangeText={(v) => setEditUserForm({ ...editUserForm, password: v })}
                       placeholder="Leave blank to keep current"
+                      placeholderTextColor="#94A3B8"
+                      autoComplete="new-password"
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 220 }}>
+                    <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 4 }}>
+                      Confirm New Password
+                    </Text>
+                    <PasswordInput
+                      value={editUserForm.confirmPassword}
+                      onChangeText={(v) => setEditUserForm({ ...editUserForm, confirmPassword: v })}
+                      placeholder="Re-enter new password"
+                      placeholderTextColor="#94A3B8"
                       autoComplete="new-password"
                     />
                   </View>
@@ -1302,5 +1382,20 @@ const styles = StyleSheet.create({
   permBadge: { backgroundColor: '#EFF6FF', paddingHorizontal: 10, paddingVertical: 4, borderRadius: 999 },
   permBadgeText: { fontSize: 11, fontWeight: '700', color: '#1D4ED8' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(15,23,42,0.6)', justifyContent: 'center', alignItems: 'center', padding: 16 },
-  modalCard: { width: '100%', maxWidth: 460, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }
+  modalCard: { width: '100%', maxWidth: 460, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 },
+  segmentedFilterBar: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    backgroundColor: '#F1F5F9',
+    borderRadius: 10,
+    padding: 3,
+    gap: 2,
+    borderWidth: 1,
+    borderColor: '#E2E8F0'
+  },
+  segmentedFilterLabel: { fontSize: 11, fontWeight: '700', color: '#64748B', paddingHorizontal: 8 },
+  segmentedFilterItem: { paddingHorizontal: 10, paddingVertical: 5, borderRadius: 7 },
+  segmentedFilterItemActive: { backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#CBD5E1' },
+  segmentedFilterText: { fontSize: 11, fontWeight: '600', color: '#64748B' },
+  segmentedFilterTextActive: { color: '#1D4ED8', fontWeight: '800' }
 });

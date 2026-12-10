@@ -55,7 +55,45 @@ const ADMISSION_STATUSES: Array<{ value: AdmissionStatusType; label: string }> =
   { value: 'CLOSED', label: 'Closed' },
 ];
 
-const BOARD_OPTIONS = ['CBSE', 'ICSE', 'State Board', 'IB', 'IGCSE', 'PU Board', 'VTU', 'Autonomous'];
+const PREDEFINED_BOARDS: Array<{ code: string; name: string }> = [
+  { code: 'CBSE', name: 'CBSE' },
+  { code: 'KSE', name: 'KSE (Karnataka State Board / KSEAB)' },
+  { code: 'ICSE', name: 'ICSE' },
+  { code: 'IB', name: 'IB' },
+  { code: 'IGCSE', name: 'IGCSE' },
+  { code: 'PU_BOARD', name: 'PU Board (DPUE)' },
+  { code: 'VTU', name: 'VTU' },
+  { code: 'AUTONOMOUS', name: 'Autonomous' },
+  { code: 'UGC', name: 'UGC / University' },
+];
+
+const START_TIME_IST_PRESETS = ['07:30 AM', '08:00 AM', '08:30 AM', '09:00 AM', '09:30 AM'];
+const END_TIME_IST_PRESETS = ['02:30 PM', '03:00 PM', '03:30 PM', '04:00 PM', '04:30 PM', '05:00 PM', '05:30 PM'];
+
+function to12HourIst(raw: string, fallback: string): string {
+  const s = String(raw || '').trim();
+  if (!s) return fallback;
+  if (/\b(AM|PM)\b/i.test(s)) return s.toUpperCase();
+  const m24 = s.match(/^(\d{1,2}):(\d{2})$/);
+  if (!m24) return s;
+  const h24 = Number(m24[1]);
+  const ampm = h24 >= 12 ? 'PM' : 'AM';
+  const h12 = h24 % 12 === 0 ? 12 : h24 % 12;
+  return `${String(h12).padStart(2, '0')}:${m24[2]} ${ampm}`;
+}
+
+function parseIstToMinutes(raw: string): number | null {
+  const s = String(raw || '').trim();
+  const m12 = s.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/i);
+  if (!m12) return null;
+  let h = Number(m12[1]);
+  const m = Number(m12[2]);
+  const ampm = m12[3].toUpperCase();
+  if (h < 1 || h > 12 || m < 0 || m > 59) return null;
+  if (ampm === 'AM' && h === 12) h = 0;
+  if (ampm === 'PM' && h !== 12) h += 12;
+  return h * 60 + m;
+}
 
 const SCHOOL_GRADES = [
   'Nursery',
@@ -138,7 +176,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
 
   // Tab 2: Boards, Courses & Grade-by-Grade Academic Structure
   const [boards, setBoards] = useState<string[]>(['CBSE']);
-  const [customBoard, setCustomBoard] = useState('');
+  const [boardLicences, setBoardLicences] = useState<Record<string, string>>({});
   const [customGrade, setCustomGrade] = useState('');
   const [customGradeHint, setCustomGradeHint] = useState('');
   const [gradeRows, setGradeRows] = useState<GradeConfigRow[]>([]);
@@ -157,10 +195,10 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
   const [term1Dates, setTerm1Dates] = useState('Jun 2026 – Oct 2026');
   const [term2Dates, setTerm2Dates] = useState('Nov 2026 – Mar 2027');
   const [bellSchedule, setBellSchedule] = useState<BellPeriod[]>([
-    { label: 'Morning Assembly', time: '08:30 - 08:45' },
-    { label: 'Period 1', time: '08:45 - 09:30' },
-    { label: 'Period 2', time: '09:30 - 10:15' },
-    { label: 'Short Break', time: '10:15 - 10:30' },
+    { label: 'Period 1', time: '09:00 AM - 09:45 AM' },
+    { label: 'Period 2', time: '09:45 AM - 10:30 AM' },
+    { label: 'Short Break', time: '10:30 AM - 10:45 AM' },
+    { label: 'Period 3', time: '10:45 AM - 11:30 AM' },
   ]);
 
   // Tab 3: Operational, Fee & Portal Setup
@@ -179,6 +217,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPhone, setAdminPhone] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
+  const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
   const [provisioningAdmin, setProvisioningAdmin] = useState(false);
   const [adminNotice, setAdminNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
@@ -214,8 +253,8 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
     setPhone(branch.phone || '');
     setEmail(branch.email || '');
 
-    setStartTime(branch.startTime || '08:30');
-    setEndTime(branch.endTime || '15:30');
+    setStartTime(to12HourIst(branch.startTime || '08:30 AM', '08:30 AM'));
+    setEndTime(to12HourIst(branch.endTime || '03:30 PM', '03:30 PM'));
     setActiveAcademicYear(branch.activeAcademicYear || '2026-2027');
     const rawAdm = String(branch.admissionStatus || 'OPEN').toUpperCase();
     setAdmissionStatus(
@@ -223,7 +262,37 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
     );
 
     const ac = (branch.academicConfig && typeof branch.academicConfig === 'object' ? branch.academicConfig : {}) as any;
-    setBoards(Array.isArray(ac.boards) && ac.boards.length > 0 ? ac.boards : ['CBSE']);
+    const rawBoards = Array.isArray(ac.boards) && ac.boards.length > 0 ? ac.boards : ['CBSE'];
+    const nextBoardCodes: string[] = [];
+    const nextLicences: Record<string, string> = {};
+    rawBoards.forEach((b: any) => {
+      if (typeof b === 'string') {
+        const found = PREDEFINED_BOARDS.find(
+          (pb) => pb.code.toLowerCase() === b.toLowerCase() || pb.name.toLowerCase() === b.toLowerCase()
+        );
+        const key = found ? found.code : b;
+        if (!nextBoardCodes.includes(key)) nextBoardCodes.push(key);
+      } else if (b && typeof b === 'object') {
+        const rawCode = String(b.code || b.name || '').trim();
+        const found = PREDEFINED_BOARDS.find(
+          (pb) => pb.code.toLowerCase() === rawCode.toLowerCase() || pb.name.toLowerCase() === String(b.name || '').toLowerCase()
+        );
+        const key = found ? found.code : rawCode;
+        if (key && !nextBoardCodes.includes(key)) nextBoardCodes.push(key);
+        if (key && b.licenceNumber) nextLicences[key] = String(b.licenceNumber);
+      }
+    });
+    if (Array.isArray(branch.syllabi)) {
+      branch.syllabi.forEach((s: any) => {
+        const found = PREDEFINED_BOARDS.find(
+          (pb) => pb.code.toLowerCase() === String(s.code || '').toLowerCase() || pb.name.toLowerCase() === String(s.name || '').toLowerCase()
+        );
+        const key = found ? found.code : String(s.code || s.name || '');
+        if (key && s.licenceNumber && !nextLicences[key]) nextLicences[key] = String(s.licenceNumber);
+      });
+    }
+    setBoards(nextBoardCodes.length > 0 ? nextBoardCodes : ['CBSE']);
+    setBoardLicences(nextLicences);
     setWorkingDays(ac.workingDays === 'MON_FRI' ? 'MON_FRI' : 'MON_SAT');
     setTerm1Dates(ac.termDates?.term1 || 'Jun 2026 – Oct 2026');
     setTerm2Dates(ac.termDates?.term2 || 'Nov 2026 – Mar 2027');
@@ -283,13 +352,6 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
 
   const toggleBoard = (b: string) => {
     setBoards((prev) => (prev.includes(b) ? prev.filter((x) => x !== b) : [...prev, b]));
-  };
-
-  const addCustomBoard = () => {
-    const val = customBoard.trim();
-    if (!val) return;
-    if (!boards.includes(val)) setBoards((prev) => [...prev, val]);
-    setCustomBoard('');
   };
 
   const toggleGrade = (gradeName: string, category: 'SCHOOL' | 'COLLEGE') => {
@@ -389,8 +451,24 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
 
   const handleProvisionAdmin = async () => {
     if (!branch?.id) return;
-    if (!adminFullName.trim() || !adminEmail.trim() || !adminPhone.trim() || !adminPassword.trim()) {
-      setAdminNotice({ ok: false, text: 'Please fill Name, Email, Phone, and Password to create Branch Admin.' });
+    if (adminFullName.trim().length < 2) {
+      setAdminNotice({ ok: false, text: 'Admin Full Name must be at least 2 characters.' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail.trim())) {
+      setAdminNotice({ ok: false, text: 'Please enter a valid Official Email address.' });
+      return;
+    }
+    if (!/^\d{10}$/.test(adminPhone.replace(/\D/g, ''))) {
+      setAdminNotice({ ok: false, text: '10-Digit Phone must be exactly 10 digits.' });
+      return;
+    }
+    if (!adminPassword || adminPassword.length < 6) {
+      setAdminNotice({ ok: false, text: 'Temporary Password must be at least 6 characters.' });
+      return;
+    }
+    if (adminPassword !== adminConfirmPassword) {
+      setAdminNotice({ ok: false, text: 'Temporary Password and Confirm Password do not match.' });
       return;
     }
     setProvisioningAdmin(true);
@@ -400,8 +478,8 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
         branchId: branch.id,
         role: 'ADMIN',
         fullName: adminFullName.trim(),
-        email: adminEmail.trim(),
-        phone: adminPhone.trim(),
+        email: adminEmail.trim().toLowerCase(),
+        phone: adminPhone.replace(/\D/g, ''),
         password: adminPassword,
       });
       if (res?.success) {
@@ -410,6 +488,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
         setAdminEmail('');
         setAdminPhone('');
         setAdminPassword('');
+        setAdminConfirmPassword('');
       } else {
         setAdminNotice({ ok: false, text: res?.message || 'Failed to provision Branch Admin.' });
       }
@@ -422,11 +501,65 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
 
   const handleSaveAll = async () => {
     if (!branch?.id || saving) return;
-    if (!name.trim() || !codeValid || !city.trim()) {
-      setErrorMsg('Branch Name, valid uppercase Branch Code, and City are required.');
+    if (name.trim().length < 3 || !codeValid || !city.trim()) {
+      setErrorMsg('Branch Name (min 3 chars), valid uppercase Branch Code, and City are required.');
       setActiveTab('IDENTITY');
       return;
     }
+    if (!affiliationNo.trim()) {
+      setErrorMsg('Primary Affiliation / UDISE / AISHE Code is required.');
+      setActiveTab('IDENTITY');
+      return;
+    }
+    if (pincode.trim() && !/^\d{6}$/.test(pincode.trim())) {
+      setErrorMsg('Pincode must be a valid 6-digit number.');
+      setActiveTab('IDENTITY');
+      return;
+    }
+    if (phone.trim() && !/^\d{10}$/.test(phone.replace(/\D/g, ''))) {
+      setErrorMsg('Official Phone must be a valid 10-digit number.');
+      setActiveTab('IDENTITY');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
+      setErrorMsg('Please enter a valid Branch Email address.');
+      setActiveTab('IDENTITY');
+      return;
+    }
+    const sMins = parseIstToMinutes(startTime);
+    const eMins = parseIstToMinutes(endTime);
+    if (sMins === null || eMins === null || eMins <= sMins) {
+      setErrorMsg('End Time (IST) must be strictly later than Start Time (IST).');
+      setActiveTab('IDENTITY');
+      return;
+    }
+    if (boards.length === 0) {
+      setErrorMsg('Select at least one Board / Affiliation.');
+      setActiveTab('ACADEMICS');
+      return;
+    }
+    for (const bCode of boards) {
+      if (!String(boardLicences[bCode] || '').trim()) {
+        const meta = PREDEFINED_BOARDS.find((pb) => pb.code === bCode);
+        setErrorMsg(`Licence / Affiliation Number is required for ${meta?.name || bCode}.`);
+        setActiveTab('ACADEMICS');
+        return;
+      }
+    }
+    if (gradeRows.length === 0) {
+      setErrorMsg('Select at least one Class, Grade, or College Programme.');
+      setActiveTab('ACADEMICS');
+      return;
+    }
+
+    const structuredBoards = boards.map((bCode) => {
+      const meta = PREDEFINED_BOARDS.find((pb) => pb.code === bCode);
+      return {
+        code: bCode,
+        name: meta?.name || bCode,
+        licenceNumber: String(boardLicences[bCode] || '').trim()
+      };
+    });
 
     setErrorMsg(null);
     setSuccessMsg(null);
@@ -451,26 +584,25 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
         name: name.trim(),
         code: code.trim().toUpperCase(),
         institutionType,
-        affiliationNo: affiliationNo.trim() || null,
+        affiliationNo: affiliationNo.trim(),
         isActive,
-        principalName: principalName.trim() || null,
-        principalDesignation: principalDesignation.trim() || null,
-        principalEmail: principalEmail.trim() || null,
-        principalPhone: principalPhone.trim() || null,
+        setupCompleted: true,
         city: city.trim(),
         state: stateName.trim() || null,
         pincode: pincode.trim() || null,
         address: address.trim() || null,
-        phone: phone.trim() || null,
-        email: email.trim() || null,
-        startTime: startTime.trim() || '08:30',
-        endTime: endTime.trim() || '15:30',
+        phone: phone.replace(/\D/g, '') || null,
+        branchEmail: email.trim().toLowerCase(),
+        email: email.trim().toLowerCase(),
+        startTime: startTime.trim() || '08:30 AM',
+        endTime: endTime.trim() || '03:30 PM',
+        campusTimings: `${startTime.trim() || '08:30 AM'} - ${endTime.trim() || '03:30 PM'} IST`,
         activeAcademicYear: activeAcademicYear.trim() || '2026-2027',
         admissionStatus,
         mediumOfInstruction: defMedium.trim() || 'English',
         facilities,
         academicConfig: {
-          boards,
+          boards: structuredBoards,
           workingDays,
           termDates: { term1: term1Dates.trim(), term2: term2Dates.trim() },
           bellSchedule,
@@ -624,12 +756,13 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
 
                   <View style={[styles.row2, { marginTop: 10 }]}>
                     <View style={styles.col}>
-                      <Text style={styles.label}>Affiliation / UDISE / AISHE No.</Text>
+                      <Text style={styles.label}>Primary Affiliation / UDISE / AISHE Code *</Text>
                       <TextInput
                         style={[styles.input, webInputReset]}
                         value={affiliationNo}
                         onChangeText={setAffiliationNo}
-                        placeholder="CBSE / UDISE / AISHE Code"
+                        placeholder="CBSE-830912 / UDISE-2920010"
+                        placeholderTextColor="#94A3B8"
                         autoComplete="off"
                       />
                     </View>
@@ -640,6 +773,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                         value={activeAcademicYear}
                         onChangeText={setActiveAcademicYear}
                         placeholder="2026-2027"
+                        placeholderTextColor="#94A3B8"
                         autoComplete="off"
                       />
                     </View>
@@ -647,19 +781,19 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                 </View>
 
                 <View style={styles.sectionBox}>
-                  <Text style={styles.sectionTitle}>Location, Contact & Timings</Text>
+                  <Text style={styles.sectionTitle}>Location, Contact & Timings (IST)</Text>
                   <View style={styles.row3}>
                     <View style={styles.col}>
                       <Text style={styles.label}>City *</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={city} onChangeText={setCity} />
+                      <TextInput style={[styles.input, webInputReset]} value={city} onChangeText={setCity} placeholder="Bengaluru" placeholderTextColor="#94A3B8" />
                     </View>
                     <View style={styles.col}>
                       <Text style={styles.label}>State</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={stateName} onChangeText={setStateName} />
+                      <TextInput style={[styles.input, webInputReset]} value={stateName} onChangeText={setStateName} placeholder="Karnataka" placeholderTextColor="#94A3B8" />
                     </View>
                     <View style={styles.col}>
                       <Text style={styles.label}>Pincode</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={pincode} onChangeText={setPincode} />
+                      <TextInput style={[styles.input, webInputReset]} value={pincode} onChangeText={(v) => setPincode(v.replace(/\D/g, '').slice(0, 6))} placeholder="560066" placeholderTextColor="#94A3B8" keyboardType="numeric" maxLength={6} />
                     </View>
                   </View>
 
@@ -669,6 +803,8 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                       style={[styles.input, styles.textArea, webInputReset]}
                       value={address}
                       onChangeText={setAddress}
+                      placeholder="Street, Landmark, Locality..."
+                      placeholderTextColor="#94A3B8"
                       multiline
                     />
                   </View>
@@ -676,14 +812,16 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                   <View style={[styles.row2, { marginTop: 10 }]}>
                     <View style={styles.col}>
                       <Text style={styles.label}>Official Phone</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={phone} onChangeText={setPhone} />
+                      <TextInput style={[styles.input, webInputReset]} value={phone} onChangeText={(v) => setPhone(v.replace(/\D/g, '').slice(0, 10))} placeholder="9845012345" placeholderTextColor="#94A3B8" keyboardType="phone-pad" maxLength={10} />
                     </View>
                     <View style={styles.col}>
-                      <Text style={styles.label}>Admissions Email</Text>
+                      <Text style={styles.label}>Branch Email *</Text>
                       <TextInput
                         style={[styles.input, webInputReset]}
                         value={email}
                         onChangeText={setEmail}
+                        placeholder="branch.campus@skanda.edu.in"
+                        placeholderTextColor="#94A3B8"
                         autoCapitalize="none"
                       />
                     </View>
@@ -691,12 +829,26 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
 
                   <View style={[styles.row3, { marginTop: 10 }]}>
                     <View style={styles.col}>
-                      <Text style={styles.label}>Start Time (24h)</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={startTime} onChangeText={setStartTime} />
+                      <Text style={styles.label}>Start Time (IST) *</Text>
+                      <TextInput style={[styles.input, webInputReset]} value={startTime} onChangeText={setStartTime} placeholder="08:30 AM" placeholderTextColor="#94A3B8" />
+                      <View style={[styles.chipRow, { marginTop: 4 }]}>
+                        {START_TIME_IST_PRESETS.map((t) => (
+                          <Pressable key={t} onPress={() => setStartTime(t)} style={[styles.miniChip, startTime === t && styles.miniChipActive]}>
+                            <Text style={[styles.miniChipText, startTime === t && styles.miniChipTextActive]}>{t}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
                     </View>
                     <View style={styles.col}>
-                      <Text style={styles.label}>End Time (24h)</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={endTime} onChangeText={setEndTime} />
+                      <Text style={styles.label}>End Time (IST) *</Text>
+                      <TextInput style={[styles.input, webInputReset]} value={endTime} onChangeText={setEndTime} placeholder="03:30 PM" placeholderTextColor="#94A3B8" />
+                      <View style={[styles.chipRow, { marginTop: 4 }]}>
+                        {END_TIME_IST_PRESETS.map((t) => (
+                          <Pressable key={t} onPress={() => setEndTime(t)} style={[styles.miniChip, endTime === t && styles.miniChipActive]}>
+                            <Text style={[styles.miniChipText, endTime === t && styles.miniChipTextActive]}>{t}</Text>
+                          </Pressable>
+                        ))}
+                      </View>
                     </View>
                     <View style={styles.col}>
                       <Text style={styles.label}>Admission Status</Text>
@@ -723,45 +875,42 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
               <>
                 {/* Boards / Affiliations */}
                 <View style={styles.sectionBox}>
-                  <Text style={styles.sectionTitle}>Boards & Affiliations</Text>
+                  <Text style={styles.sectionTitle}>Boards & Per-Board Licence Numbers *</Text>
                   <View style={styles.chipRow}>
-                    {BOARD_OPTIONS.map((b) => {
-                      const active = boards.includes(b);
+                    {PREDEFINED_BOARDS.map((b) => {
+                      const active = boards.includes(b.code);
                       return (
                         <Pressable
-                          key={b}
-                          onPress={() => toggleBoard(b)}
+                          key={b.code}
+                          onPress={() => toggleBoard(b.code)}
                           style={[styles.pillBtn, active && styles.pillBtnActive]}
                         >
                           <Text style={[styles.pillBtnText, active && styles.pillBtnTextActive]}>
-                            {active ? `✓ ${b}` : b}
+                            {active ? `✓ ${b.name}` : b.name}
                           </Text>
                         </Pressable>
                       );
                     })}
-                    {boards
-                      .filter((b) => !BOARD_OPTIONS.includes(b))
-                      .map((b) => (
-                        <Pressable
-                          key={b}
-                          onPress={() => toggleBoard(b)}
-                          style={[styles.pillBtn, styles.pillBtnActive]}
-                        >
-                          <Text style={[styles.pillBtnText, styles.pillBtnTextActive]}>✓ {b}</Text>
-                        </Pressable>
-                      ))}
                   </View>
-                  <View style={[styles.row2, { marginTop: 10, alignItems: 'center' }]}>
-                    <TextInput
-                      style={[styles.input, webInputReset, { flex: 1 }]}
-                      placeholder="Add custom board / university (e.g., Cambridge A-Level)"
-                      value={customBoard}
-                      onChangeText={setCustomBoard}
-                    />
-                    <Pressable onPress={addCustomBoard} style={styles.secondaryBtn}>
-                      <Text style={styles.secondaryBtnText}>+ Add Board</Text>
-                    </Pressable>
-                  </View>
+                  {boards.length > 0 && (
+                    <View style={{ gap: 8, marginTop: 10 }}>
+                      {boards.map((bCode) => {
+                        const meta = PREDEFINED_BOARDS.find((pb) => pb.code === bCode);
+                        return (
+                          <View key={bCode} style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10, gap: 4 }}>
+                            <Text style={styles.label}>{meta?.name || bCode} Licence / Affiliation Number *</Text>
+                            <TextInput
+                              style={[styles.input, webInputReset]}
+                              value={boardLicences[bCode] || ''}
+                              onChangeText={(v) => setBoardLicences((prev) => ({ ...prev, [bCode]: v }))}
+                              placeholder={`Enter ${bCode} Licence / Affiliation No.`}
+                              placeholderTextColor="#94A3B8"
+                            />
+                          </View>
+                        );
+                      })}
+                    </View>
+                  )}
                 </View>
 
                 {/* Grades & College Streams Selection */}
@@ -992,7 +1141,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                     </View>
                   </View>
 
-                  <Text style={[styles.label, { marginTop: 12 }]}>Bell Schedule / Period Timings</Text>
+                  <Text style={[styles.label, { marginTop: 12 }]}>Bell Schedule / Period Timings (12-Hour IST)</Text>
                   <View style={{ gap: 8 }}>
                     {bellSchedule.map((p, idx) => (
                       <View key={`bell-${idx}`} style={styles.bellRow}>
@@ -1002,7 +1151,8 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                           onChangeText={(v) =>
                             setBellSchedule((prev) => prev.map((x, i) => (i === idx ? { ...x, label: v } : x)))
                           }
-                          placeholder="Period Label"
+                          placeholder={`Period ${idx + 1}`}
+                          placeholderTextColor="#94A3B8"
                         />
                         <TextInput
                           style={[styles.input, webInputReset, { flex: 1 }]}
@@ -1010,7 +1160,8 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                           onChangeText={(v) =>
                             setBellSchedule((prev) => prev.map((x, i) => (i === idx ? { ...x, time: v } : x)))
                           }
-                          placeholder="08:45 - 09:30"
+                          placeholder="09:00 AM - 09:45 AM"
+                          placeholderTextColor="#94A3B8"
                         />
                         <Pressable
                           onPress={() => setBellSchedule((prev) => prev.filter((_, i) => i !== idx))}
@@ -1024,7 +1175,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                       onPress={() =>
                         setBellSchedule((prev) => [
                           ...prev,
-                          { label: `Period ${prev.length}`, time: '10:30 - 11:15' },
+                          { label: `Period ${prev.length + 1}`, time: '11:30 AM - 12:15 PM' },
                         ])
                       }
                       style={styles.secondaryBtn}
@@ -1061,6 +1212,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                         value={adminFullName}
                         onChangeText={setAdminFullName}
                         placeholder="e.g., Rajesh Kulkarni"
+                        placeholderTextColor="#94A3B8"
                         autoComplete="off"
                       />
                     </View>
@@ -1071,20 +1223,23 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                         value={adminEmail}
                         onChangeText={setAdminEmail}
                         placeholder="admin.wfd@skanda.edu.in"
+                        placeholderTextColor="#94A3B8"
                         autoCapitalize="none"
                         autoComplete="off"
                       />
                     </View>
                   </View>
-                  <View style={[styles.row2, { marginTop: 10 }]}>
+                  <View style={[styles.row3, { marginTop: 10 }]}>
                     <View style={styles.col}>
                       <Text style={styles.label}>10-Digit Phone</Text>
                       <TextInput
                         style={[styles.input, webInputReset]}
                         value={adminPhone}
-                        onChangeText={setAdminPhone}
+                        onChangeText={(v) => setAdminPhone(v.replace(/\D/g, '').slice(0, 10))}
                         placeholder="9845012345"
+                        placeholderTextColor="#94A3B8"
                         keyboardType="phone-pad"
+                        maxLength={10}
                         autoComplete="off"
                       />
                     </View>
@@ -1094,6 +1249,17 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                         value={adminPassword}
                         onChangeText={setAdminPassword}
                         placeholder="Set strong password"
+                        placeholderTextColor="#94A3B8"
+                        autoComplete="new-password"
+                      />
+                    </View>
+                    <View style={styles.col}>
+                      <Text style={styles.label}>Confirm Password</Text>
+                      <PasswordInput
+                        value={adminConfirmPassword}
+                        onChangeText={setAdminConfirmPassword}
+                        placeholder="Re-enter password"
+                        placeholderTextColor="#94A3B8"
                         autoComplete="new-password"
                       />
                     </View>

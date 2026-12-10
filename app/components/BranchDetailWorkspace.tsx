@@ -92,11 +92,11 @@ export const BranchDetailWorkspace: React.FC<Props> = ({
               {branch.activeAcademicYear || '2026-2027'} • Status: {branch.admissionStatus || 'OPEN'}
             </Text>
             <Text style={styles.cardMeta}>
-              Timings: {branch.campusTimings || '8:30 AM - 3:30 PM'} • Medium:{' '}
+              Timings (IST): {branch.campusTimings || '08:30 AM - 03:30 PM IST'} • Medium:{' '}
               {branch.mediumOfInstruction || 'English'} • Affiliation: {branch.affiliationNo || 'N/A'}
             </Text>
             <Text style={styles.cardMeta}>
-              Phone: {branch.phone || 'N/A'} • Email: {branch.email || 'N/A'}
+              Phone: {branch.phone || 'N/A'} • Branch Email: {branch.email || 'N/A'}
             </Text>
           </View>
           <View style={styles.headerActions}>
@@ -135,22 +135,45 @@ export const BranchDetailWorkspace: React.FC<Props> = ({
       {/* Read-Only Enabled Boards & Curricula */}
       <View style={styles.card}>
         <Text style={styles.cardTitle}>📚 Enabled Boards, Curricula & University Affiliation</Text>
-        {syllabi.length === 0 ? (
-          <Text style={styles.cardMeta}>No boards or curricula configured yet. Use Edit Branch to add.</Text>
-        ) : (
-          <View style={styles.badgeRow}>
-            {syllabi.map((s: any) => {
-              const codeText = s.code && String(s.code).trim() ? ` (${String(s.code).trim()})` : '';
-              return (
-                <View key={s.id || s.name} style={styles.badgePrimary}>
+        {(() => {
+          const acBoards = Array.isArray(ac.boards) ? ac.boards : [];
+          const displayBoards =
+            syllabi.length > 0
+              ? syllabi.map((s: any) => {
+                  const matched = acBoards.find(
+                    (b: any) =>
+                      typeof b === 'object' &&
+                      (String(b.name || '').toLowerCase() === String(s.name || '').toLowerCase() ||
+                        String(b.code || '').toLowerCase() === String(s.code || s.name || '').toLowerCase())
+                  );
+                  return {
+                    key: s.id || s.name,
+                    label: s.name || s.code,
+                    licenceNumber: s.licenceNumber || matched?.licenceNumber || ''
+                  };
+                })
+              : acBoards.map((b: any, i: number) => ({
+                  key: typeof b === 'string' ? b : b.code || b.name || String(i),
+                  label: typeof b === 'string' ? b : b.name || b.code,
+                  licenceNumber: typeof b === 'object' ? b.licenceNumber || '' : ''
+                }));
+
+          if (displayBoards.length === 0) {
+            return <Text style={styles.cardMeta}>No boards or curricula configured yet. Use Edit Branch to add.</Text>;
+          }
+          return (
+            <View style={styles.badgeRow}>
+              {displayBoards.map((b: any) => (
+                <View key={b.key} style={styles.badgePrimary}>
                   <Text style={styles.badgePrimaryText}>
-                    {s.name}{codeText}
+                    {b.label}
+                    {b.licenceNumber ? ` • Lic: ${b.licenceNumber}` : ''}
                   </Text>
                 </View>
-              );
-            })}
-          </View>
-        )}
+              ))}
+            </View>
+          );
+        })()}
       </View>
 
       {/* Read-Only Grade-by-Grade Academic & Fee Configuration */}

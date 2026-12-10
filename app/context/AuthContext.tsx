@@ -78,6 +78,7 @@ interface AuthContextType {
   activeBranchId: string | null;
   activeChildId: string | null;
   isLoading: boolean;
+  isHydrating: boolean;
   isAuthHydrated: boolean;
   currentRoute: string;
   navigateTo: (route: string, options?: { replace?: boolean }) => void;
@@ -107,27 +108,29 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [language, setLanguage] = useState<string>('English');
   const [currentRoute, setCurrentRoute] = useState<string>('/');
 
-  // Synchronize route with browser URL if on Web
+  // Synchronize route with browser URL if on Web (preserving query params like ?tab=admin)
   useEffect(() => {
     if (Platform.OS === 'web' && typeof window !== 'undefined') {
       const path = window.location.pathname || '/';
+      const fullRoute = `${path}${window.location.search || ''}`;
       // If submitted, block initial landing on apply wizard
       if (application && application.status !== 'DRAFT' && (path.startsWith('/apply') || path === '/apply')) {
         window.history.replaceState({}, '', '/student/dashboard');
         setCurrentRoute('/student/dashboard');
       } else {
-        setCurrentRoute(path);
+        setCurrentRoute(fullRoute);
       }
 
       const handlePopState = () => {
         const currentPath = window.location.pathname || '/';
+        const currentFull = `${currentPath}${window.location.search || ''}`;
         // Submitted Route Guard on Browser Back navigation
         if (application && application.status !== 'DRAFT' && (currentPath.startsWith('/apply') || currentPath === '/apply')) {
           window.history.replaceState({}, '', '/student/dashboard');
           setCurrentRoute('/student/dashboard');
           return;
         }
-        setCurrentRoute(currentPath);
+        setCurrentRoute(currentFull);
       };
       window.addEventListener('popstate', handlePopState);
       return () => window.removeEventListener('popstate', handlePopState);
@@ -362,6 +365,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         activeBranchId,
         activeChildId,
         isLoading,
+        isHydrating: isLoading,
         isAuthHydrated: !isLoading,
         currentRoute,
         navigateTo,

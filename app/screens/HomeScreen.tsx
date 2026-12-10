@@ -19,7 +19,7 @@ import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { PublicHeader } from '../components/PublicHeader';
 import { PublicFooter } from '../components/PublicFooter';
 import { GallerySection } from '../components/GallerySection';
-import { LoginModal } from '../components/LoginModal';
+import { LoginPortalModal } from '../components/LoginPortalModal';
 import { StatusModal } from '../components/StatusModal';
 import { AnimatedHoverCard, AnimatedButton } from '../components/AnimatedUI';
 import { IMAGES } from '../assets/images';
@@ -1268,7 +1268,7 @@ export const HomeScreen: React.FC = () => {
       </ScrollView>
 
       {/* MODALS */}
-      <LoginModal visible={loginModalVisible} onClose={() => setLoginModalVisible(false)} />
+      <LoginPortalModal visible={loginModalVisible} onClose={() => setLoginModalVisible(false)} />
       <StatusModal
         visible={statusModalVisible}
         onClose={() => setStatusModalVisible(false)}

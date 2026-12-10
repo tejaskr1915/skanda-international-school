@@ -7,6 +7,8 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "seed": "node prisma/seed.js",
+    "setup:credentials": "node scripts/createSetupCredentials.js",
+    "setup:super-admin": "node scripts/createSetupCredentials.js",
     "test": "jest --runInBand --detectOpenHandles --forceExit"
   },
   "prisma": {

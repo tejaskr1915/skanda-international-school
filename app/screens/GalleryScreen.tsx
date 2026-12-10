@@ -3,7 +3,7 @@ import { View, StyleSheet, ScrollView } from 'react-native';
 import { PublicHeader } from '../components/PublicHeader';
 import { PublicFooter } from '../components/PublicFooter';
 import { GallerySection } from '../components/GallerySection';
-import { LoginModal } from '../components/LoginModal';
+import { LoginPortalModal } from '../components/LoginPortalModal';
 
 export const GalleryScreen: React.FC = () => {
   const [loginModalVisible, setLoginModalVisible] = useState(false);
@@ -15,7 +15,7 @@ export const GalleryScreen: React.FC = () => {
         <GallerySection isStandalonePage />
         <PublicFooter />
       </ScrollView>
-      <LoginModal visible={loginModalVisible} onClose={() => setLoginModalVisible(false)} />
+      <LoginPortalModal visible={loginModalVisible} onClose={() => setLoginModalVisible(false)} />
     </View>
   );
 };

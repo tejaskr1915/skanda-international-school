@@ -89,15 +89,40 @@ router.get('/bootstrap-status', async (req, res) => {
 
 /**
  * POST /api/system/verify-setup-key (Public — Always Active)
+ * Validates master setup credentials strictly against SystemSetupCredential in MySQL.
  */
 router.post('/verify-setup-key', async (req, res) => {
   try {
     const { username, password } = req.body || {};
-    if (username !== 'skandinternational' || password !== 'Admin@123') {
-      return res.status(401).json({ success: false, message: 'Invalid setup credentials' });
+    const cleanUser = String(username || '').trim();
+    const rawPass = String(password || '');
+
+    if (!cleanUser || !rawPass) {
+      return res.status(400).json({ success: false, message: 'Setup Username and Setup Password are required.' });
     }
 
-    const setupToken = jwt.sign({ scope: 'SYSTEM_SETUP' }, JWT_SECRET, { expiresIn: '2h' });
+    const activeCount = await prisma.systemSetupCredential.count({ where: { isActive: true } });
+    if (activeCount === 0) {
+      return res.status(503).json({
+        success: false,
+        message: 'Setup Console credentials are not initialized yet. Run `npm run setup:credentials` inside server/ to create them.'
+      });
+    }
+
+    const credential = await prisma.systemSetupCredential.findUnique({
+      where: { username: cleanUser }
+    });
+
+    if (!credential || !credential.isActive) {
+      return res.status(401).json({ success: false, message: 'Invalid setup credentials.' });
+    }
+
+    const valid = await bcrypt.compare(rawPass, credential.passwordHash);
+    if (!valid) {
+      return res.status(401).json({ success: false, message: 'Invalid setup credentials.' });
+    }
+
+    const setupToken = jwt.sign({ scope: 'SYSTEM_SETUP', setupUser: credential.username }, JWT_SECRET, { expiresIn: '2h' });
     const existing = await getSuperAdminRecord();
 
     return res.json({
@@ -153,6 +178,23 @@ router.post('/create-super-admin', requireSuperAdminOrSetupToken, async (req, re
   } catch (error) {
     console.error('create-super-admin error:', error);
     return res.status(500).json({ success: false, message: 'Failed to create Super Admin account: ' + error.message });
+  }
+});
+
+/**
+ * GET /api/system/super-admin (Protected by requireSuperAdminOrSetupToken)
+ */
+router.get('/super-admin', requireSuperAdminOrSetupToken, async (req, res) => {
+  try {
+    const existing = await getSuperAdminRecord();
+    return res.json({
+      success: true,
+      hasSuperAdmin: Boolean(existing),
+      superAdmin: formatSuperAdmin(existing)
+    });
+  } catch (error) {
+    console.error('get-super-admin error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load Super Admin status.' });
   }
 });
 
@@ -250,7 +292,7 @@ router.post('/reset-database', requireSuperAdminOrSetupToken, async (req, res) =
     const tablesRes = await prisma.$queryRawUnsafe('SHOW TABLES');
     const tableNames = tablesRes
       .map((row) => Object.values(row)[0])
-      .filter((t) => t && t !== '_prisma_migrations');
+      .filter((t) => t && t !== '_prisma_migrations' && t !== 'system_setup_credentials');
 
     await prisma.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 0;');
     try {

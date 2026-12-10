@@ -109,7 +109,15 @@ npx expo start --web
 
 ## Step 5 — Initial Super Admin & Demo Data Setup
 
-1. Open **`http://localhost:8081/setup-super-admin`** in your browser.
-2. Sign in using the master credentials configured in `server/.env` (`SETUP_MASTER_USER` / `SETUP_MASTER_PASS`).
+1. Create your **System Console** master credentials in MySQL by running the interactive CLI inside `server/`:
+
+```bash
+cd server
+npm run setup:credentials
+```
+
+*(Alias: `npm run setup:super-admin` — prompts for a Setup Username and masked Setup Password + confirmation, hashes with bcrypt, and saves to `system_setup_credentials`.)*
+
+2. Open **`http://localhost:8081/setup-super-admin`** in your browser and unlock the System Console with the credentials you just created.
 3. Create your primary **Super Admin** account.
-4. *(Optional)* Use the **Dependency-Safe Dummy Data Seeder** on the same console to populate sample branches, students, and records, or start fresh via `/super-admin`.
+4. *(Optional)* Use the **Dependency-Safe Dummy Data Seeder** on the same console to populate sample branches, students, and records, or click **Go to Portal Login ->** (`/login?tab=admin`) to sign in.

@@ -140,6 +140,7 @@ model Branch {
   maxStudentBookLimit Int      @default(3)
   maxFacultyBookLimit Int      @default(5)
   libraryFinePerDay   Int      @default(10)
+  setupCompleted      Boolean  @default(false)
   isActive            Boolean  @default(true)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -179,6 +180,8 @@ model BranchSyllabus {
   id              String   @id @default(uuid()) @db.Char(36)
   branchId        String   @db.Char(36)
   name            String   @db.VarChar(150) // e.g. CBSE, ICSE_ISC, STATE, or CSE Department
+  code            String?  @db.VarChar(32)
+  licenceNumber   String?  @db.VarChar(100)
   institutionType String   @default("SCHOOL") @db.VarChar(32) // SCHOOL | COLLEGE
   isEnabled       Boolean  @default(true)
 
@@ -1260,4 +1263,15 @@ model MessageThread {
   @@index([branchId, senderId])
   @@index([branchId, recipientId])
   @@map("message_threads")
+}
+
+model SystemSetupCredential {
+  id           String   @id @default(uuid()) @db.Char(36)
+  username     String   @unique @db.VarChar(100)
+  passwordHash String   @db.VarChar(255)
+  isActive     Boolean  @default(true)
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+
+  @@map("system_setup_credentials")
 }
