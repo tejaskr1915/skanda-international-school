@@ -417,6 +417,12 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
         display: none !important;
       }
 
+      input::placeholder,
+      textarea::placeholder {
+        color: #94A3B8 !important;
+        opacity: 1 !important;
+      }
+
       ::-webkit-scrollbar {
         height: 6px;
         width: 6px;

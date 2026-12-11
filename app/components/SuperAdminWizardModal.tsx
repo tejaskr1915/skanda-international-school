@@ -15,7 +15,7 @@ import { api } from '../services/api';
 import { PasswordInput } from './PasswordInput';
 
 type InstitutionType = 'SCHOOL' | 'PU_COLLEGE' | 'DEGREE_COLLEGE' | 'MULTI_LEVEL';
-type AdmissionStatusType = 'OPEN' | 'WAITLIST' | 'CLOSED';
+type AdmissionStatusType = 'OPEN' | 'CLOSED';
 
 interface Props {
   visible: boolean;
@@ -32,7 +32,6 @@ const INSTITUTION_TYPES: Array<{ value: InstitutionType; label: string; desc: st
 
 const ADMISSION_STATUSES: Array<{ value: AdmissionStatusType; label: string }> = [
   { value: 'OPEN', label: 'Open' },
-  { value: 'WAITLIST', label: 'Waitlist' },
   { value: 'CLOSED', label: 'Closed' }
 ];
 
@@ -67,10 +66,26 @@ const PRESET_SCHOOL_GRADES = [
   'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10', 'Grade 11', 'Grade 12'
 ];
 
-const PRESET_COLLEGE_PROGRAMMES = [
-  '1st PUC Science', '1st PUC Commerce', '2nd PUC Science', '2nd PUC Commerce',
-  'B.Tech CSE', 'BCA', 'B.Com', 'BBA', 'B.Sc', 'MBA'
+const PRESET_PU_PROGRAMMES = [
+  '1st PUC Science', '1st PUC Commerce', '1st PUC Arts',
+  '2nd PUC Science', '2nd PUC Commerce', '2nd PUC Arts'
 ];
+
+const PRESET_DEGREE_PROGRAMMES = [
+  'B.Tech CSE', 'B.E.', 'BCA', 'B.Com', 'BBA', 'B.Sc', 'BA', 'MCA', 'MBA', 'M.Sc'
+];
+
+function isGradeAllowedForType(grade: string, instType: InstitutionType): boolean {
+  if (instType === 'MULTI_LEVEL') return true;
+  if (instType === 'SCHOOL') return PRESET_SCHOOL_GRADES.includes(grade);
+  if (instType === 'PU_COLLEGE') {
+    return PRESET_PU_PROGRAMMES.includes(grade) || /\bpuc\b/i.test(grade);
+  }
+  if (instType === 'DEGREE_COLLEGE') {
+    return !PRESET_SCHOOL_GRADES.includes(grade) && !PRESET_PU_PROGRAMMES.includes(grade) && !/\bpuc\b/i.test(grade);
+  }
+  return true;
+}
 
 const DEFAULT_BELL_SCHEDULE = [
   { period: 'Period 1', time: '09:00 AM - 09:45 AM' },
@@ -104,7 +119,6 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
   const [institutionType, setInstitutionType] = useState<InstitutionType>('SCHOOL');
-  const [affiliationNo, setAffiliationNo] = useState('');
   const [city, setCity] = useState('');
   const [stateName, setStateName] = useState('Karnataka');
   const [pincode, setPincode] = useState('');
@@ -162,7 +176,6 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
     setName('');
     setCode('');
     setInstitutionType('SCHOOL');
-    setAffiliationNo('');
     setCity('');
     setStateName('Karnataka');
     setPincode('');
@@ -223,16 +236,34 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
     );
   };
 
-  const displayedCollegeProgrammes = useMemo(
+  const displayedPuProgrammes = useMemo(
     () =>
       Array.from(
         new Set([
-          ...PRESET_COLLEGE_PROGRAMMES,
-          ...selectedGrades.filter((g) => !PRESET_SCHOOL_GRADES.includes(g))
+          ...PRESET_PU_PROGRAMMES,
+          ...selectedGrades.filter((g) => /\bpuc\b/i.test(g))
         ])
       ),
     [selectedGrades]
   );
+
+  const displayedDegreeProgrammes = useMemo(
+    () =>
+      Array.from(
+        new Set([
+          ...PRESET_DEGREE_PROGRAMMES,
+          ...selectedGrades.filter(
+            (g) => !PRESET_SCHOOL_GRADES.includes(g) && !PRESET_PU_PROGRAMMES.includes(g) && !/\bpuc\b/i.test(g)
+          )
+        ])
+      ),
+    [selectedGrades]
+  );
+
+  const handleInstitutionTypeChange = (nextType: InstitutionType) => {
+    setInstitutionType(nextType);
+    setSelectedGrades((prev) => prev.filter((g) => isGradeAllowedForType(g, nextType)));
+  };
 
   const handleAddCustomGrade = () => {
     const clean = customGradeInput.trim();
@@ -248,7 +279,7 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
       const existingMap = new Map(prev.map((gc) => [gc.gradeName, gc]));
       return gradesList.map((g) => {
         if (existingMap.has(g)) return existingMap.get(g);
-        const isCollege = PRESET_COLLEGE_PROGRAMMES.includes(g) || !PRESET_SCHOOL_GRADES.includes(g);
+        const isCollege = !PRESET_SCHOOL_GRADES.includes(g);
         return {
           gradeName: g,
           category: isCollege ? 'COLLEGE' : 'SCHOOL',
@@ -269,7 +300,6 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
     if (!/^[A-Z0-9-]+$/.test(code.trim()) || code.trim().length < 2) {
       return 'Branch Code must be at least 2 uppercase letters, numbers, or hyphens.';
     }
-    if (!affiliationNo.trim()) return 'Primary Affiliation / UDISE / AISHE Code is required.';
     if (city.trim().length < 2 || stateName.trim().length < 2) return 'City and State are required.';
     if (!/^\d{6}$/.test(pincode.trim())) return 'Pincode must be a valid 6-digit number.';
     if (address.trim().length < 5) return 'Full Campus Address is required.';
@@ -315,7 +345,6 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
         name: name.trim(),
         code: cleanCode,
         institutionType,
-        affiliationNo: affiliationNo.trim(),
         city: city.trim(),
         state: stateName.trim(),
         pincode: pincode.trim(),
@@ -603,7 +632,7 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
                       return (
                         <Pressable
                           key={t.value}
-                          onPress={() => setInstitutionType(t.value)}
+                          onPress={() => handleInstitutionTypeChange(t.value)}
                           style={[styles.typeCard, active && styles.typeCardActive]}
                         >
                           <Text style={[styles.typeLabel, active && styles.typeLabelActive]}>{t.label}</Text>
@@ -612,15 +641,6 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
                       );
                     })}
                   </View>
-
-                  <Text style={styles.label}>Primary Affiliation / UDISE / AISHE Code <Text style={styles.req}>*</Text></Text>
-                  <TextInput
-                    style={[styles.input, webInputReset]}
-                    placeholder="e.g., CBSE-830912 / UDISE-2920010"
-                    placeholderTextColor="#94A3B8"
-                    value={affiliationNo}
-                    onChangeText={setAffiliationNo}
-                  />
                 </View>
 
                 <View style={styles.sectionBox}>
@@ -820,55 +840,107 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
 
                 <View style={styles.sectionBox}>
                   <Text style={styles.sectionTitle}>Select Classes, Grades & College Programmes <Text style={styles.req}>*</Text></Text>
-                  <View style={styles.chipRow}>
-                    <TouchableOpacity style={styles.quickBtn} onPress={() => setSelectedGrades(PRESET_SCHOOL_GRADES.slice(0, 13))}>
-                      <Text style={styles.quickBtnText}>Quick: Nursery – Grade 10</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.quickBtn} onPress={() => setSelectedGrades([...PRESET_SCHOOL_GRADES])}>
-                      <Text style={styles.quickBtnText}>Quick: Nursery – Grade 12</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.quickBtn} onPress={() => setSelectedGrades(PRESET_SCHOOL_GRADES.slice(3, 13))}>
-                      <Text style={styles.quickBtnText}>Quick: Grade 1 – Grade 10</Text>
-                    </TouchableOpacity>
-                  </View>
 
-                  <Text style={styles.subLabel}>School Grades</Text>
-                  <View style={styles.chipRow}>
-                    {PRESET_SCHOOL_GRADES.map((g) => {
-                      const active = selectedGrades.includes(g);
-                      return (
-                        <Pressable key={g} onPress={() => toggleGrade(g)} style={[styles.pillChip, active && styles.pillChipActive]}>
-                          <Text style={[styles.pillChipText, active && styles.pillChipTextActive]}>{g}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
+                  {(institutionType === 'SCHOOL' || institutionType === 'MULTI_LEVEL') && (
+                    <>
+                      <View style={styles.chipRow}>
+                        <TouchableOpacity
+                          style={styles.quickBtn}
+                          onPress={() =>
+                            setSelectedGrades((prev) =>
+                              Array.from(new Set([...prev.filter((g) => !PRESET_SCHOOL_GRADES.includes(g)), ...PRESET_SCHOOL_GRADES.slice(0, 13)]))
+                            )
+                          }
+                        >
+                          <Text style={styles.quickBtnText}>Quick: Nursery – Grade 10</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.quickBtn}
+                          onPress={() =>
+                            setSelectedGrades((prev) =>
+                              Array.from(new Set([...prev.filter((g) => !PRESET_SCHOOL_GRADES.includes(g)), ...PRESET_SCHOOL_GRADES]))
+                            )
+                          }
+                        >
+                          <Text style={styles.quickBtnText}>Quick: Nursery – Grade 12</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={styles.quickBtn}
+                          onPress={() =>
+                            setSelectedGrades((prev) =>
+                              Array.from(new Set([...prev.filter((g) => !PRESET_SCHOOL_GRADES.includes(g)), ...PRESET_SCHOOL_GRADES.slice(3, 13)]))
+                            )
+                          }
+                        >
+                          <Text style={styles.quickBtnText}>Quick: Grade 1 – Grade 10</Text>
+                        </TouchableOpacity>
+                      </View>
 
-                  <Text style={styles.subLabel}>PU & Degree College Programmes</Text>
-                  <View style={styles.chipRow}>
-                    {displayedCollegeProgrammes.map((g) => {
-                      const active = selectedGrades.includes(g);
-                      return (
-                        <Pressable key={g} onPress={() => toggleGrade(g)} style={[styles.pillChip, active && styles.pillChipActive]}>
-                          <Text style={[styles.pillChipText, active && styles.pillChipTextActive]}>{g}</Text>
-                        </Pressable>
-                      );
-                    })}
-                  </View>
+                      <Text style={styles.subLabel}>School Grades</Text>
+                      <View style={styles.chipRow}>
+                        {PRESET_SCHOOL_GRADES.map((g) => {
+                          const active = selectedGrades.includes(g);
+                          return (
+                            <Pressable key={g} onPress={() => toggleGrade(g)} style={[styles.pillChip, active && styles.pillChipActive]}>
+                              <Text style={[styles.pillChipText, active && styles.pillChipTextActive]}>{g}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </>
+                  )}
 
-                  <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-                    <TextInput
-                      style={[styles.input, { flex: 1 }, webInputReset]}
-                      placeholder="Add custom college grade / stream (e.g., MCA, B.Sc Data Science)"
-                      placeholderTextColor="#94A3B8"
-                      value={customGradeInput}
-                      onChangeText={setCustomGradeInput}
-                      onSubmitEditing={handleAddCustomGrade}
-                    />
-                    <TouchableOpacity style={styles.quickBtn} onPress={handleAddCustomGrade}>
-                      <Text style={styles.quickBtnText}>+ Add Grade/Course</Text>
-                    </TouchableOpacity>
-                  </View>
+                  {(institutionType === 'PU_COLLEGE' || institutionType === 'MULTI_LEVEL') && (
+                    <>
+                      <Text style={styles.subLabel}>PU College Programmes</Text>
+                      <View style={styles.chipRow}>
+                        {displayedPuProgrammes.map((g) => {
+                          const active = selectedGrades.includes(g);
+                          return (
+                            <Pressable key={g} onPress={() => toggleGrade(g)} style={[styles.pillChip, active && styles.pillChipActive]}>
+                              <Text style={[styles.pillChipText, active && styles.pillChipTextActive]}>{g}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </>
+                  )}
+
+                  {(institutionType === 'DEGREE_COLLEGE' || institutionType === 'MULTI_LEVEL') && (
+                    <>
+                      <Text style={styles.subLabel}>Degree / UG & PG Programmes</Text>
+                      <View style={styles.chipRow}>
+                        {displayedDegreeProgrammes.map((g) => {
+                          const active = selectedGrades.includes(g);
+                          return (
+                            <Pressable key={g} onPress={() => toggleGrade(g)} style={[styles.pillChip, active && styles.pillChipActive]}>
+                              <Text style={[styles.pillChipText, active && styles.pillChipTextActive]}>{g}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </>
+                  )}
+
+                  {institutionType !== 'SCHOOL' && (
+                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
+                      <TextInput
+                        style={[styles.input, { flex: 1 }, webInputReset]}
+                        placeholder={
+                          institutionType === 'PU_COLLEGE'
+                            ? 'Add custom PU stream (e.g., 1st PUC PCMB)'
+                            : 'Add custom degree programme (e.g., B.Sc Data Science)'
+                        }
+                        placeholderTextColor="#94A3B8"
+                        value={customGradeInput}
+                        onChangeText={setCustomGradeInput}
+                        onSubmitEditing={handleAddCustomGrade}
+                      />
+                      <TouchableOpacity style={styles.quickBtn} onPress={handleAddCustomGrade}>
+                        <Text style={styles.quickBtnText}>+ Add Grade/Course</Text>
+                      </TouchableOpacity>
+                    </View>
+                  )}
                 </View>
               </>
             )}

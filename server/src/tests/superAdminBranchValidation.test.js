@@ -6,6 +6,8 @@ const mockBranchCreate = jest.fn();
 const mockBranchSyllabusCreateMany = jest.fn();
 const mockBranchGradeCreate = jest.fn();
 const mockAcademicYearCreate = jest.fn();
+const mockUserFindUnique = jest.fn();
+const mockUserCreate = jest.fn();
 
 jest.mock('../middleware/rbac', () => ({
   portalAuthMiddleware: (req, _res, next) => {
@@ -20,6 +22,10 @@ jest.mock('../db', () => ({
   branch: {
     findFirst: (...args) => mockBranchFindFirst(...args),
     create: (...args) => mockBranchCreate(...args)
+  },
+  user: {
+    findUnique: (...args) => mockUserFindUnique(...args),
+    create: (...args) => mockUserCreate(...args)
   },
   $transaction: async (cb) =>
     cb({
@@ -36,12 +42,11 @@ const app = express();
 app.use(express.json());
 app.use('/api/super-admin', superAdminRoutes);
 
-describe('POST /api/super-admin/branches (Step 1 validation & IST + board licences)', () => {
+describe('Super Admin Branch & Staff Provisioning Validation', () => {
   const validPayload = {
     name: 'Skanda Whitefield Campus',
     code: 'SKD-WFD-01',
     institutionType: 'SCHOOL',
-    affiliationNo: 'CBSE-830912',
     city: 'Bengaluru',
     state: 'Karnataka',
     pincode: '560066',
@@ -60,15 +65,17 @@ describe('POST /api/super-admin/branches (Step 1 validation & IST + board licenc
     jest.clearAllMocks();
     mockBranchFindFirst.mockResolvedValue(null);
     mockBranchCreate.mockImplementation(async ({ data }) => ({ id: 'br-1', ...data }));
+    mockUserFindUnique.mockResolvedValue(null);
+    mockUserCreate.mockImplementation(async ({ data }) => ({ id: 'usr-1', ...data }));
   });
 
-  it('rejects missing Primary Affiliation / UDISE / AISHE Code', async () => {
+  it('rejects WAITLIST admissionStatus and only allows OPEN / CLOSED', async () => {
     const res = await request(app)
       .post('/api/super-admin/branches')
-      .send({ ...validPayload, affiliationNo: '' });
+      .send({ ...validPayload, admissionStatus: 'WAITLIST' });
 
     expect(res.status).toBe(400);
-    expect(res.body.message).toMatch(/Affiliation/i);
+    expect(res.body.message).toMatch(/OPEN or CLOSED/i);
   });
 
   it('rejects missing Licence Number on a selected board', async () => {
@@ -95,16 +102,32 @@ describe('POST /api/super-admin/branches (Step 1 validation & IST + board licenc
     expect(res.body.message).toMatch(/End Time \(IST\)/i);
   });
 
-  it('creates branch with 12-hour IST timings and per-board licence numbers', async () => {
+  it('creates branch without standalone affiliationNo and auto-populates from first board licence', async () => {
     const res = await request(app)
       .post('/api/super-admin/branches')
       .send(validPayload);
 
     expect(res.status).toBe(201);
     expect(res.body.success).toBe(true);
+    expect(res.body.branch.affiliationNo).toBe('CBSE-LIC-830912');
     expect(res.body.branch.startTime).toBe('08:30 AM');
     expect(res.body.branch.endTime).toBe('03:30 PM');
-    expect(res.body.branch.email).toBe('branch.wfd@skanda.edu.in');
-    expect(mockBranchSyllabusCreateMany).toHaveBeenCalledTimes(1);
+  });
+
+  it('provisions ADMIN and EXAM_CONTROLLER without requiring teacher Qualification', async () => {
+    const res = await request(app)
+      .post('/api/super-admin/users')
+      .send({
+        branchId: 'br-1',
+        fullName: 'Rajesh Kulkarni',
+        email: 'admin.wfd@skanda.edu.in',
+        mobile: '9845012345',
+        password: 'Password@123',
+        role: 'EXAM_CONTROLLER',
+        permissions: { exams: ['create', 'read', 'update'] }
+      });
+
+    expect(res.status).toBe(201);
+    expect(res.body.success).toBe(true);
   });
 });

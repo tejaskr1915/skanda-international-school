@@ -15,7 +15,7 @@ import { api } from '../services/api';
 import { PasswordInput } from './PasswordInput';
 
 type InstitutionType = 'SCHOOL' | 'PU_COLLEGE' | 'DEGREE_COLLEGE' | 'MULTI_LEVEL';
-type AdmissionStatusType = 'OPEN' | 'WAITLIST' | 'CLOSED';
+type AdmissionStatusType = 'OPEN' | 'CLOSED';
 type TabKey = 'IDENTITY' | 'ACADEMICS' | 'OPERATIONS';
 
 interface GradeConfigRow {
@@ -51,7 +51,6 @@ const INSTITUTION_TYPES: Array<{ value: InstitutionType; label: string }> = [
 
 const ADMISSION_STATUSES: Array<{ value: AdmissionStatusType; label: string }> = [
   { value: 'OPEN', label: 'Open' },
-  { value: 'WAITLIST', label: 'Waitlist' },
   { value: 'CLOSED', label: 'Closed' },
 ];
 
@@ -113,18 +112,37 @@ const SCHOOL_GRADES = [
   'Grade 12',
 ];
 
-const COLLEGE_PROGRAMS = [
+const PU_PROGRAMS = [
   '1st PUC Science',
   '1st PUC Commerce',
+  '1st PUC Arts',
   '2nd PUC Science',
   '2nd PUC Commerce',
+  '2nd PUC Arts',
+];
+
+const DEGREE_PROGRAMS = [
   'B.Tech CSE',
+  'B.E.',
   'BCA',
   'B.Com',
   'BBA',
   'B.Sc',
+  'BA',
+  'MCA',
   'MBA',
+  'M.Sc',
 ];
+
+function isGradeAllowedForType(grade: string, instType: InstitutionType): boolean {
+  if (instType === 'MULTI_LEVEL') return true;
+  if (instType === 'SCHOOL') return SCHOOL_GRADES.includes(grade);
+  if (instType === 'PU_COLLEGE') return PU_PROGRAMS.includes(grade) || /\bpuc\b/i.test(grade);
+  if (instType === 'DEGREE_COLLEGE') {
+    return !SCHOOL_GRADES.includes(grade) && !PU_PROGRAMS.includes(grade) && !/\bpuc\b/i.test(grade);
+  }
+  return true;
+}
 
 const FACILITY_OPTIONS = [
   'Smart Classrooms',
@@ -257,9 +275,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
     setEndTime(to12HourIst(branch.endTime || '03:30 PM', '03:30 PM'));
     setActiveAcademicYear(branch.activeAcademicYear || '2026-2027');
     const rawAdm = String(branch.admissionStatus || 'OPEN').toUpperCase();
-    setAdmissionStatus(
-      rawAdm === 'WAITLIST' || rawAdm === 'CLOSED' ? (rawAdm as AdmissionStatusType) : 'OPEN'
-    );
+    setAdmissionStatus(rawAdm === 'CLOSED' ? 'CLOSED' : 'OPEN');
 
     const ac = (branch.academicConfig && typeof branch.academicConfig === 'object' ? branch.academicConfig : {}) as any;
     const rawBoards = Array.isArray(ac.boards) && ac.boards.length > 0 ? ac.boards : ['CBSE'];
@@ -506,11 +522,6 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
       setActiveTab('IDENTITY');
       return;
     }
-    if (!affiliationNo.trim()) {
-      setErrorMsg('Primary Affiliation / UDISE / AISHE Code is required.');
-      setActiveTab('IDENTITY');
-      return;
-    }
     if (pincode.trim() && !/^\d{6}$/.test(pincode.trim())) {
       setErrorMsg('Pincode must be a valid 6-digit number.');
       setActiveTab('IDENTITY');
@@ -584,7 +595,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
         name: name.trim(),
         code: code.trim().toUpperCase(),
         institutionType,
-        affiliationNo: affiliationNo.trim(),
+        affiliationNo: affiliationNo.trim() || structuredBoards[0]?.licenceNumber || null,
         isActive,
         setupCompleted: true,
         city: city.trim(),
@@ -744,7 +755,10 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                     {INSTITUTION_TYPES.map((t) => (
                       <Pressable
                         key={t.value}
-                        onPress={() => setInstitutionType(t.value)}
+                        onPress={() => {
+                          setInstitutionType(t.value);
+                          setGradeRows((prev) => prev.filter((r) => isGradeAllowedForType(r.gradeName, t.value)));
+                        }}
                         style={[styles.pillBtn, institutionType === t.value && styles.pillBtnActive]}
                       >
                         <Text style={[styles.pillBtnText, institutionType === t.value && styles.pillBtnTextActive]}>
@@ -755,17 +769,6 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                   </View>
 
                   <View style={[styles.row2, { marginTop: 10 }]}>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Primary Affiliation / UDISE / AISHE Code *</Text>
-                      <TextInput
-                        style={[styles.input, webInputReset]}
-                        value={affiliationNo}
-                        onChangeText={setAffiliationNo}
-                        placeholder="CBSE-830912 / UDISE-2920010"
-                        placeholderTextColor="#94A3B8"
-                        autoComplete="off"
-                      />
-                    </View>
                     <View style={styles.col}>
                       <Text style={styles.label}>Active Academic Year</Text>
                       <TextInput
@@ -917,66 +920,103 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                 <View style={styles.sectionBox}>
                   <Text style={styles.sectionTitle}>Select Classes, Grades & College Programmes</Text>
 
-                  <View style={[styles.chipRow, { marginBottom: 10 }]}>
-                    <Pressable
-                      onPress={() => selectGradeRange(SCHOOL_GRADES.slice(0, 13))}
-                      style={styles.quickPresetBtn}
-                    >
-                      <Text style={styles.quickPresetText}>Quick Select: Nursery – Grade 10</Text>
-                    </Pressable>
-                    <Pressable onPress={() => selectGradeRange(SCHOOL_GRADES)} style={styles.quickPresetBtn}>
-                      <Text style={styles.quickPresetText}>Quick Select: Nursery – Grade 12</Text>
-                    </Pressable>
-                    <Pressable
-                      onPress={() => selectGradeRange(SCHOOL_GRADES.slice(3, 13))}
-                      style={styles.quickPresetBtn}
-                    >
-                      <Text style={styles.quickPresetText}>Grade 1 – Grade 10</Text>
-                    </Pressable>
-                  </View>
-
-                  <Text style={styles.subLabel}>School Grades</Text>
-                  <View style={[styles.chipRow, { marginBottom: 12 }]}>
-                    {SCHOOL_GRADES.map((g) => {
-                      const active = gradeRows.some((r) => r.gradeName === g);
-                      return (
+                  {(institutionType === 'SCHOOL' || institutionType === 'MULTI_LEVEL') && (
+                    <>
+                      <View style={[styles.chipRow, { marginBottom: 10 }]}>
                         <Pressable
-                          key={g}
-                          onPress={() => toggleGrade(g, 'SCHOOL')}
-                          style={[styles.miniChip, active && styles.miniChipActive]}
+                          onPress={() => selectGradeRange(SCHOOL_GRADES.slice(0, 13))}
+                          style={styles.quickPresetBtn}
                         >
-                          <Text style={[styles.miniChipText, active && styles.miniChipTextActive]}>{g}</Text>
+                          <Text style={styles.quickPresetText}>Quick Select: Nursery – Grade 10</Text>
                         </Pressable>
-                      );
-                    })}
-                  </View>
+                        <Pressable onPress={() => selectGradeRange(SCHOOL_GRADES)} style={styles.quickPresetBtn}>
+                          <Text style={styles.quickPresetText}>Quick Select: Nursery – Grade 12</Text>
+                        </Pressable>
+                        <Pressable
+                          onPress={() => selectGradeRange(SCHOOL_GRADES.slice(3, 13))}
+                          style={styles.quickPresetBtn}
+                        >
+                          <Text style={styles.quickPresetText}>Grade 1 – Grade 10</Text>
+                        </Pressable>
+                      </View>
 
-                  <Text style={styles.subLabel}>PU & Degree College Programmes</Text>
-                  <View style={[styles.chipRow, { marginBottom: 12 }]}>
-                    {(() => {
-                      const schoolLower = new Set(SCHOOL_GRADES.map((g) => g.toLowerCase()));
-                      const merged: string[] = [];
-                      const seen = new Set<string>();
-                      for (const item of [...COLLEGE_PROGRAMS, ...gradeRows.map((r) => r.gradeName)]) {
-                        const key = item.trim().toLowerCase();
-                        if (!key || schoolLower.has(key) || seen.has(key)) continue;
-                        seen.add(key);
-                        merged.push(item.trim());
-                      }
-                      return merged.map((p) => {
-                        const active = gradeRows.some((r) => r.gradeName.toLowerCase() === p.toLowerCase());
-                        return (
-                          <Pressable
-                            key={p}
-                            onPress={() => toggleGrade(p, 'COLLEGE')}
-                            style={[styles.miniChip, active && styles.miniChipActive]}
-                          >
-                            <Text style={[styles.miniChipText, active && styles.miniChipTextActive]}>{p}</Text>
-                          </Pressable>
-                        );
-                      });
-                    })()}
-                  </View>
+                      <Text style={styles.subLabel}>School Grades</Text>
+                      <View style={[styles.chipRow, { marginBottom: 12 }]}>
+                        {SCHOOL_GRADES.map((g) => {
+                          const active = gradeRows.some((r) => r.gradeName === g);
+                          return (
+                            <Pressable
+                              key={g}
+                              onPress={() => toggleGrade(g, 'SCHOOL')}
+                              style={[styles.miniChip, active && styles.miniChipActive]}
+                            >
+                              <Text style={[styles.miniChipText, active && styles.miniChipTextActive]}>{g}</Text>
+                            </Pressable>
+                          );
+                        })}
+                      </View>
+                    </>
+                  )}
+
+                  {(institutionType === 'PU_COLLEGE' || institutionType === 'MULTI_LEVEL') && (
+                    <>
+                      <Text style={styles.subLabel}>PU College Programmes</Text>
+                      <View style={[styles.chipRow, { marginBottom: 12 }]}>
+                        {(() => {
+                          const merged = Array.from(
+                            new Set([
+                              ...PU_PROGRAMS,
+                              ...gradeRows.map((r) => r.gradeName).filter((n) => /\bpuc\b/i.test(n))
+                            ])
+                          );
+                          return merged.map((p) => {
+                            const active = gradeRows.some((r) => r.gradeName.toLowerCase() === p.toLowerCase());
+                            return (
+                              <Pressable
+                                key={p}
+                                onPress={() => toggleGrade(p, 'COLLEGE')}
+                                style={[styles.miniChip, active && styles.miniChipActive]}
+                              >
+                                <Text style={[styles.miniChipText, active && styles.miniChipTextActive]}>{p}</Text>
+                              </Pressable>
+                            );
+                          });
+                        })()}
+                      </View>
+                    </>
+                  )}
+
+                  {(institutionType === 'DEGREE_COLLEGE' || institutionType === 'MULTI_LEVEL') && (
+                    <>
+                      <Text style={styles.subLabel}>Degree / UG & PG Programmes</Text>
+                      <View style={[styles.chipRow, { marginBottom: 12 }]}>
+                        {(() => {
+                          const schoolLower = new Set(SCHOOL_GRADES.map((g) => g.toLowerCase()));
+                          const puLower = new Set(PU_PROGRAMS.map((g) => g.toLowerCase()));
+                          const merged: string[] = [];
+                          const seen = new Set<string>();
+                          for (const item of [...DEGREE_PROGRAMS, ...gradeRows.map((r) => r.gradeName)]) {
+                            const key = item.trim().toLowerCase();
+                            if (!key || schoolLower.has(key) || puLower.has(key) || /\bpuc\b/i.test(key) || seen.has(key)) continue;
+                            seen.add(key);
+                            merged.push(item.trim());
+                          }
+                          return merged.map((p) => {
+                            const active = gradeRows.some((r) => r.gradeName.toLowerCase() === p.toLowerCase());
+                            return (
+                              <Pressable
+                                key={p}
+                                onPress={() => toggleGrade(p, 'COLLEGE')}
+                                style={[styles.miniChip, active && styles.miniChipActive]}
+                              >
+                                <Text style={[styles.miniChipText, active && styles.miniChipTextActive]}>{p}</Text>
+                              </Pressable>
+                            );
+                          });
+                        })()}
+                      </View>
+                    </>
+                  )}
 
                   <View style={[styles.row2, { alignItems: 'center' }]}>
                     <TextInput

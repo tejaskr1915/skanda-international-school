@@ -42,8 +42,7 @@ const SUB_ADMIN_ROLES = [
   'LAB_ASSISTANT',
   'SECURITY_GUARD',
   'DRIVER',
-  'PLACEMENT_OFFICER',
-  'TEACHER'
+  'PLACEMENT_OFFICER'
 ];
 
 const ROLE_DEFAULT_PERMS: Record<string, string[]> = {
@@ -57,8 +56,7 @@ const ROLE_DEFAULT_PERMS: Record<string, string[]> = {
   HOSTEL_WARDEN: ['hostel'],
   LAB_ASSISTANT: ['labs'],
   SECURITY_GUARD: ['gate'],
-  PLACEMENT_OFFICER: ['placements'],
-  TEACHER: ['exams']
+  PLACEMENT_OFFICER: ['placements']
 };
 
 const SUPER_TAB_TO_SLUG: Record<string, string> = {
@@ -339,6 +337,9 @@ export const SuperAdminScreen: React.FC<{
   const [stBranchId, setStBranchId] = useState<string>('');
   const [stRole, setStRole] = useState('ADMIN');
   const [stPerms, setStPerms] = useState<string[]>(ROLE_DEFAULT_PERMS.ADMIN);
+  const [provisioning, setProvisioning] = useState(false);
+  const [provisionError, setProvisionError] = useState('');
+  const [provisionHover, setProvisionHover] = useState(false);
   const [branchDrilldownId, setBranchDrilldownId] = useState<string | null>(null);
   const [branchModeFilter, setBranchModeFilter] = useState<'ALL' | 'SCHOOL' | 'COLLEGE' | 'BOTH'>('ALL');
   const [dashboardStats, setDashboardStats] = useState<{ metrics: any; events: any[] }>({ metrics: {}, events: [] });
@@ -409,33 +410,39 @@ export const SuperAdminScreen: React.FC<{
   };
 
   const handleProvisionStaff = async () => {
+    setProvisionError('');
     const cleanPhone = stPhone.replace(/\D/g, '');
-    if (!stName.trim() || !stEmail.trim()) {
-      setNotice('⚠️ Full Name and Official Email are required.');
+    if (stName.trim().length < 2) {
+      setProvisionError('Full Name must be at least 2 characters.');
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(stEmail.trim())) {
+      setProvisionError('Please enter a valid Official Email address.');
       return;
     }
     if (cleanPhone.length !== 10) {
-      setNotice('⚠️ 10-Digit Phone Number is required.');
+      setProvisionError('10-Digit Phone Number is required.');
       return;
     }
     if (stPassword.length < 8) {
-      setNotice('⚠️ Temporary Password must be at least 8 characters.');
+      setProvisionError('Temporary Password must be at least 8 characters.');
       return;
     }
     const targetBranch = stBranchId || selectedBranchId;
     if (!targetBranch) {
-      setNotice('⚠️ Please select an Assigned Campus Branch.');
+      setProvisionError('Please select an Assigned Campus Branch.');
       return;
     }
     const permissions: Record<string, string[]> = {};
     stPerms.forEach((mod) => {
       permissions[mod] = ['create', 'read', 'update'];
     });
+    setProvisioning(true);
     try {
       await api.provisionStaffUser({
         branchId: targetBranch,
         fullName: stName.trim(),
-        email: stEmail.trim(),
+        email: stEmail.trim().toLowerCase(),
         mobile: cleanPhone,
         password: stPassword,
         role: stRole,
@@ -445,10 +452,13 @@ export const SuperAdminScreen: React.FC<{
       setStEmail('');
       setStPhone('');
       setStPassword('');
+      setProvisionError('');
       setNotice(`✅ Provisioned ${stRole} account successfully.`);
       loadAll(selectedBranchId);
     } catch (e: any) {
-      setNotice(`⚠️ ${e.message}`);
+      setProvisionError(e.message || 'Failed to provision account.');
+    } finally {
+      setProvisioning(false);
     }
   };
 
@@ -612,29 +622,29 @@ export const SuperAdminScreen: React.FC<{
                 <Text style={styles.cardTitle}>🏫 All Campus Branches</Text>
                 <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                   {branches.length > 0 && (
-                    <View style={styles.segmentedFilterBar}>
-                      <Text style={styles.segmentedFilterLabel}>Filter:</Text>
-                      {(['ALL', 'SCHOOL', 'COLLEGE', 'BOTH'] as const).map((m) => {
-                        const active = branchModeFilter === m;
-                        return (
-                          <TouchableOpacity
-                            key={m}
-                            style={[styles.segmentedFilterItem, active && styles.segmentedFilterItemActive]}
-                            onPress={() => setBranchModeFilter(m)}
-                          >
-                            <Text style={[styles.segmentedFilterText, active && styles.segmentedFilterTextActive]}>
-                              {m === 'ALL' ? 'All' : m}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </View>
+                    <>
+                      <View style={styles.segmentedFilterBar}>
+                        <Text style={styles.segmentedFilterLabel}>Filter:</Text>
+                        {(['ALL', 'SCHOOL', 'COLLEGE', 'BOTH'] as const).map((m) => {
+                          const active = branchModeFilter === m;
+                          return (
+                            <TouchableOpacity
+                              key={m}
+                              style={[styles.segmentedFilterItem, active && styles.segmentedFilterItemActive]}
+                              onPress={() => setBranchModeFilter(m)}
+                            >
+                              <Text style={[styles.segmentedFilterText, active && styles.segmentedFilterTextActive]}>
+                                {m === 'ALL' ? 'All' : m}
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                      <AnimatedButton style={styles.newBranchBtn} onPress={() => setNewBranchModal(true)}>
+                        <Text style={styles.newBranchBtnText}>+ Create New Branch</Text>
+                      </AnimatedButton>
+                    </>
                   )}
-                  <AnimatedButton style={styles.newBranchBtn} onPress={() => setNewBranchModal(true)}>
-                    <Text style={styles.newBranchBtnText}>
-                      {branches.length === 0 ? '+ Create New' : '+ Create New Branch'}
-                    </Text>
-                  </AnimatedButton>
                 </View>
               </View>
 
@@ -744,45 +754,65 @@ export const SuperAdminScreen: React.FC<{
             <View style={styles.contentWrap}>
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>➕ Provision Branch Admin / Scoped Sub-Admin</Text>
+                {!!provisionError && (
+                  <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 8, padding: 10, marginBottom: 12 }}>
+                    <Text style={{ color: '#B91C1C', fontSize: 12, fontWeight: '700' }}>⚠️ {provisionError}</Text>
+                  </View>
+                )}
                 <View style={styles.gridRow}>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Full Name *"
-                    autoComplete="off"
-                    value={stName}
-                    onChangeText={setStName}
-                  />
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Official Email *"
-                    autoCapitalize="none"
-                    autoComplete="off"
-                    value={stEmail}
-                    onChangeText={setStEmail}
-                  />
+                  <View style={{ flex: 1, minWidth: 220, gap: 4 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>Full Name *</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="e.g., Rajesh Kulkarni"
+                      placeholderTextColor="#94A3B8"
+                      autoComplete="off"
+                      value={stName}
+                      onChangeText={setStName}
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 220, gap: 4 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>Official Email *</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="admin.campus@skanda.edu.in"
+                      placeholderTextColor="#94A3B8"
+                      autoCapitalize="none"
+                      autoComplete="off"
+                      value={stEmail}
+                      onChangeText={setStEmail}
+                    />
+                  </View>
                 </View>
-                <View style={[styles.gridRow, { marginTop: 10 }]}>
-                  <TextInput
-                    style={styles.input}
-                    placeholder="10-Digit Phone Number *"
-                    keyboardType="phone-pad"
-                    autoComplete="off"
-                    maxLength={10}
-                    value={stPhone}
-                    onChangeText={(v) => setStPhone(v.replace(/\D/g, '').slice(0, 10))}
-                  />
-                  <PasswordInput
-                    containerStyle={{ flex: 1, minWidth: 220 }}
-                    placeholder="Temporary Password (min 8 chars) *"
-                    autoComplete="new-password"
-                    textContentType="newPassword"
-                    value={stPassword}
-                    onChangeText={setStPassword}
-                  />
+                <View style={[styles.gridRow, { marginTop: 12 }]}>
+                  <View style={{ flex: 1, minWidth: 220, gap: 4 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>10-Digit Phone *</Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="10-digit mobile number"
+                      placeholderTextColor="#94A3B8"
+                      keyboardType="phone-pad"
+                      autoComplete="off"
+                      maxLength={10}
+                      value={stPhone}
+                      onChangeText={(v) => setStPhone(v.replace(/\D/g, '').slice(0, 10))}
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 220, gap: 4 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>Temporary Password *</Text>
+                    <PasswordInput
+                      placeholder="Min 8 characters"
+                      placeholderTextColor="#94A3B8"
+                      autoComplete="new-password"
+                      textContentType="newPassword"
+                      value={stPassword}
+                      onChangeText={setStPassword}
+                    />
+                  </View>
                 </View>
 
-                <Text style={[styles.cardMeta, { marginTop: 12 }]}>Assigned Campus Branch *:</Text>
-                <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginVertical: 6 }}>
+                <Text style={[styles.cardMeta, { marginTop: 14 }]}>Assigned Campus Branch *:</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 6 }}>
                   {branches.map((b) => {
                     const active = (stBranchId || selectedBranchId) === b.id;
                     return (
@@ -801,15 +831,10 @@ export const SuperAdminScreen: React.FC<{
                   >
                     <Text style={[styles.modeChipText, stBranchId === 'ALL' && styles.modeChipTextActive]}>All Branches (Super Admin)</Text>
                   </TouchableOpacity>
-                </ScrollView>
+                </View>
 
-                <Text style={[styles.cardMeta, { marginTop: 8 }]}>Assigned Role *:</Text>
-                <ScrollView
-                  horizontal
-                  showsHorizontalScrollIndicator={true}
-                  style={Platform.OS === 'web' ? ({ overflowX: 'auto' } as any) : undefined}
-                  contentContainerStyle={{ gap: 8, marginVertical: 8, paddingBottom: 10 }}
-                >
+                <Text style={[styles.cardMeta, { marginTop: 10 }]}>Assigned Role *:</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 8 }}>
                   {SUB_ADMIN_ROLES.map((r) => (
                     <TouchableOpacity
                       key={r}
@@ -822,9 +847,9 @@ export const SuperAdminScreen: React.FC<{
                       <Text style={[styles.modeChipText, stRole === r && styles.modeChipTextActive]}>{r}</Text>
                     </TouchableOpacity>
                   ))}
-                </ScrollView>
+                </View>
 
-                <Text style={styles.cardMeta}>Granular Module CRUD Permissions (auto-selected by role, customizable):</Text>
+                <Text style={[styles.cardMeta, { marginTop: 6 }]}>Granular Module CRUD Permissions (auto-selected by role, customizable):</Text>
                 <View style={styles.modeRow}>
                   {[
                     ['fees', 'Fees Module'],
@@ -852,51 +877,104 @@ export const SuperAdminScreen: React.FC<{
                     );
                   })}
                 </View>
-                <AnimatedButton style={[styles.newBranchBtn, { alignSelf: 'flex-start', marginTop: 12 }]} onPress={handleProvisionStaff}>
-                  <Text style={styles.newBranchBtnText}>Provision Account ➜</Text>
-                </AnimatedButton>
+
+                <View
+                  style={{
+                    marginTop: 20,
+                    paddingTop: 16,
+                    borderTopWidth: 1,
+                    borderTopColor: '#E2E8F0',
+                    flexDirection: 'row',
+                    justifyContent: 'flex-end'
+                  }}
+                >
+                  <TouchableOpacity
+                    disabled={provisioning}
+                    onPress={handleProvisionStaff}
+                    {...(Platform.OS === 'web'
+                      ? ({
+                          onMouseEnter: () => setProvisionHover(true),
+                          onMouseLeave: () => setProvisionHover(false)
+                        } as any)
+                      : {})}
+                    style={[
+                      {
+                        backgroundColor: provisionHover ? '#1E40AF' : '#1D4ED8',
+                        paddingVertical: 12,
+                        paddingHorizontal: 24,
+                        borderRadius: 10,
+                        flexDirection: 'row',
+                        alignItems: 'center',
+                        justifyContent: 'center',
+                        gap: 8,
+                        shadowColor: '#1D4ED8',
+                        shadowOpacity: 0.18,
+                        shadowRadius: 8,
+                        shadowOffset: { width: 0, height: 4 },
+                        opacity: provisioning ? 0.7 : 1
+                      },
+                      Platform.OS === 'web' ? ({ minWidth: 180, outlineStyle: 'none' } as any) : { width: '100%' }
+                    ]}
+                  >
+                    {provisioning ? (
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                    ) : Platform.OS === 'web' ? (
+                      <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="#FFFFFF" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round">
+                        <path d="M16 21v-2a4 4 0 0 0-4-4H5a4 4 0 0 0-4 4v2" />
+                        <circle cx="8.5" cy="7" r="4" />
+                        <line x1="20" y1="8" x2="20" y2="14" />
+                        <line x1="23" y1="11" x2="17" y2="11" />
+                      </svg>
+                    ) : null}
+                    <Text style={{ fontSize: 14, fontWeight: '600', color: '#FFFFFF' }}>
+                      {provisioning ? 'Provisioning...' : 'Provision Account'}
+                    </Text>
+                  </TouchableOpacity>
+                </View>
               </View>
 
-              <View style={styles.card}>
-                <Text style={styles.cardTitle}>👥 Provisioned Branch Admins & Sub-Admins</Text>
-                <ScrollView nestedScrollEnabled style={{ maxHeight: 320 }}>
-                  {staffUsers.map((u) => (
-                    <View key={u.id} style={styles.staffRow}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.staffName}>{u.fullName}</Text>
-                        <Text style={styles.cardMeta}>
-                          {u.email} {u.mobile ? `• 📱 ${u.mobile}` : ''} • Role:{' '}
-                          <Text style={{ fontWeight: '700', color: '#1D4ED8' }}>{u.role}</Text>
-                        </Text>
-                      </View>
-                      <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                        <View style={[styles.permBadge, { backgroundColor: '#F1F5F9' }]}>
-                          <Text style={[styles.permBadgeText, { color: '#0F172A' }]}>
-                            🏫 {u.branch?.code || 'ALL'}
+              {staffUsers.length > 0 && (
+                <View style={styles.card}>
+                  <Text style={styles.cardTitle}>👥 Provisioned Branch Admins & Sub-Admins</Text>
+                  <ScrollView nestedScrollEnabled style={{ maxHeight: 320 }}>
+                    {staffUsers.map((u) => (
+                      <View key={u.id} style={styles.staffRow}>
+                        <View style={{ flex: 1 }}>
+                          <Text style={styles.staffName}>{u.fullName}</Text>
+                          <Text style={styles.cardMeta}>
+                            {u.email} {u.mobile ? `• 📱 ${u.mobile}` : ''} • Role:{' '}
+                            <Text style={{ fontWeight: '700', color: '#1D4ED8' }}>{u.role}</Text>
                           </Text>
                         </View>
-                        <View style={styles.permBadge}>
-                          <Text style={styles.permBadgeText}>
-                            {Object.keys(u.permissions || {}).join(', ') || 'Role Default'}
-                          </Text>
+                        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <View style={[styles.permBadge, { backgroundColor: '#F1F5F9' }]}>
+                            <Text style={[styles.permBadgeText, { color: '#0F172A' }]}>
+                              🏫 {u.branch?.code || 'ALL'}
+                            </Text>
+                          </View>
+                          <View style={styles.permBadge}>
+                            <Text style={styles.permBadgeText}>
+                              {Object.keys(u.permissions || {}).join(', ') || 'Role Default'}
+                            </Text>
+                          </View>
+                          <TouchableOpacity
+                            style={[styles.modeChip, { borderColor: '#1D4ED8' }]}
+                            onPress={() => openEditModal('user', u)}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
+                          </TouchableOpacity>
+                          <TouchableOpacity
+                            style={[styles.modeChip, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                            onPress={() => setDeleteTarget({ type: 'user', id: u.id, label: u.fullName })}
+                          >
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
+                          </TouchableOpacity>
                         </View>
-                        <TouchableOpacity
-                          style={[styles.modeChip, { borderColor: '#1D4ED8' }]}
-                          onPress={() => openEditModal('user', u)}
-                        >
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={[styles.modeChip, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
-                          onPress={() => setDeleteTarget({ type: 'user', id: u.id, label: u.fullName })}
-                        >
-                          <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
-                        </TouchableOpacity>
                       </View>
-                    </View>
-                  ))}
-                </ScrollView>
-              </View>
+                    ))}
+                  </ScrollView>
+                </View>
+              )}
             </View>
           )}
         </ScrollView>
@@ -977,7 +1055,7 @@ export const SuperAdminScreen: React.FC<{
                 </View>
                 <Text style={{ fontSize: 11, fontWeight: '700', color: '#475569' }}>Admission Status</Text>
                 <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                  {(['Open', 'Limited Seats', 'Waitlist', 'Inactive'] as const).map((st) => (
+                  {(['Open', 'Closed'] as const).map((st) => (
                     <TouchableOpacity
                       key={st}
                       style={[styles.modeChip, editBranchForm.admissionStatus === st && styles.modeChipActive]}

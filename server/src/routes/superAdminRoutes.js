@@ -148,12 +148,6 @@ router.post('/branches', async (req, res) => {
         message: 'Branch Code must be uppercase alphanumeric with hyphens only (e.g., SKD-WFD-01).'
       });
     }
-    if (!cleanAffiliation) {
-      return res.status(400).json({
-        success: false,
-        message: 'Primary Affiliation / UDISE / AISHE Code is required.'
-      });
-    }
     if (!cleanCity || !cleanState) {
       return res.status(400).json({ success: false, message: 'City and State are required.' });
     }
@@ -183,6 +177,13 @@ router.post('/branches', async (req, res) => {
       return res.status(400).json({
         success: false,
         message: 'Active Academic Year and Admission Status are required.'
+      });
+    }
+    const cleanAdmissionStatus = String(admissionStatus).trim().toUpperCase();
+    if (!['OPEN', 'CLOSED'].includes(cleanAdmissionStatus)) {
+      return res.status(400).json({
+        success: false,
+        message: 'Admission Status must be OPEN or CLOSED.'
       });
     }
 
@@ -251,7 +252,7 @@ router.post('/branches', async (req, res) => {
           name: cleanName,
           institutionType: String(institutionType).toUpperCase(),
           institutionMode: resolvedInstMode,
-          affiliationNo: cleanAffiliation,
+          affiliationNo: cleanAffiliation || normalizedBoards[0]?.licenceNumber || null,
           city: cleanCity,
           state: cleanState,
           pincode: cleanPincode,
@@ -262,7 +263,7 @@ router.post('/branches', async (req, res) => {
           endTime: istEnd,
           campusTimings: timingsStr,
           activeAcademicYear: cleanYear,
-          admissionStatus: String(admissionStatus).trim(),
+          admissionStatus: cleanAdmissionStatus,
           mediumOfInstruction: 'English',
           setupCompleted: false,
           facilities: ['Library', 'Smart Classrooms'],
@@ -538,8 +539,8 @@ router.put('/branches/:id', async (req, res) => {
     if (name !== undefined && String(name).trim().length < 3) {
       return res.status(400).json({ success: false, message: 'Branch Name must be at least 3 characters.' });
     }
-    if (affiliationNo !== undefined && !String(affiliationNo || '').trim()) {
-      return res.status(400).json({ success: false, message: 'Primary Affiliation / UDISE / AISHE Code is required.' });
+    if (admissionStatus !== undefined && !['OPEN', 'CLOSED'].includes(String(admissionStatus).trim().toUpperCase())) {
+      return res.status(400).json({ success: false, message: 'Admission Status must be OPEN or CLOSED.' });
     }
     if (pincode !== undefined) {
       const cleanPin = String(pincode || '').replace(/\D/g, '');
@@ -943,7 +944,8 @@ router.post('/users', async (req, res) => {
         message: 'fullName, email, and a valid staff role are required.'
       });
     }
-    if (role !== 'SUPER_ADMIN' && !branchId) {
+    const cleanRole = String(role || '').trim().toUpperCase();
+    if (cleanRole !== 'SUPER_ADMIN' && !branchId) {
       return res.status(400).json({
         success: false,
         message: 'Assigned campus branch is required for branch-scoped roles.'
@@ -962,7 +964,7 @@ router.post('/users', async (req, res) => {
       });
     }
 
-    if (role === 'TEACHER') {
+    if (cleanRole === 'TEACHER') {
       if (!mobile || !/^\d{10}$/.test(String(mobile).replace(/\D/g, ''))) {
         return res.status(400).json({ success: false, message: '10-digit phone number is required for teachers.' });
       }

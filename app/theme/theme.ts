@@ -2,6 +2,8 @@
 // Design System: Royal Blue & Crisp White
 import { Platform } from 'react-native';
 
+export const PLACEHOLDER_COLOR = '#94A3B8';
+
 export const colors = {
   brandPrimary: '#1D4ED8', // Royal Blue
   brandPrimaryHover: '#1E40AF',
