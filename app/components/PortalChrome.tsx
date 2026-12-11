@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useLayoutEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -8,8 +8,36 @@ import {
   ScrollView,
   Modal,
   useWindowDimensions,
-  Platform
+  Platform,
+  NativeSyntheticEvent,
+  NativeScrollEvent
 } from 'react-native';
+
+const sidebarScrollOffsets: Record<string, number> = {};
+
+function getSavedSidebarOffset(key: string): number {
+  if (typeof sidebarScrollOffsets[key] === 'number') return sidebarScrollOffsets[key];
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.sessionStorage) {
+    try {
+      const raw = window.sessionStorage.getItem(`skanda_sidebar_scroll_${key}`);
+      const parsed = raw ? Number(raw) : 0;
+      if (!isNaN(parsed)) {
+        sidebarScrollOffsets[key] = parsed;
+        return parsed;
+      }
+    } catch {}
+  }
+  return 0;
+}
+
+function saveSidebarOffset(key: string, y: number) {
+  sidebarScrollOffsets[key] = y;
+  if (Platform.OS === 'web' && typeof window !== 'undefined' && window.sessionStorage) {
+    try {
+      window.sessionStorage.setItem(`skanda_sidebar_scroll_${key}`, String(y));
+    } catch {}
+  }
+}
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
@@ -31,6 +59,7 @@ interface PortalChromeProps {
   activeBranchId?: string | null;
   onSwitchBranch?: (branchId: string) => void;
   topBarExtra?: React.ReactNode;
+  footer?: React.ReactNode;
   children: React.ReactNode;
 }
 
@@ -43,6 +72,7 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
   activeBranchId,
   onSwitchBranch,
   topBarExtra,
+  footer,
   children
 }) => {
   const { width } = useWindowDimensions();
@@ -53,8 +83,29 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
     logout,
     activeChildId,
     switchChild,
-    navigateTo
+    navigateTo,
+    currentRoute
   } = useAuth();
+
+  const sidebarScrollRef = useRef<ScrollView>(null);
+  const mainScrollRef = useRef<ScrollView>(null);
+  const scrollKey = portalTitle || 'portal';
+
+  useLayoutEffect(() => {
+    const savedY = getSavedSidebarOffset(scrollKey);
+    if (savedY > 0) {
+      sidebarScrollRef.current?.scrollTo({ y: savedY, animated: false });
+      if (Platform.OS === 'web' && typeof requestAnimationFrame === 'function') {
+        requestAnimationFrame(() => {
+          sidebarScrollRef.current?.scrollTo({ y: savedY, animated: false });
+        });
+      }
+    }
+  }, [scrollKey, activeTab, currentRoute]);
+
+  useEffect(() => {
+    mainScrollRef.current?.scrollTo({ y: 0, animated: false });
+  }, [activeTab]);
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
@@ -108,8 +159,20 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
     ? sidebarItems.filter((item) => item.label.toLowerCase().includes(searchQuery.toLowerCase()))
     : sidebarItems;
 
-  const renderSidebarContent = () => (
-    <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingBottom: 24 }}>
+  const renderSidebarContent = (attachRef: boolean) => (
+    <ScrollView
+      ref={attachRef ? sidebarScrollRef : undefined}
+      showsVerticalScrollIndicator={false}
+      scrollEventThrottle={16}
+      onScroll={
+        attachRef
+          ? (e: NativeSyntheticEvent<NativeScrollEvent>) => {
+              saveSidebarOffset(scrollKey, e.nativeEvent.contentOffset.y);
+            }
+          : undefined
+      }
+      contentContainerStyle={{ paddingBottom: 24 }}
+    >
       <View style={styles.sidebarBrandRow}>
         <Text style={styles.sidebarBrandTitle}>{portalTitle}</Text>
       </View>
@@ -276,9 +339,10 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
 
       {/* BODY: SIDEBAR + MAIN CONTENT */}
       <View style={styles.body}>
-        {!isMobile && <View style={styles.sidebar}>{renderSidebarContent()}</View>}
-        <ScrollView style={styles.mainScroll} contentContainerStyle={styles.mainContent}>
-          {children}
+        {!isMobile && <View style={styles.sidebar}>{renderSidebarContent(true)}</View>}
+        <ScrollView ref={mainScrollRef} style={styles.mainScroll} contentContainerStyle={styles.mainContent}>
+          <View style={styles.mainInner}>{children}</View>
+          {footer ? <View style={styles.footerWrap}>{footer}</View> : null}
         </ScrollView>
       </View>
 
@@ -292,7 +356,7 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
                 <Text style={{ fontSize: 18, fontWeight: '800', color: colors.textSecondary }}>✕</Text>
               </TouchableOpacity>
             </View>
-            {renderSidebarContent()}
+            {renderSidebarContent(false)}
           </View>
           <TouchableOpacity style={{ flex: 1 }} onPress={() => setDrawerOpen(false)} />
         </View>
@@ -505,7 +569,9 @@ const styles = StyleSheet.create({
   },
   sidebarBadgeText: { fontSize: 9, fontWeight: '800', color: colors.brandPrimary },
   mainScroll: { flex: 1 },
-  mainContent: { flex: 1, padding: Platform.OS === 'web' ? 24 : 14, width: '100%' },
+  mainContent: { flexGrow: 1, justifyContent: 'space-between', width: '100%' },
+  mainInner: { padding: Platform.OS === 'web' ? 24 : 14, flexShrink: 0, width: '100%' },
+  footerWrap: { width: '100%', flexShrink: 0 },
   drawerOverlay: { flex: 1, flexDirection: 'row', backgroundColor: 'rgba(15, 23, 42, 0.5)' },
   drawerPanel: { width: 260, backgroundColor: '#FFFFFF', padding: spacing.md, height: '100%' },
   modalOverlay: { flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: spacing.md },

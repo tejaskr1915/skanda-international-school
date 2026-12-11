@@ -183,7 +183,7 @@ export const EnrolledDashboardOverview: React.FC<StudentModuleProps> = ({
 /* -------------------------------------------------------------------------- */
 /* 2. ATTENDANCE MODULE                                                       */
 /* -------------------------------------------------------------------------- */
-export const AttendanceModule: React.FC<StudentModuleProps> = ({ studentName, appNo, portalData }) => {
+export const AttendanceModule: React.FC<StudentModuleProps> = ({ studentName, appNo, portalData, onNavigateTab }) => {
   const [selectedDay, setSelectedDay] = useState<number | null>(null);
   const [leaveModalOpen, setLeaveModalOpen] = useState(false);
   const [leaveDates, setLeaveDates] = useState('04 Dec 2026 - 05 Dec 2026');
@@ -242,7 +242,13 @@ export const AttendanceModule: React.FC<StudentModuleProps> = ({ studentName, ap
                 {isShortage ? `⚠️ Shortage Alert (${overallPct}% < 75%)` : `✓ Safe Attendance: ${overallPct}% (Min 75%)`}
               </Text>
             </View>
-            <TouchableOpacity style={mStyles.primaryBtn} onPress={() => setLeaveModalOpen(true)}>
+            <TouchableOpacity
+              style={mStyles.primaryBtn}
+              onPress={() => {
+                if (onNavigateTab) onNavigateTab('Leave');
+                else setLeaveModalOpen(true);
+              }}
+            >
               <Text style={mStyles.primaryBtnText}>+ Apply for Leave</Text>
             </TouchableOpacity>
           </View>

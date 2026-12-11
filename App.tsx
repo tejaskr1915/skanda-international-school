@@ -201,8 +201,8 @@ const MainNavigator: React.FC = () => {
     if (routePath === '/branch-admin' || routePath.startsWith('/admin/')) {
       if (
         portalUser &&
-        ['SUPER_ADMIN', 'ADMIN', 'ACCOUNTANT', 'ADMISSION_OFFICER', 'EXAM_CONTROLLER', 'LIBRARIAN', 'TRANSPORT_MANAGER', 'DRIVER', 'HOSTEL_WARDEN', 'LAB_ASSISTANT', 'ACTIVITY_COORDINATOR', 'PLACEMENT_OFFICER'].includes(
-          portalUser.role
+        ['SUPER_ADMIN', 'ADMIN', 'BRANCH_ADMIN', 'ACCOUNTANT', 'ADMISSION_OFFICER', 'EXAM_CONTROLLER', 'LIBRARIAN', 'TRANSPORT_MANAGER', 'DRIVER', 'HOSTEL_WARDEN', 'LAB_ASSISTANT', 'ACTIVITY_COORDINATOR', 'PLACEMENT_OFFICER'].includes(
+          String(portalUser.role || '').trim().toUpperCase()
         )
       ) {
         const slug = routePath.replace('/admin/', '').replace('/branch-admin', '').toLowerCase();

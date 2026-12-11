@@ -19,11 +19,13 @@ export const StudentFooter: React.FC = () => {
 
 const styles = StyleSheet.create({
   footerContainer: {
+    width: '100%',
     backgroundColor: colors.bgSurface,
     borderTopWidth: 1,
     borderTopColor: colors.borderDefault,
     paddingVertical: spacing.md,
-    marginTop: spacing.xl
+    paddingHorizontal: spacing.lg,
+    marginTop: 32
   },
   footerContent: {
     maxWidth: 1300,

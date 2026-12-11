@@ -219,12 +219,21 @@ export const VerifyOtpResetScreen: React.FC = () => {
 };
 
 export const FirstLoginResetScreen: React.FC = () => {
-  const { portalUser, navigateTo } = useAuth();
+  const { portalUser, navigateTo, skipFirstLoginPasswordChange } = useAuth();
   const [tempPassword, setTempPassword] = useState('');
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+
+  const routeToRoleDashboard = () => {
+    const role = String(portalUser?.role || '').trim().toUpperCase();
+    if (role === 'SUPER_ADMIN') navigateTo('/super-admin', { replace: true });
+    else if (role === 'SECURITY_GUARD') navigateTo('/kiosk/gate', { replace: true });
+    else if (role === 'STUDENT') navigateTo('/student/dashboard', { replace: true });
+    else if (['TEACHER', 'PARENT'].includes(role)) navigateTo('/portal', { replace: true });
+    else navigateTo('/branch-admin', { replace: true });
+  };
 
   useEffect(() => {
     api
@@ -250,16 +259,17 @@ export const FirstLoginResetScreen: React.FC = () => {
     setLoading(true);
     try {
       await api.firstLoginResetPassword(tempPassword, newPassword);
-      if (portalUser?.role === 'SUPER_ADMIN') navigateTo('/super-admin');
-      else if (portalUser?.role === 'SECURITY_GUARD') navigateTo('/kiosk/gate');
-      else if (portalUser?.role === 'STUDENT') navigateTo('/student/dashboard');
-      else if (['TEACHER', 'PARENT'].includes(portalUser?.role || '')) navigateTo('/portal');
-      else navigateTo('/branch-admin');
+      routeToRoleDashboard();
     } catch (err: any) {
       setError(err.message || 'Failed to update password.');
     } finally {
       setLoading(false);
     }
+  };
+
+  const handleSkipForNow = async () => {
+    await skipFirstLoginPasswordChange(portalUser?.id);
+    routeToRoleDashboard();
   };
 
   return (
@@ -304,6 +314,15 @@ export const FirstLoginResetScreen: React.FC = () => {
           ) : (
             <Text style={styles.primaryBtnText}>Save & Continue ➜ Dashboard</Text>
           )}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          testID="skip-password-change-btn"
+          style={styles.skipBtn}
+          onPress={handleSkipForNow}
+          disabled={loading}
+        >
+          <Text style={styles.skipBtnText}>Skip for Now</Text>
         </TouchableOpacity>
       </View>
     </ScrollView>
@@ -382,6 +401,17 @@ const styles = StyleSheet.create({
     ...shadows.hover
   },
   primaryBtnText: { color: '#FFFFFF', fontSize: 14, fontWeight: '800' },
+  skipBtn: {
+    marginTop: 10,
+    paddingVertical: 11,
+    borderRadius: borderRadius.md,
+    borderWidth: 1,
+    borderColor: '#E2E8F0',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    width: '100%'
+  },
+  skipBtnText: { color: '#64748B', fontSize: 13, fontWeight: '700' },
   footerLinks: { flexDirection: 'row', justifyContent: 'space-between', marginTop: spacing.lg },
   linkText: { fontSize: 12, fontWeight: '700', color: colors.brandPrimary },
   mutedLink: { fontSize: 12, fontWeight: '600', color: colors.textSecondary },

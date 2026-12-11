@@ -570,9 +570,9 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
         sidebarItems={sidebarLinks}
         activeTab={activeTab}
         onSelectTab={handleSelectTab}
+        footer={<StudentFooter />}
       >
         {mainCanvas}
-        <StudentFooter />
       </PortalChrome>
     );
   }
@@ -610,8 +610,12 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
             </Text>
           </View>
         </View>
-        <ScrollView style={styles.mainScroll} showsVerticalScrollIndicator={false}>
-          {mainCanvas}
+        <ScrollView
+          style={styles.mainScroll}
+          contentContainerStyle={{ flexGrow: 1, justifyContent: 'space-between' }}
+          showsVerticalScrollIndicator={false}
+        >
+          <View style={{ flexShrink: 0 }}>{mainCanvas}</View>
           <StudentFooter />
         </ScrollView>
       </View>

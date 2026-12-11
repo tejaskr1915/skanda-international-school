@@ -17,6 +17,7 @@ router.use(
   requireRole(
     'SUPER_ADMIN',
     'ADMIN',
+    'BRANCH_ADMIN',
     'ACCOUNTANT',
     'ADMISSION_OFFICER',
     'EXAM_CONTROLLER',

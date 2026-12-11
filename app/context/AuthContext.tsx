@@ -80,6 +80,8 @@ interface AuthContextType {
   isLoading: boolean;
   isHydrating: boolean;
   isAuthHydrated: boolean;
+  isFirstLoginSkipped: boolean;
+  skipFirstLoginPasswordChange: (userId?: string) => Promise<void>;
   currentRoute: string;
   navigateTo: (route: string, options?: { replace?: boolean }) => void;
   setAuthSession: (token: string, user: ApplicantUser, application: ApplicationData) => void;
@@ -105,6 +107,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   const [activeBranchId, setActiveBranchId] = useState<string | null>(null);
   const [activeChildId, setActiveChildId] = useState<string | null>(null);
   const [isLoading, setIsLoading] = useState<boolean>(true);
+  const [isFirstLoginSkipped, setIsFirstLoginSkipped] = useState<boolean>(false);
   const [language, setLanguage] = useState<string>('English');
   const [currentRoute, setCurrentRoute] = useState<string>('/');
 
@@ -149,10 +152,10 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
 
     // If attempting to go to /student/dashboard while application is DRAFT, redirect to current step
-    if (route === '/student/dashboard') {
-      if (!user) {
+    if (routePath === '/student/dashboard') {
+      if (!user && !portalUser) {
         route = '/apply';
-      } else if (application && application.status === 'DRAFT') {
+      } else if (!portalUser && application && application.status === 'DRAFT') {
         const step = application.currentStep || 1;
         route = `/apply/step/${step}`;
       }
@@ -273,6 +276,16 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     };
   }, [portalUser?.id]);
 
+  const skipFirstLoginPasswordChange = async (userId?: string) => {
+    const uid = userId || portalUser?.id;
+    setIsFirstLoginSkipped(true);
+    if (uid && Platform.OS === 'web' && typeof window !== 'undefined' && window.sessionStorage) {
+      try {
+        window.sessionStorage.setItem(`skanda_skip_pwd_change_${uid}`, 'true');
+      } catch {}
+    }
+  };
+
   const portalLogin = async (email: string, password: string, roleTab?: string): Promise<PortalUser> => {
     const res = await api.portalLogin(email, password, roleTab);
     await saveToken(res.token);
@@ -285,17 +298,27 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     if (res.user.children && res.user.children.length > 0) {
       setActiveChildId(res.user.children[0].studentId);
     }
-    if (res.mustChangePassword || res.user.mustChangePassword) {
+    const normalizedRole = String(res.user.role || '').trim().toUpperCase();
+    const skippedInSession =
+      Platform.OS === 'web' &&
+      typeof window !== 'undefined' &&
+      window.sessionStorage &&
+      window.sessionStorage.getItem(`skanda_skip_pwd_change_${res.user.id}`) === 'true';
+
+    if ((res.mustChangePassword || res.user.mustChangePassword) && !skippedInSession) {
+      setIsFirstLoginSkipped(false);
       navigateTo('/first-login-reset');
       return res.user;
     }
-    if (res.user.role === 'SUPER_ADMIN') {
+    if (skippedInSession) setIsFirstLoginSkipped(true);
+    if (normalizedRole === 'SUPER_ADMIN') {
       navigateTo('/super-admin');
-    } else if (res.user.role === 'SECURITY_GUARD') {
+    } else if (normalizedRole === 'SECURITY_GUARD') {
       navigateTo('/kiosk/gate');
     } else if (
       [
         'ADMIN',
+        'BRANCH_ADMIN',
         'ACCOUNTANT',
         'ADMISSION_OFFICER',
         'EXAM_CONTROLLER',
@@ -306,9 +329,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         'LAB_ASSISTANT',
         'ACTIVITY_COORDINATOR',
         'PLACEMENT_OFFICER'
-      ].includes(res.user.role)
+      ].includes(normalizedRole)
     ) {
       navigateTo('/branch-admin');
+    } else if (normalizedRole === 'STUDENT') {
+      navigateTo('/student/dashboard');
     } else {
       navigateTo('/portal');
     }
@@ -316,6 +341,13 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
   };
 
   const portalLogout = () => {
+    const uid = portalUser?.id;
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.sessionStorage) {
+      try {
+        if (uid) window.sessionStorage.removeItem(`skanda_skip_pwd_change_${uid}`);
+      } catch {}
+    }
+    setIsFirstLoginSkipped(false);
     void clearToken();
     void persistBranchId(null);
     setPortalToken(null);
@@ -367,6 +399,8 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isLoading,
         isHydrating: isLoading,
         isAuthHydrated: !isLoading,
+        isFirstLoginSkipped,
+        skipFirstLoginPasswordChange,
         currentRoute,
         navigateTo,
         setAuthSession,

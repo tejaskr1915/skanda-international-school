@@ -25,16 +25,32 @@ async function portalAuthMiddleware(req, res, next) {
       return res.status(401).json({ success: false, message: 'User account inactive or not found.' });
     }
 
-    req.portalUser = user;
+    const normalizedRole = String(user.role || '').trim().toUpperCase();
+    req.portalUser = { ...user, role: normalizedRole };
+    req.user = req.portalUser;
     next();
   } catch (err) {
     return res.status(401).json({ success: false, message: 'Invalid or expired token.' });
   }
 }
 
+function normalizeRoleSet(allowedRoles) {
+  const expanded = new Set();
+  for (const r of allowedRoles) {
+    const clean = String(r || '').trim().toUpperCase();
+    if (!clean) continue;
+    expanded.add(clean);
+    if (clean === 'ADMIN') expanded.add('BRANCH_ADMIN');
+    if (clean === 'BRANCH_ADMIN') expanded.add('ADMIN');
+  }
+  return expanded;
+}
+
 function requireRole(...allowedRoles) {
+  const allowed = normalizeRoleSet(allowedRoles);
   return (req, res, next) => {
-    if (!req.portalUser || !allowedRoles.includes(req.portalUser.role)) {
+    const userRole = String(req.portalUser?.role || '').trim().toUpperCase();
+    if (!req.portalUser || !allowed.has(userRole)) {
       return res.status(403).json({
         success: false,
         message: `Access denied. Required role: ${allowedRoles.join(' or ')}.`
@@ -49,7 +65,8 @@ function requireModulePermission(moduleName, action = 'read') {
     const user = req.portalUser;
     if (!user) return res.status(401).json({ success: false, message: 'Unauthorized.' });
 
-    if (user.role === 'SUPER_ADMIN' || user.role === 'ADMIN') {
+    const userRole = String(user.role || '').trim().toUpperCase();
+    if (userRole === 'SUPER_ADMIN' || userRole === 'ADMIN' || userRole === 'BRANCH_ADMIN') {
       return next();
     }
 
