@@ -8,7 +8,8 @@ import {
   StyleSheet,
   Platform,
   Alert,
-  Modal
+  Modal,
+  ActivityIndicator
 } from 'react-native';
 import api, { notifyBranchResourceChanged, subscribeBranchResourceChanged } from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
@@ -129,6 +130,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   const [stDept, setStDept] = useState('');
   const [stQualification, setStQualification] = useState('');
   const [stSubjects, setStSubjects] = useState<string[]>([]);
+  const [stDeptFilter, setStDeptFilter] = useState<string>('ALL');
   const [stCustomSubject, setStCustomSubject] = useState('');
   const [stJoiningDate, setStJoiningDate] = useState('');
   const [stSalary, setStSalary] = useState('');
@@ -163,6 +165,8 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   const [cellRoom, setCellRoom] = useState('Room 101');
   const [cellTeacher, setCellTeacher] = useState<any>(null);
   const [availTeachers, setAvailTeachers] = useState<any[]>([]);
+  const [availTeachersLoading, setAvailTeachersLoading] = useState(false);
+  const [availTeachersError, setAvailTeachersError] = useState('');
   const [studentModalError, setStudentModalError] = useState('');
   const [staffModalError, setStaffModalError] = useState('');
 
@@ -1022,32 +1026,50 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                         {teacherErrors.stSalary ? <Text style={s.errText}>{teacherErrors.stSalary}</Text> : null}
                       </View>
                     </View>
-                    <Text style={s.label}>Subjects Taught * (Select at least 1)</Text>
-                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                      {Array.from(
-                        new Set([
-                          ...(branchCfg?.subjects?.map((sub: any) => sub.name) || []),
-                          'Mathematics',
-                          'Science',
-                          'English',
-                          'Social Science',
-                          'Computer Science',
-                          'Physics',
-                          'Chemistry',
-                          ...stSubjects
-                        ])
-                      ).map((sub) => {
-                        const on = stSubjects.includes(sub);
+                    <Text style={s.label}>Department / Programme</Text>
+                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 4 }}>
+                      {['ALL', ...Array.from(new Set([
+                        ...(branchCfg?.gradesOrCourses?.map((g: any) => g.name) || []),
+                        ...(branchCfg?.subjects?.map((sub: any) => sub.gradeOrCourse).filter(Boolean) || [])
+                      ]))].map((dept) => {
+                        const active = stDeptFilter === dept;
                         return (
-                          <TouchableOpacity
-                            key={sub}
-                            style={[s.chip, on && s.chipActive]}
-                            onPress={() => setStSubjects((prev) => (on ? prev.filter((x) => x !== sub) : [...prev, sub]))}
-                          >
-                            <Text style={[s.chipText, on && s.chipTextActive]}>{on ? '✓ ' : '+ '}{sub}</Text>
+                          <TouchableOpacity key={dept} style={[s.chip, active && s.chipActive]} onPress={() => setStDeptFilter(dept)}>
+                            <Text style={[s.chipText, active && s.chipTextActive]}>
+                              {dept === 'ALL' ? 'All Branch Subjects' : dept}
+                            </Text>
                           </TouchableOpacity>
                         );
                       })}
+                    </ScrollView>
+
+                    <Text style={s.label}>Subjects Taught * (Select at least 1)</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                      {(() => {
+                        const configuredSubs = (branchCfg?.subjects || [])
+                          .filter((sub: any) => stDeptFilter === 'ALL' || sub.gradeOrCourse === stDeptFilter)
+                          .map((sub: any) => sub.name);
+                        const merged = Array.from(new Set([...configuredSubs, ...stSubjects]));
+                        if (merged.length === 0) {
+                          return (
+                            <Text style={{ fontSize: 12, color: '#64748B' }}>
+                              No subjects configured for this branch/department yet. Add a custom subject below.
+                            </Text>
+                          );
+                        }
+                        return merged.map((sub) => {
+                          const on = stSubjects.includes(sub);
+                          return (
+                            <TouchableOpacity
+                              key={sub}
+                              style={[s.chip, on && s.chipActive]}
+                              onPress={() => setStSubjects((prev) => (on ? prev.filter((x) => x !== sub) : [...prev, sub]))}
+                            >
+                              <Text style={[s.chipText, on && s.chipTextActive]}>{on ? '✓ ' : '+ '}{sub}</Text>
+                            </TouchableOpacity>
+                          );
+                        });
+                      })()}
                     </View>
                     <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                       <TextInput
@@ -1476,7 +1498,15 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
     const classSubjects = (branchCfg?.subjects || [])
       .filter((sub: any) => sub.gradeOrCourse === ttClass)
       .map((sub: any) => sub.name);
-    const subjectChoices = classSubjects.length > 0 ? classSubjects : ['Mathematics', 'Science', 'English', 'Social Science', 'Computer Science'];
+    const teacherAdoptedSubjects = availTeachers.flatMap((t: any) => (Array.isArray(t.subjects) ? t.subjects : []));
+    const allBranchSubjects = (branchCfg?.subjects || []).map((sub: any) => sub.name);
+    const subjectChoices = Array.from(
+      new Set([
+        ...classSubjects,
+        ...(classSubjects.length === 0 ? allBranchSubjects : []),
+        ...teacherAdoptedSubjects
+      ])
+    );
 
     const loadTimetableGrid = async () => {
       try {
@@ -1568,9 +1598,11 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                       style={{ width: 144, marginRight: 4, padding: 8, borderRadius: 8, backgroundColor: val ? '#EFF6FF' : '#F8FAFC', borderWidth: 1, borderColor: val ? '#BFDBFE' : '#E2E8F0' }}
                       onPress={async () => {
                         setEditCell({ day, periodNo: p.no, label: p.label });
-                        setCellSubject(val?.subject || subjectChoices[0]);
+                        setCellSubject(val?.subject || subjectChoices[0] || '');
                         setCellRoom(val?.room || 'Room 101');
                         setCellTeacher(val ? { id: val.teacherUserId, fullName: val.teacherName } : null);
+                        setAvailTeachersError('');
+                        setAvailTeachersLoading(true);
                         try {
                           const r = await api.getAvailableTeachers(day, p.no);
                           const list = r?.teachers || [];
@@ -1579,8 +1611,11 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                             const firstAvail = list.find((t: any) => t.isAvailable);
                             if (firstAvail) setCellTeacher(firstAvail);
                           }
-                        } catch {
+                        } catch (e: any) {
                           setAvailTeachers([]);
+                          setAvailTeachersError(e?.message || 'Failed to load available teachers.');
+                        } finally {
+                          setAvailTeachersLoading(false);
                         }
                       }}
                     >
@@ -1597,91 +1632,167 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
 
         <Modal visible={Boolean(editCell)} transparent animationType="fade" onRequestClose={() => setEditCell(null)}>
           <View style={s.modalOverlay}>
-            <View style={[s.modalCard, { maxWidth: 520, maxHeight: '85%' }]}>
-              <Text style={s.title}>🕒 Assign Period — {editCell?.day} {editCell?.label}</Text>
+            <View style={[s.modalCard, { maxWidth: 540, maxHeight: '85%' }]}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 4 }}>
+                <Text style={s.title}>🕒 Assign Period — {editCell?.day} {editCell?.label}</Text>
+                <TouchableOpacity
+                  onPress={() => setEditCell(null)}
+                  style={[{ width: 30, height: 30, borderRadius: 15, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
+                  accessibilityLabel="Close assign period modal"
+                >
+                  <Text style={{ fontSize: 16, fontWeight: '800', color: '#475569' }}>✕</Text>
+                </TouchableOpacity>
+              </View>
               <ScrollView style={{ maxHeight: 420 }} contentContainerStyle={{ gap: 8, paddingVertical: 8 }}>
                 <Text style={s.label}>Subject</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {subjectChoices.map((sub: string) => (
-                    <TouchableOpacity key={sub} style={[s.chip, cellSubject === sub && s.chipActive]} onPress={() => setCellSubject(sub)}>
+                    <TouchableOpacity
+                      key={sub}
+                      style={[s.chip, cellSubject === sub && s.chipActive, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
+                      onPress={() => setCellSubject(sub)}
+                    >
                       <Text style={[s.chipText, cellSubject === sub && s.chipTextActive]}>{sub}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>
                 <TextInput
-                  style={s.input}
+                  style={[s.input, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
                   value={cellSubject}
                   onChangeText={setCellSubject}
                   placeholder="Or type custom subject..."
+                  placeholderTextColor="#94A3B8"
                 />
                 <Text style={s.label}>Room / Lab</Text>
-                <TextInput style={s.input} value={cellRoom} onChangeText={setCellRoom} placeholder="Room 101 / Physics Lab" />
+                <TextInput
+                  style={[s.input, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
+                  value={cellRoom}
+                  onChangeText={setCellRoom}
+                  placeholder="Room 101 / Physics Lab"
+                  placeholderTextColor="#94A3B8"
+                />
                 <Text style={s.label}>Available Teachers for {editCell?.day} {editCell?.label}</Text>
-                {availTeachers.length === 0 ? (
+                {availTeachersError ? (
+                  <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 8, padding: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                    <Text style={{ color: '#B91C1C', fontSize: 12, fontWeight: '700', flex: 1 }}>⚠️ {availTeachersError}</Text>
+                    <TouchableOpacity
+                      style={[s.outlineBtn, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
+                      onPress={async () => {
+                        if (!editCell) return;
+                        setAvailTeachersError('');
+                        setAvailTeachersLoading(true);
+                        try {
+                          const r = await api.getAvailableTeachers(editCell.day, editCell.periodNo);
+                          setAvailTeachers(r?.teachers || []);
+                        } catch (e: any) {
+                          setAvailTeachersError(e?.message || 'Failed to load available teachers.');
+                        } finally {
+                          setAvailTeachersLoading(false);
+                        }
+                      }}
+                    >
+                      <Text style={s.outlineBtnText}>Retry</Text>
+                    </TouchableOpacity>
+                  </View>
+                ) : availTeachersLoading ? (
+                  <ActivityIndicator size="small" color="#1D4ED8" style={{ marginVertical: 12 }} />
+                ) : availTeachers.length === 0 ? (
                   <Text style={s.rowMeta}>No teachers provisioned in this branch yet.</Text>
                 ) : (
-                  availTeachers.map((t) => {
-                    const selected = cellTeacher?.id === t.id;
-                    return (
-                      <TouchableOpacity
-                        key={t.id}
-                        disabled={!t.isAvailable}
-                        style={[
-                          s.rowCard,
-                          selected && { borderColor: '#1D4ED8', backgroundColor: '#EFF6FF' },
-                          !t.isAvailable && { opacity: 0.55, backgroundColor: '#FEF2F2' }
-                        ]}
-                        onPress={() => setCellTeacher(t)}
-                      >
-                        <View style={{ flex: 1 }}>
-                          <Text style={s.rowTitle}>{t.fullName}</Text>
-                          <Text style={s.rowMeta}>{t.isAvailable ? '🟢 Available' : `🔴 Booked in ${t.conflictClass}`}</Text>
-                        </View>
-                        {selected && <Text style={{ color: '#1D4ED8', fontWeight: '800', fontSize: 12 }}>✓ Selected</Text>}
-                      </TouchableOpacity>
-                    );
-                  })
+                  [...availTeachers]
+                    .sort((a, b) => {
+                      const subjLower = cellSubject.trim().toLowerCase();
+                      const aMatch = subjLower && Array.isArray(a.subjects) && a.subjects.some((x: string) => x.toLowerCase() === subjLower) ? 1 : 0;
+                      const bMatch = subjLower && Array.isArray(b.subjects) && b.subjects.some((x: string) => x.toLowerCase() === subjLower) ? 1 : 0;
+                      if (bMatch !== aMatch) return bMatch - aMatch;
+                      return Number(b.isAvailable) - Number(a.isAvailable);
+                    })
+                    .map((t) => {
+                      const selected = cellTeacher?.id === t.id;
+                      const subjLower = cellSubject.trim().toLowerCase();
+                      const isSubjectMatch = Boolean(
+                        subjLower && Array.isArray(t.subjects) && t.subjects.some((x: string) => x.toLowerCase() === subjLower)
+                      );
+                      const subjectsLabel = Array.isArray(t.subjects) && t.subjects.length > 0
+                        ? t.subjects.join(', ')
+                        : (t.department || 'No subjects listed');
+                      return (
+                        <TouchableOpacity
+                          key={t.id}
+                          disabled={!t.isAvailable}
+                          style={[
+                            s.rowCard,
+                            selected && { borderColor: '#1D4ED8', backgroundColor: '#EFF6FF' },
+                            !t.isAvailable && { opacity: 0.55, backgroundColor: '#FEF2F2' }
+                          ]}
+                          onPress={() => setCellTeacher(t)}
+                        >
+                          <View style={{ flex: 1 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
+                              <Text style={s.rowTitle}>{t.fullName}</Text>
+                              {isSubjectMatch && (
+                                <View style={{ backgroundColor: '#DBEAFE', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
+                                  <Text style={{ fontSize: 10, fontWeight: '800', color: '#1D4ED8' }}>Subject Match</Text>
+                                </View>
+                              )}
+                            </View>
+                            <Text style={s.rowMeta}>
+                              Subjects: {subjectsLabel} • {t.isAvailable ? '● Available' : `● Busy (${t.conflictClass})`}
+                            </Text>
+                          </View>
+                          {selected && <Text style={{ color: '#1D4ED8', fontWeight: '800', fontSize: 12 }}>✓ Selected</Text>}
+                        </TouchableOpacity>
+                      );
+                    })
                 )}
               </ScrollView>
-              <View style={{ flexDirection: 'row', gap: 8, marginTop: 12 }}>
+              <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 12 }}>
                 <TouchableOpacity
-                  style={s.primaryBtn}
-                  onPress={() => {
-                    if (!cellSubject.trim() || !cellTeacher?.id) {
-                      onNotify('⚠️ Please select a subject and an available teacher.');
-                      return;
-                    }
-                    if (editCell) {
-                      setTtGrid((prev) => ({
-                        ...prev,
-                        [`${editCell.day}-${editCell.periodNo}`]: {
-                          subject: cellSubject.trim(),
-                          teacherName: cellTeacher.fullName,
-                          teacherUserId: cellTeacher.id,
-                          room: cellRoom.trim() || 'Room 101'
-                        }
-                      }));
-                    }
-                    setEditCell(null);
-                  }}
+                  style={[s.outlineBtn, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
+                  onPress={() => setEditCell(null)}
                 >
-                  <Text style={s.primaryBtnText}>Assign Slot</Text>
+                  <Text style={s.outlineBtnText}>← Back</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={s.outlineBtn}
-                  onPress={() => {
-                    if (editCell) {
-                      setTtGrid((prev) => {
-                        const next = { ...prev };
-                        delete next[`${editCell.day}-${editCell.periodNo}`];
-                        return next;
-                      });
-                    }
-                    setEditCell(null);
-                  }}
-                >
-                  <Text style={[s.outlineBtnText, { color: '#DC2626' }]}>Clear Slot</Text>
-                </TouchableOpacity>
+                <View style={{ flexDirection: 'row', gap: 8 }}>
+                  <TouchableOpacity
+                    style={[s.outlineBtn, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
+                    onPress={() => {
+                      if (editCell) {
+                        setTtGrid((prev) => {
+                          const next = { ...prev };
+                          delete next[`${editCell.day}-${editCell.periodNo}`];
+                          return next;
+                        });
+                      }
+                      setEditCell(null);
+                    }}
+                  >
+                    <Text style={[s.outlineBtnText, { color: '#DC2626' }]}>Clear Slot</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={[s.primaryBtn, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
+                    onPress={() => {
+                      if (!cellSubject.trim() || !cellTeacher?.id) {
+                        onNotify('⚠️ Please select a subject and an available teacher.');
+                        return;
+                      }
+                      if (editCell) {
+                        setTtGrid((prev) => ({
+                          ...prev,
+                          [`${editCell.day}-${editCell.periodNo}`]: {
+                            subject: cellSubject.trim(),
+                            teacherName: cellTeacher.fullName,
+                            teacherUserId: cellTeacher.id,
+                            room: cellRoom.trim() || 'Room 101'
+                          }
+                        }));
+                      }
+                      setEditCell(null);
+                    }}
+                  >
+                    <Text style={s.primaryBtnText}>Assign Slot</Text>
+                  </TouchableOpacity>
+                </View>
               </View>
             </View>
           </View>

@@ -1,4 +1,4 @@
-import React, { useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 import { api } from '../services/api';
 import { PasswordInput } from './PasswordInput';
+import { KarnatakaCityPicker } from './KarnatakaCityPicker';
+import { createPeriodRowId, getNextBellPeriod } from '../utils/bellSchedule';
 
 type InstitutionType = 'SCHOOL' | 'PU_COLLEGE' | 'DEGREE_COLLEGE' | 'MULTI_LEVEL';
 type AdmissionStatusType = 'OPEN' | 'CLOSED';
@@ -88,11 +90,10 @@ function isGradeAllowedForType(grade: string, instType: InstitutionType): boolea
 }
 
 const DEFAULT_BELL_SCHEDULE = [
-  { period: 'Period 1', time: '09:00 AM - 09:45 AM' },
-  { period: 'Period 2', time: '09:45 AM - 10:30 AM' },
-  { period: 'Short Break', time: '10:30 AM - 10:45 AM' },
-  { period: 'Period 3', time: '10:45 AM - 11:30 AM' },
-  { period: 'Period 4', time: '11:30 AM - 12:15 PM' }
+  { id: 'p_init_1', period: 'Period 1', time: '09:00 AM - 09:45 AM' },
+  { id: 'p_init_2', period: 'Period 2', time: '09:45 AM - 10:30 AM' },
+  { id: 'p_init_b1', period: 'Short Break', time: '10:30 AM - 10:45 AM' },
+  { id: 'p_init_3', period: 'Period 3', time: '10:45 AM - 11:30 AM' }
 ];
 
 function parseIstToMinutes(raw: string): number | null {
@@ -111,7 +112,19 @@ function parseIstToMinutes(raw: string): number | null {
 const webInputReset = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {};
 
 export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
+  const wizardScrollRef = useRef<ScrollView>(null);
   const [step, setStep] = useState<1 | 2 | 3>(1);
+
+  useEffect(() => {
+    if (!visible) return;
+    requestAnimationFrame(() => {
+      wizardScrollRef.current?.scrollTo({ y: 0, animated: false });
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const node = wizardScrollRef.current as any;
+        if (node && typeof node.scrollTop === 'number') node.scrollTop = 0;
+      }
+    });
+  }, [step, visible]);
   const [maxUnlockedStep, setMaxUnlockedStep] = useState<1 | 2 | 3>(1);
   const [createdBranchId, setCreatedBranchId] = useState<string | null>(null);
 
@@ -151,7 +164,7 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
   const [workingDays, setWorkingDays] = useState<'MON_FRI' | 'MON_SAT'>('MON_SAT');
   const [term1Dates, setTerm1Dates] = useState('Jun 2026 - Oct 2026');
   const [term2Dates, setTerm2Dates] = useState('Nov 2026 - Mar 2027');
-  const [bellSchedule, setBellSchedule] = useState<Array<{ period: string; time: string }>>(DEFAULT_BELL_SCHEDULE);
+  const [bellSchedule, setBellSchedule] = useState<Array<{ id: string; period: string; time: string }>>(DEFAULT_BELL_SCHEDULE);
 
   // Step 3: Operational Policies & Branch Admin Provisioning
   const [receiptPrefix, setReceiptPrefix] = useState('');
@@ -596,7 +609,7 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
             </View>
           ) : null}
 
-          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator>
+          <ScrollView ref={wizardScrollRef} style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator>
             {step === 1 && (
               <>
                 <View style={styles.sectionBox}>
@@ -648,7 +661,7 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
                   <View style={styles.row3}>
                     <View style={styles.col}>
                       <Text style={styles.label}>City <Text style={styles.req}>*</Text></Text>
-                      <TextInput style={[styles.input, webInputReset]} placeholder="e.g., Bengaluru" placeholderTextColor="#94A3B8" value={city} onChangeText={setCity} />
+                      <KarnatakaCityPicker value={city} onChange={setCity} />
                     </View>
                     <View style={styles.col}>
                       <Text style={styles.label}>State <Text style={styles.req}>*</Text></Text>
@@ -1051,26 +1064,26 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
                   </View>
 
                   <Text style={styles.subLabel}>Bell Schedule / Period Timings (IST)</Text>
-                  {bellSchedule.map((b, idx) => (
-                    <View key={idx} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                  {bellSchedule.map((b) => (
+                    <View key={b.id} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
                       <TextInput
                         style={[styles.input, { flex: 1 }]}
                         value={b.period}
-                        onChangeText={(v) => setBellSchedule((prev) => prev.map((p, i) => (i === idx ? { ...p, period: v } : p)))}
-                        placeholder={`Period ${idx + 1}`}
+                        onChangeText={(v) => setBellSchedule((prev) => prev.map((p) => (p.id === b.id ? { ...p, period: v } : p)))}
+                        placeholder="Period Label"
                         placeholderTextColor="#94A3B8"
                       />
                       <TextInput
                         style={[styles.input, { flex: 1.3 }]}
                         value={b.time}
-                        onChangeText={(v) => setBellSchedule((prev) => prev.map((p, i) => (i === idx ? { ...p, time: v } : p)))}
+                        onChangeText={(v) => setBellSchedule((prev) => prev.map((p) => (p.id === b.id ? { ...p, time: v } : p)))}
                         placeholder="09:00 AM - 09:45 AM"
                         placeholderTextColor="#94A3B8"
                       />
                       {bellSchedule.length > 1 && (
                         <TouchableOpacity
                           style={styles.removeBtn}
-                          onPress={() => setBellSchedule((prev) => prev.filter((_, i) => i !== idx))}
+                          onPress={() => setBellSchedule((prev) => prev.filter((p) => p.id !== b.id))}
                         >
                           <Text style={{ color: '#DC2626', fontWeight: '800' }}>✕</Text>
                         </TouchableOpacity>
@@ -1080,10 +1093,10 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
                   <TouchableOpacity
                     style={[styles.quickBtn, { alignSelf: 'flex-start' }]}
                     onPress={() =>
-                      setBellSchedule((prev) => [
-                        ...prev,
-                        { period: `Period ${prev.length + 1}`, time: '12:15 PM - 01:00 PM' }
-                      ])
+                      setBellSchedule((prev) => {
+                        const next = getNextBellPeriod(prev);
+                        return [...prev, { id: next.id || createPeriodRowId(), period: next.label, time: next.time }];
+                      })
                     }
                   >
                     <Text style={styles.quickBtnText}>+ Add Period</Text>

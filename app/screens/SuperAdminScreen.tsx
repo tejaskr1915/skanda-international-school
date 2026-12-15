@@ -933,48 +933,63 @@ export const SuperAdminScreen: React.FC<{
                 </View>
               </View>
 
-              {staffUsers.length > 0 && (
-                <View style={styles.card}>
-                  <Text style={styles.cardTitle}>👥 Provisioned Branch Admins & Sub-Admins</Text>
-                  <ScrollView nestedScrollEnabled style={{ maxHeight: 320 }}>
-                    {staffUsers.map((u) => (
-                      <View key={u.id} style={styles.staffRow}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.staffName}>{u.fullName}</Text>
-                          <Text style={styles.cardMeta}>
-                            {u.email} {u.mobile ? `• 📱 ${u.mobile}` : ''} • Role:{' '}
-                            <Text style={{ fontWeight: '700', color: '#1D4ED8' }}>{u.role}</Text>
-                          </Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                          <View style={[styles.permBadge, { backgroundColor: '#F1F5F9' }]}>
-                            <Text style={[styles.permBadgeText, { color: '#0F172A' }]}>
-                              🏫 {u.branch?.code || 'ALL'}
+              {(() => {
+                const activeAdminBranch = stBranchId || selectedBranchId;
+                const filteredAdmins = staffUsers.filter((u) => {
+                  if (activeAdminBranch === 'ALL') return u.role === 'SUPER_ADMIN';
+                  if (activeAdminBranch) return u.branchId === activeAdminBranch;
+                  return true;
+                });
+                if (filteredAdmins.length === 0) return null;
+                const branchLabel =
+                  activeAdminBranch === 'ALL'
+                    ? 'ALL (SUPER_ADMIN)'
+                    : branches.find((b) => b.id === activeAdminBranch)?.code || 'Selected Branch';
+                return (
+                  <View style={styles.card}>
+                    <Text style={styles.cardTitle}>
+                      👥 Provisioned Branch Admins & Sub-Admins — {branchLabel} ({filteredAdmins.length})
+                    </Text>
+                    <ScrollView nestedScrollEnabled style={{ maxHeight: 320 }}>
+                      {filteredAdmins.map((u) => (
+                        <View key={u.id} style={styles.staffRow}>
+                          <View style={{ flex: 1 }}>
+                            <Text style={styles.staffName}>{u.fullName}</Text>
+                            <Text style={styles.cardMeta}>
+                              {u.email} {u.mobile ? `• 📱 ${u.mobile}` : ''} • Role:{' '}
+                              <Text style={{ fontWeight: '700', color: '#1D4ED8' }}>{u.role}</Text>
                             </Text>
                           </View>
-                          <View style={styles.permBadge}>
-                            <Text style={styles.permBadgeText}>
-                              {Object.keys(u.permissions || {}).join(', ') || 'Role Default'}
-                            </Text>
+                          <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                            <View style={[styles.permBadge, { backgroundColor: '#F1F5F9' }]}>
+                              <Text style={[styles.permBadgeText, { color: '#0F172A' }]}>
+                                🏫 {u.branch?.code || 'ALL'}
+                              </Text>
+                            </View>
+                            <View style={styles.permBadge}>
+                              <Text style={styles.permBadgeText}>
+                                {Object.keys(u.permissions || {}).join(', ') || 'Role Default'}
+                              </Text>
+                            </View>
+                            <TouchableOpacity
+                              style={[styles.modeChip, { borderColor: '#1D4ED8' }]}
+                              onPress={() => openEditModal('user', u)}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
+                            </TouchableOpacity>
+                            <TouchableOpacity
+                              style={[styles.modeChip, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                              onPress={() => setDeleteTarget({ type: 'user', id: u.id, label: u.fullName })}
+                            >
+                              <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
+                            </TouchableOpacity>
                           </View>
-                          <TouchableOpacity
-                            style={[styles.modeChip, { borderColor: '#1D4ED8' }]}
-                            onPress={() => openEditModal('user', u)}
-                          >
-                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>✏️ Edit</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={[styles.modeChip, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
-                            onPress={() => setDeleteTarget({ type: 'user', id: u.id, label: u.fullName })}
-                          >
-                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#DC2626' }}>🗑️</Text>
-                          </TouchableOpacity>
                         </View>
-                      </View>
-                    ))}
-                  </ScrollView>
-                </View>
-              )}
+                      ))}
+                    </ScrollView>
+                  </View>
+                );
+              })()}
             </View>
           )}
         </ScrollView>

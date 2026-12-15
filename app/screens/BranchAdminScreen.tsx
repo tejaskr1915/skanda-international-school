@@ -144,6 +144,8 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
   const [attViewMode, setAttViewMode] = useState<'DRILLDOWN' | 'SHORTAGE'>('DRILLDOWN');
   const [overrideTarget, setOverrideTarget] = useState<any>(null);
   const [overrideReason, setOverrideReason] = useState('');
+  const [overrideSubmitting, setOverrideSubmitting] = useState(false);
+  const [overrideError, setOverrideError] = useState('');
 
   // Issue 7: Create Exam Modal
   const [createExamOpen, setCreateExamOpen] = useState(false);
@@ -1049,7 +1051,7 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                               </View>
                               <TouchableOpacity
                                 style={styles.smallOutlineBtn}
-                                onPress={() => { setOverrideTarget(rec); setOverrideReason(''); }}
+                                onPress={() => { setOverrideTarget(rec); setOverrideReason(''); setOverrideError(''); }}
                               >
                                 <Text style={styles.smallOutlineText}>Mark / Override</Text>
                               </TouchableOpacity>
@@ -1684,7 +1686,10 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
           <View style={{ width: '100%', maxWidth: 460, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
               <Text style={styles.cardTitle}>📅 Mark / Override Attendance — {overrideTarget?.studentName}</Text>
-              <TouchableOpacity onPress={() => setOverrideTarget(null)} style={{ padding: 4 }}>
+              <TouchableOpacity
+                onPress={() => setOverrideTarget(null)}
+                style={[{ padding: 4 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
+              >
                 <Text style={{ fontSize: 16, fontWeight: '800', color: '#475569' }}>✕</Text>
               </TouchableOpacity>
             </View>
@@ -1700,36 +1705,69 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                 </TouchableOpacity>
               ))}
             </View>
+            {!!overrideError && (
+              <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 8, padding: 10, marginTop: 10 }}>
+                <Text style={{ color: '#B91C1C', fontSize: 12, fontWeight: '700' }}>⚠️ {overrideError}</Text>
+              </View>
+            )}
             <TextInput
-              style={[styles.input, { marginTop: 10 }]}
+              style={[styles.input, { marginTop: 10 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
               value={overrideReason}
               onChangeText={setOverrideReason}
-              placeholder="Mandatory logged reason (e.g. Medical leave approved)..."
+              placeholder="Reason (optional, e.g. Medical leave approved)..."
+              placeholderTextColor="#94A3B8"
             />
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
-              <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => setOverrideTarget(null)}>
+              <TouchableOpacity style={styles.smallOutlineBtn} disabled={overrideSubmitting} onPress={() => setOverrideTarget(null)}>
                 <Text style={styles.smallOutlineText}>Cancel</Text>
               </TouchableOpacity>
               <AnimatedButton
-                style={styles.convertBtn}
+                style={[styles.convertBtn, overrideSubmitting && { opacity: 0.65 }]}
+                disabled={overrideSubmitting}
                 onPress={async () => {
-                  if (!overrideReason.trim()) {
-                    setNotice('⚠️ Override reason is required.');
-                    return;
+                  setOverrideError('');
+                  setOverrideSubmitting(true);
+                  try {
+                    const next = overrideTarget.nextStatus || (overrideTarget.status === 'PRESENT' ? 'ABSENT' : 'PRESENT');
+                    await api.overrideBranchAttendance({
+                      studentId: overrideTarget.studentId,
+                      date: overrideTarget.date || attDate,
+                      status: next,
+                      reason: overrideReason.trim() || undefined
+                    });
+                    const updatedList = attendanceRecords.map((r: any) =>
+                      r.studentId === overrideTarget.studentId ? { ...r, status: next } : r
+                    );
+                    setAttendanceRecords(updatedList);
+                    const pCount = updatedList.filter((r: any) => r.status === 'PRESENT').length;
+                    const aCount = updatedList.filter((r: any) => r.status === 'ABSENT').length;
+                    const lCount = updatedList.filter((r: any) => r.status === 'LATE').length;
+                    const uCount = updatedList.filter((r: any) => !r.status || r.status === 'UNMARKED').length;
+                    const total = updatedList.length;
+                    const nextPct = total > 0 ? Math.round(((pCount + lCount) / total) * 100) : 0;
+                    setAttKpis((prev: any) => ({
+                      ...(prev || {}),
+                      presentCount: pCount,
+                      absentCount: aCount,
+                      lateCount: lCount,
+                      unmarkedCount: uCount,
+                      totalEnrolled: total,
+                      attendancePct: nextPct
+                    }));
+                    setNotice(
+                      overrideReason.trim()
+                        ? `✅ Marked ${overrideTarget.studentName} as ${next} (Reason: ${overrideReason.trim()})`
+                        : `✅ Marked ${overrideTarget.studentName} as ${next}`
+                    );
+                    setOverrideTarget(null);
+                  } catch (e: any) {
+                    setOverrideError(e?.message || 'Failed to override attendance.');
+                  } finally {
+                    setOverrideSubmitting(false);
                   }
-                  const next = overrideTarget.nextStatus || (overrideTarget.status === 'PRESENT' ? 'ABSENT' : 'PRESENT');
-                  await api.overrideBranchAttendance({
-                    studentId: overrideTarget.studentId,
-                    date: overrideTarget.date || attDate,
-                    status: next,
-                    reason: overrideReason.trim()
-                  });
-                  setNotice(`✅ Marked ${overrideTarget.studentName} as ${next} (Reason: ${overrideReason.trim()})`);
-                  setOverrideTarget(null);
-                  loadAttendanceData(attDate, attClass, attSection, attStatus);
                 }}
               >
-                <Text style={styles.convertBtnText}>Confirm Override</Text>
+                <Text style={styles.convertBtnText}>{overrideSubmitting ? 'Saving...' : 'Confirm'}</Text>
               </AnimatedButton>
             </View>
           </View>

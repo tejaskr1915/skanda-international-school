@@ -477,55 +477,75 @@ router.get('/attendance', async (req, res) => {
   }
 });
 
-router.post('/attendance/override', requireRole('SUPER_ADMIN', 'ADMIN', 'TEACHER'), async (req, res) => {
+router.post('/attendance/override', requireRole('SUPER_ADMIN', 'ADMIN', 'BRANCH_ADMIN', 'TEACHER'), async (req, res) => {
   try {
     const branchId = await resolveBranchId(req);
+    if (!branchId) return res.status(400).json({ success: false, message: 'No active branch resolved.' });
+    const academicYearId = await getCurrentAcademicYearId(branchId);
+    if (!academicYearId) return res.status(400).json({ success: false, message: 'No active academic year found for this branch.' });
+
     const { studentId, date, status, reason } = req.body || {};
-    if (!studentId || !['PRESENT', 'ABSENT', 'LATE'].includes(status)) {
+    const cleanStatus = String(status || '').trim().toUpperCase();
+    if (!studentId || !['PRESENT', 'ABSENT', 'LATE'].includes(cleanStatus)) {
       return res.status(400).json({ success: false, message: 'studentId and valid status (PRESENT, ABSENT, LATE) are required.' });
     }
-    if (!reason || !String(reason).trim()) {
-      return res.status(400).json({ success: false, message: 'Override Reason is mandatory.' });
+
+    const student = await prisma.studentProfile.findFirst({
+      where: { id: String(studentId), branchId },
+      select: { id: true }
+    });
+    if (!student) {
+      return res.status(404).json({ success: false, message: 'Student not found in this branch.' });
     }
-    const targetDate = date ? String(date).trim() : new Date().toISOString().slice(0, 10);
+
+    const safeReason = typeof reason === 'string' && reason.trim()
+      ? reason.trim()
+      : 'Updated by Branch Admin';
+    const targetDate = date ? String(date).trim().slice(0, 10) : new Date().toISOString().slice(0, 10);
 
     const existing = await prisma.attendanceRecord.findFirst({
-      where: { branchId, studentId, date: targetDate }
+      where: { branchId, studentId: student.id, date: targetDate }
     });
 
     const record = existing
       ? await prisma.attendanceRecord.update({
           where: { id: existing.id },
-          data: { status, remarks: `Admin Override: ${String(reason).trim()}`, syncedAt: new Date() }
+          data: {
+            status: cleanStatus,
+            markedByUserId: req.portalUser?.id || null,
+            syncedAt: new Date()
+          }
         })
       : await prisma.attendanceRecord.create({
           data: {
             branchId,
-            studentId,
+            academicYearId,
+            studentId: student.id,
             date: targetDate,
-            status,
-            remarks: `Admin Override: ${String(reason).trim()}`,
-            markedBy: req.portalUser?.id || 'ADMIN',
+            status: cleanStatus,
+            markedByUserId: req.portalUser?.id || null,
             syncedAt: new Date()
           }
         });
 
-    await prisma.auditLog.create({
-      data: {
-        branchId,
-        actorId: req.portalUser?.id || 'ADMIN',
-        actorName: req.portalUser?.fullName || 'Branch Admin',
-        actorRole: req.portalUser?.role || 'ADMIN',
-        action: `Attendance override for student ${studentId} on ${targetDate} -> ${status}. Reason: ${String(reason).trim()}`,
-        module: 'ATTENDANCE',
-        status: 'UPDATED'
-      }
-    }).catch(() => {});
+    if (prisma.auditLog) {
+      await prisma.auditLog.create({
+        data: {
+          branchId,
+          actorId: req.portalUser?.id || 'ADMIN',
+          actorName: req.portalUser?.fullName || 'Branch Admin',
+          actorRole: req.portalUser?.role || 'ADMIN',
+          action: `Attendance override for student ${student.id} on ${targetDate} -> ${cleanStatus}. Reason: ${safeReason}`,
+          module: 'ATTENDANCE',
+          status: 'UPDATED'
+        }
+      }).catch(() => {});
+    }
 
-    return res.json({ success: true, record });
+    return res.json({ success: true, record, reason: safeReason });
   } catch (error) {
     console.error('Attendance override error:', error);
-    return res.status(500).json({ success: false, message: 'Failed to override attendance.' });
+    return res.status(500).json({ success: false, message: error?.message || 'Failed to override attendance.' });
   }
 });
 
@@ -947,6 +967,7 @@ router.put('/cms/:id', async (req, res) => {
  */
 async function logBranchAudit(branchId, req, moduleName, actionText) {
   try {
+    if (!prisma.auditLog) return;
     await prisma.auditLog.create({
       data: {
         branchId,
@@ -1833,30 +1854,71 @@ router.post('/students', requireModulePermission('students', 'create'), async (r
  * GET /api/branch-admin/timetable/available-teachers?day=Monday&periodNo=1
  */
 router.get('/timetable/available-teachers', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const branchId = await resolveBranchId(req);
-    const { day, periodNo } = req.query;
+    if (!branchId) return res.status(400).json({ success: false, message: 'No active branch resolved.' });
+    const { day, periodNo, classOrCourse, section } = req.query;
+    const pNo = Number(periodNo) || 1;
     const teachers = await prisma.user.findMany({
       where: { branchId, role: 'TEACHER', isActive: true },
-      select: { id: true, fullName: true, email: true, department: true }
+      select: { id: true, fullName: true, email: true, department: true, permissions: true }
     });
     const busySlots = day && periodNo
       ? await prisma.timetableSlot.findMany({
-          where: { branchId, dayOfWeek: String(day), periodNo: Number(periodNo) || 1 },
-          select: { teacherUserId: true, classOrCourse: true, section: true }
+          where: { branchId, dayOfWeek: String(day), periodNo: pNo },
+          select: { teacherUserId: true, classOrCourse: true, section: true, timeRange: true }
         })
       : [];
-    const busyMap = Object.fromEntries(busySlots.map((s) => [s.teacherUserId, `${s.classOrCourse}-${s.section}`]));
+    const busyMap = {};
+    for (const s of busySlots) {
+      if (
+        classOrCourse &&
+        s.classOrCourse === String(classOrCourse) &&
+        (!section || s.section === String(section))
+      ) {
+        continue;
+      }
+      const roomPart = String(s.timeRange || '').split('|')[1]?.trim();
+      busyMap[s.teacherUserId] = `${s.classOrCourse}${s.section ? `-${s.section}` : ''}${roomPart ? ` (${roomPart})` : ''}`;
+    }
     const list = teachers
-      .map((t) => ({
-        ...t,
-        isAvailable: !busyMap[t.id],
-        conflictClass: busyMap[t.id] || null
-      }))
+      .map((t) => {
+        let parsedPerms = t.permissions;
+        if (typeof parsedPerms === 'string') {
+          try {
+            parsedPerms = JSON.parse(parsedPerms);
+          } catch {
+            parsedPerms = {};
+          }
+        }
+        const rawSubs = parsedPerms?.subjects;
+        let permSubjects = [];
+        if (Array.isArray(rawSubs)) {
+          permSubjects = rawSubs.map((x) => String(x || '').trim()).filter(Boolean);
+        } else if (typeof rawSubs === 'string') {
+          permSubjects = rawSubs.split(',').map((x) => x.trim()).filter(Boolean);
+        }
+        const deptSubjects = t.department
+          ? String(t.department).split(',').map((x) => x.trim()).filter(Boolean)
+          : [];
+        const subjects = Array.from(new Set([...permSubjects, ...deptSubjects]));
+        return {
+          id: t.id,
+          fullName: t.fullName,
+          email: t.email,
+          department: t.department,
+          subjects,
+          isAvailable: !busyMap[t.id],
+          conflictClass: busyMap[t.id] || null,
+          conflictDetails: busyMap[t.id] || null
+        };
+      })
       .sort((a, b) => Number(b.isAvailable) - Number(a.isAvailable));
     return res.json({ success: true, teachers: list });
   } catch (error) {
-    return res.status(500).json({ success: false, message: 'Failed to load available teachers.' });
+    console.error('Available teachers error:', error);
+    return res.status(500).json({ success: false, message: error?.message || 'Failed to load available teachers.' });
   }
 });
 

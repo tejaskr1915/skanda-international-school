@@ -1,4 +1,4 @@
-import React, { useEffect, useMemo, useState } from 'react';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ActivityIndicator,
   Modal,
@@ -13,6 +13,8 @@ import {
 } from 'react-native';
 import { api } from '../services/api';
 import { PasswordInput } from './PasswordInput';
+import { KarnatakaCityPicker } from './KarnatakaCityPicker';
+import { createPeriodRowId, getNextBellPeriod } from '../utils/bellSchedule';
 
 type InstitutionType = 'SCHOOL' | 'PU_COLLEGE' | 'DEGREE_COLLEGE' | 'MULTI_LEVEL';
 type AdmissionStatusType = 'OPEN' | 'CLOSED';
@@ -31,6 +33,7 @@ interface GradeConfigRow {
 }
 
 interface BellPeriod {
+  id: string;
   label: string;
   time: string;
 }
@@ -163,8 +166,20 @@ const GRADING_SCALES = ['PERCENTAGE', 'CBSE_CGPA', 'GPA_10', 'LETTER'] as const;
 const webInputReset = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {};
 
 export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: Props) {
+  const wizardScrollRef = useRef<ScrollView>(null);
   const [activeTab, setActiveTab] = useState<TabKey>('IDENTITY');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (!visible) return;
+    requestAnimationFrame(() => {
+      wizardScrollRef.current?.scrollTo({ y: 0, animated: false });
+      if (Platform.OS === 'web' && typeof document !== 'undefined') {
+        const node = wizardScrollRef.current as any;
+        if (node && typeof node.scrollTop === 'number') node.scrollTop = 0;
+      }
+    });
+  }, [activeTab, visible]);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
   const [successMsg, setSuccessMsg] = useState<string | null>(null);
 
@@ -213,10 +228,10 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
   const [term1Dates, setTerm1Dates] = useState('Jun 2026 – Oct 2026');
   const [term2Dates, setTerm2Dates] = useState('Nov 2026 – Mar 2027');
   const [bellSchedule, setBellSchedule] = useState<BellPeriod[]>([
-    { label: 'Period 1', time: '09:00 AM - 09:45 AM' },
-    { label: 'Period 2', time: '09:45 AM - 10:30 AM' },
-    { label: 'Short Break', time: '10:30 AM - 10:45 AM' },
-    { label: 'Period 3', time: '10:45 AM - 11:30 AM' },
+    { id: 'eb_p1', label: 'Period 1', time: '09:00 AM - 09:45 AM' },
+    { id: 'eb_p2', label: 'Period 2', time: '09:45 AM - 10:30 AM' },
+    { id: 'eb_b1', label: 'Short Break', time: '10:30 AM - 10:45 AM' },
+    { id: 'eb_p3', label: 'Period 3', time: '10:45 AM - 11:30 AM' },
   ]);
 
   // Tab 3: Operational, Fee & Portal Setup
@@ -313,7 +328,13 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
     setTerm1Dates(ac.termDates?.term1 || 'Jun 2026 – Oct 2026');
     setTerm2Dates(ac.termDates?.term2 || 'Nov 2026 – Mar 2027');
     if (Array.isArray(ac.bellSchedule) && ac.bellSchedule.length > 0) {
-      setBellSchedule(ac.bellSchedule);
+      setBellSchedule(
+        ac.bellSchedule.map((p: any, idx: number) => ({
+          id: p.id || `eb_hyd_${idx}_${createPeriodRowId()}`,
+          label: p.label ?? p.period ?? `Period ${idx + 1}`,
+          time: p.time || '09:00 AM - 09:45 AM',
+        }))
+      );
     }
 
     if (Array.isArray(ac.gradeConfigs) && ac.gradeConfigs.length > 0) {
@@ -709,7 +730,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
           ) : null}
 
           {/* Scrollable Tab Body */}
-          <ScrollView style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator>
+          <ScrollView ref={wizardScrollRef} style={styles.body} contentContainerStyle={styles.bodyContent} showsVerticalScrollIndicator>
             {activeTab === 'IDENTITY' && (
               <>
                 <View style={styles.sectionBox}>
@@ -788,7 +809,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                   <View style={styles.row3}>
                     <View style={styles.col}>
                       <Text style={styles.label}>City *</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={city} onChangeText={setCity} placeholder="Bengaluru" placeholderTextColor="#94A3B8" />
+                      <KarnatakaCityPicker value={city} onChange={setCity} />
                     </View>
                     <View style={styles.col}>
                       <Text style={styles.label}>State</Text>
@@ -1183,28 +1204,28 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
 
                   <Text style={[styles.label, { marginTop: 12 }]}>Bell Schedule / Period Timings (12-Hour IST)</Text>
                   <View style={{ gap: 8 }}>
-                    {bellSchedule.map((p, idx) => (
-                      <View key={`bell-${idx}`} style={styles.bellRow}>
+                    {bellSchedule.map((p) => (
+                      <View key={p.id} style={styles.bellRow}>
                         <TextInput
                           style={[styles.input, webInputReset, { flex: 1 }]}
                           value={p.label}
                           onChangeText={(v) =>
-                            setBellSchedule((prev) => prev.map((x, i) => (i === idx ? { ...x, label: v } : x)))
+                            setBellSchedule((prev) => prev.map((x) => (x.id === p.id ? { ...x, label: v } : x)))
                           }
-                          placeholder={`Period ${idx + 1}`}
+                          placeholder="Period Label"
                           placeholderTextColor="#94A3B8"
                         />
                         <TextInput
                           style={[styles.input, webInputReset, { flex: 1 }]}
                           value={p.time}
                           onChangeText={(v) =>
-                            setBellSchedule((prev) => prev.map((x, i) => (i === idx ? { ...x, time: v } : x)))
+                            setBellSchedule((prev) => prev.map((x) => (x.id === p.id ? { ...x, time: v } : x)))
                           }
                           placeholder="09:00 AM - 09:45 AM"
                           placeholderTextColor="#94A3B8"
                         />
                         <Pressable
-                          onPress={() => setBellSchedule((prev) => prev.filter((_, i) => i !== idx))}
+                          onPress={() => setBellSchedule((prev) => prev.filter((x) => x.id !== p.id))}
                           style={styles.removeRowBtn}
                         >
                           <Text style={styles.removeRowText}>✕</Text>
@@ -1213,10 +1234,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                     ))}
                     <Pressable
                       onPress={() =>
-                        setBellSchedule((prev) => [
-                          ...prev,
-                          { label: `Period ${prev.length + 1}`, time: '11:30 AM - 12:15 PM' },
-                        ])
+                        setBellSchedule((prev) => [...prev, getNextBellPeriod(prev)])
                       }
                       style={styles.secondaryBtn}
                     >

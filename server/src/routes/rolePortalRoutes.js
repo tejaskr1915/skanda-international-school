@@ -15,11 +15,50 @@ router.use(portalAuthMiddleware);
  */
 async function resolveTargetStudent(req) {
   const user = req.portalUser;
+  const studentInclude = {
+    user: { select: { fullName: true, email: true, mobile: true } },
+    branch: true,
+    parentLinks: {
+      include: {
+        parent: {
+          include: {
+            user: { select: { fullName: true, email: true, mobile: true } }
+          }
+        }
+      }
+    }
+  };
   if (user.role === 'STUDENT') {
-    return prisma.studentProfile.findUnique({
+    let student = await prisma.studentProfile.findUnique({
       where: { userId: user.id },
-      include: { user: { select: { fullName: true, email: true } }, branch: true }
+      include: studentInclude
     });
+    if (!student && user.branchId) {
+      const candidates = await prisma.studentProfile.findMany({
+        where: { branchId: user.branchId },
+        include: studentInclude
+      });
+      const userEmail = String(user.email || '').trim().toLowerCase();
+      const userName = String(user.fullName || '').trim().toLowerCase();
+      const userPhone = String(user.mobile || '').replace(/\D/g, '').slice(-10);
+      const matched = candidates.find((c) => {
+        const cEmail = String(c.user?.email || '').trim().toLowerCase();
+        const cName = String(c.user?.fullName || '').trim().toLowerCase();
+        const cPhone = String(c.user?.mobile || c.parentLinks?.[0]?.parent?.user?.mobile || '').replace(/\D/g, '').slice(-10);
+        return (userEmail && cEmail === userEmail) || (userName && cName === userName && userPhone && cPhone === userPhone);
+      });
+      if (matched) {
+        await prisma.studentProfile.update({
+          where: { id: matched.id },
+          data: { userId: user.id }
+        }).catch(() => {});
+        student = await prisma.studentProfile.findUnique({
+          where: { id: matched.id },
+          include: studentInclude
+        });
+      }
+    }
+    return student;
   }
   if (user.role === 'PARENT') {
     const parentProfile = await prisma.parentProfile.findUnique({
@@ -28,7 +67,7 @@ async function resolveTargetStudent(req) {
         children: {
           include: {
             student: {
-              include: { user: { select: { fullName: true, email: true } }, branch: true }
+              include: studentInclude
             }
           }
         }
@@ -49,13 +88,14 @@ async function resolveTargetStudent(req) {
  * Unified Student & Parent Dashboard Data (supports multi-child ?studentId=...)
  */
 router.get('/student-view', requireRole('STUDENT', 'PARENT'), async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const student = await resolveTargetStudent(req);
     if (!student) {
       return res.status(404).json({ success: false, message: 'No student profile linked to this account.' });
     }
 
-    const [attendance, timetable, assignments, submissions, examMarks, hallTickets, invoices, cms, leaves] =
+    const [attendance, timetable, assignments, submissions, examMarks, hallTickets, invoices, cms, leaves, branchSubjects, ayRecord] =
       await Promise.all([
         prisma.attendanceRecord.findMany({ where: { branchId: student.branchId, studentId: student.id }, orderBy: { date: 'desc' } }),
         prisma.timetableSlot.findMany({ where: { branchId: student.branchId, classOrCourse: student.classOrCourse }, orderBy: { periodNo: 'asc' } }),
@@ -74,7 +114,14 @@ router.get('/student-view', requireRole('STUDENT', 'PARENT'), async (req, res) =
           include: { transactions: true }
         }),
         prisma.cmsContent.findMany({ where: { branchId: student.branchId, isActive: true }, orderBy: { updatedAt: 'desc' } }),
-        prisma.leaveRequest.findMany({ where: { branchId: student.branchId, requesterUserId: student.userId }, orderBy: { createdAt: 'desc' } })
+        prisma.leaveRequest.findMany({ where: { branchId: student.branchId, requesterUserId: student.userId }, orderBy: { createdAt: 'desc' } }),
+        prisma.branchSubject.findMany({
+          where: { branchId: student.branchId, gradeOrCourse: student.classOrCourse },
+          orderBy: { name: 'asc' }
+        }),
+        student.academicYearId
+          ? prisma.academicYear.findUnique({ where: { id: student.academicYearId } }).catch(() => null)
+          : Promise.resolve(null)
       ]);
 
     const totalClasses = attendance.length;
@@ -83,18 +130,40 @@ router.get('/student-view', requireRole('STUDENT', 'PARENT'), async (req, res) =
     const isShortageAlert = student.institutionType === 'COLLEGE' && attendancePct < 75;
 
     const submissionMap = Object.fromEntries(submissions.map((s) => [s.assignmentId, s]));
+    const primaryParent = student.parentLinks?.[0]?.parent;
+    const parentMobile = primaryParent?.user?.mobile || primaryParent?.phone || '';
+    const parentEmail = primaryParent?.user?.email || '';
+    const studentMobile = student.user?.mobile || parentMobile || '';
 
     return res.json({
       success: true,
       student: {
         id: student.id,
-        fullName: student.user.fullName,
+        fullName: (student.user?.fullName || '').trim(),
+        email: student.user?.email || '',
+        mobile: studentMobile,
         admissionNo: student.admissionNo,
         rollNumber: student.rollNumber,
         classOrCourse: student.classOrCourse,
         section: student.section,
         institutionType: student.institutionType,
         boardOrDept: student.boardOrDept,
+        academicYear: ayRecord?.name || student.branch?.activeAcademicYear || '',
+        dob: student.dob || '',
+        gender: student.gender || '',
+        bloodGroup: student.bloodGroup || '',
+        address: student.address || '',
+        fatherName: student.fatherName || '',
+        motherName: student.motherName || '',
+        parentMobile,
+        parentEmail,
+        hasGovernmentId: Boolean(student.aadhaarNumber),
+        aadhaarVerified: Boolean(student.aadhaarNumber),
+        transportOpted: Boolean(student.transportOpted),
+        hostelOpted: Boolean(student.hostelOpted),
+        libraryOpted: student.libraryOpted !== false,
+        attendanceMode: student.branch?.operationalConfig?.attendanceMode || 'DAILY',
+        subjects: branchSubjects.map((s) => s.name),
         branch: student.branch
       },
       attendance: {

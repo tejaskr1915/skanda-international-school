@@ -73,10 +73,32 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
   }, [initialTab]);
 
   const studentDetails = application?.studentDetails || {};
-  const studentName = (studentDetails.firstName && studentDetails.lastName)
-    ? [studentDetails.firstName, studentDetails.middleName, studentDetails.lastName].filter(Boolean).join(' ')
-    : (studentDetails.fullName || user?.fullName || portalUser?.fullName || 'Student Applicant');
-  const appNo = application?.applicationNo || 'SIS-2026-0001';
+  const liveStudent = portalData?.student;
+  const studentName = (
+    liveStudent?.fullName ||
+    ((studentDetails.firstName && studentDetails.lastName)
+      ? [studentDetails.firstName, studentDetails.middleName, studentDetails.lastName].filter(Boolean).join(' ')
+      : studentDetails.fullName) ||
+    user?.fullName ||
+    portalUser?.fullName ||
+    ''
+  ).trim() || 'Student';
+  const appNo = liveStudent?.admissionNo || application?.applicationNo || 'Not Assigned';
+  const displayClass = liveStudent?.classOrCourse || application?.classOrCourse || 'Not Assigned';
+  const displaySection = liveStudent?.section ? ` • Sec ${liveStudent.section}` : '';
+  const displayBoard = liveStudent?.boardOrDept || application?.board?.replace('_', ' / ') || 'Not Assigned';
+  const displayInstType = liveStudent?.institutionType || application?.institutionType || '—';
+  const displayAcademicYear = liveStudent?.academicYear || application?.academicYear || '2026-2027';
+  const displayMode = liveStudent?.attendanceMode || application?.mode || 'DAILY';
+  const displayBranchName = liveStudent?.branch?.name || portalUser?.branch?.name || '—';
+  const rawPhone = String(liveStudent?.mobile || liveStudent?.parentMobile || user?.mobile || portalUser?.mobile || '').replace(/\D/g, '').slice(-10);
+  const displayPhone = rawPhone ? `+91 ${rawPhone}` : 'Not provided';
+  const displayEmail = liveStudent?.email || user?.email || portalUser?.email || 'Not provided';
+  const displaySubjects: string[] = Array.isArray(liveStudent?.subjects) && liveStudent.subjects.length > 0
+    ? liveStudent.subjects
+    : Array.isArray(application?.selectedSubjects?.subjects)
+    ? application.selectedSubjects.subjects
+    : [];
   const status = application?.status || (portalUser?.role === 'STUDENT' ? 'ENROLLED' : 'SUBMITTED');
 
   // RBAC Gating: Full student sidebar unlocked ONLY when status === 'ACCEPTED' or 'ENROLLED'
@@ -249,18 +271,18 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
                 <View style={styles.profileDetailsCol}>
                   <View style={styles.profileBadgeRow}>
                     <View style={styles.verifiedBadge}>
-                      <Text style={styles.verifiedText}>✓ Mobile Verified Applicant</Text>
+                      <Text style={styles.verifiedText}>{isEnrolled ? '✓ Enrolled Student' : '✓ Mobile Verified Applicant'}</Text>
                     </View>
                     <View style={styles.classBadge}>
-                      <Text style={styles.classBadgeText}>{application?.classOrCourse || 'Grade 6'}</Text>
+                      <Text style={styles.classBadgeText}>{displayClass}{displaySection}</Text>
                     </View>
                   </View>
                   <Text style={styles.profileName}>{studentName}</Text>
                   <Text style={styles.profileMeta}>
-                    Student ID: {appNo} • Board: {application?.board || 'CBSE'} • Mode: {application?.mode || 'Day Scholar'}
+                    Student ID: {appNo}{liveStudent?.rollNumber ? ` • Roll No: ${liveStudent.rollNumber}` : ''} • Campus: {displayBranchName} • {displayBoard} • Mode: {displayMode}
                   </Text>
                   <Text style={styles.profileContact}>
-                    📱 +91 {user?.mobile} • ✉️ {user?.email}
+                    📱 {displayPhone} • ✉️ {displayEmail}
                   </Text>
                 </View>
               </View>
@@ -276,24 +298,28 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
                   </View>
                   <View style={styles.summaryCardBody}>
                     <Text style={styles.summaryRow}>
+                      <Text style={styles.summaryLabel}>Campus Branch: </Text>
+                      {displayBranchName}
+                    </Text>
+                    <Text style={styles.summaryRow}>
                       <Text style={styles.summaryLabel}>Institution Type: </Text>
-                      {application?.institutionType || 'SCHOOL'}
+                      {displayInstType}
                     </Text>
                     <Text style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>Admitted Class: </Text>
-                      {application?.classOrCourse || 'Grade 6'}
+                      <Text style={styles.summaryLabel}>Class / Course: </Text>
+                      {displayClass}{displaySection}
                     </Text>
                     <Text style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>Board: </Text>
-                      {application?.board?.replace('_', ' / ') || 'CBSE'}
+                      <Text style={styles.summaryLabel}>Board / Department: </Text>
+                      {displayBoard}
                     </Text>
                     <Text style={styles.summaryRow}>
                       <Text style={styles.summaryLabel}>Academic Year: </Text>
-                      {application?.academicYear || '2026-2027'}
+                      {displayAcademicYear}
                     </Text>
                     <Text style={styles.summaryRow}>
                       <Text style={styles.summaryLabel}>Attendance Mode: </Text>
-                      {application?.mode || 'Day Scholar'}
+                      {displayMode}
                     </Text>
                   </View>
                 </View>
@@ -303,21 +329,19 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
               {(activeTab === 'Dashboard') && (
                 <View style={styles.summaryCard}>
                   <View style={styles.summaryCardHeader}>
-                    <Text style={styles.summaryCardTitle}>📚 Selected Subjects & Languages</Text>
+                    <Text style={styles.summaryCardTitle}>📚 Enrolled Subjects</Text>
                   </View>
                   <View style={styles.summaryCardBody}>
                     <Text style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>Core Curriculum: </Text>
-                      English, Mathematics, Science, Social Studies, ICT
+                      <Text style={styles.summaryLabel}>Subjects: </Text>
+                      {displaySubjects.length > 0 ? displaySubjects.join(', ') : 'No subjects configured for this class yet'}
                     </Text>
-                    <Text style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>Language Choice: </Text>
-                      {application?.selectedSubjects?.secondLanguage || 'Hindi Course-A'}
-                    </Text>
-                    <Text style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>Syllabus Aligned: </Text>
-                      NCERT & Council Standard 2026
-                    </Text>
+                    {application?.selectedSubjects?.secondLanguage ? (
+                      <Text style={styles.summaryRow}>
+                        <Text style={styles.summaryLabel}>Language Choice: </Text>
+                        {application.selectedSubjects.secondLanguage}
+                      </Text>
+                    ) : null}
                   </View>
                 </View>
               )}
@@ -335,23 +359,24 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
                     </Text>
                     <Text style={styles.summaryRow}>
                       <Text style={styles.summaryLabel}>Date of Birth: </Text>
-                      {application?.studentDetails?.dob || '2014-04-15'}
+                      {liveStudent?.dob || application?.studentDetails?.dob || 'Not provided'}
                     </Text>
                     <Text style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>Gender: </Text>
-                      {application?.studentDetails?.gender || 'Male'} • Blood Group: {application?.studentDetails?.bloodGroup || 'O+'}
+                      <Text style={styles.summaryLabel}>Gender & Blood Group: </Text>
+                      {liveStudent?.gender || application?.studentDetails?.gender || 'Not provided'}
+                      {(liveStudent?.bloodGroup || application?.studentDetails?.bloodGroup)
+                        ? ` • ${liveStudent?.bloodGroup || application?.studentDetails?.bloodGroup}`
+                        : ''}
                     </Text>
                     <Text style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>Nationality & Category: </Text>
-                      {application?.studentDetails?.nationality || 'Indian'} • {application?.studentDetails?.category || 'General (GEN)'}
-                    </Text>
-                    <Text style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>Aadhaar Number: </Text>
-                      {application?.studentDetails?.aadhaarNumber || application?.studentDetails?.idNumber || 'Verified'}
+                      <Text style={styles.summaryLabel}>Aadhaar Status: </Text>
+                      {liveStudent?.aadhaarVerified || application?.studentDetails?.aadhaarNumber || application?.studentDetails?.idNumber
+                        ? 'Verified'
+                        : 'Not Provided'}
                     </Text>
                     <Text style={styles.summaryRow}>
                       <Text style={styles.summaryLabel}>Residential Address: </Text>
-                      {application?.studentDetails?.address?.street || 'Bengaluru, Karnataka'}
+                      {liveStudent?.address || application?.studentDetails?.address?.street || 'Not provided'}
                     </Text>
                   </View>
                 </View>
@@ -365,20 +390,22 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
                   </View>
                   <View style={styles.summaryCardBody}>
                     <Text style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>Father Name: </Text>
-                      {application?.parentDetails?.fatherName || 'Not specified'} ({application?.parentDetails?.fatherOccupation || 'Professional'})
+                      <Text style={styles.summaryLabel}>Father / Guardian: </Text>
+                      {liveStudent?.fatherName || application?.parentDetails?.fatherName || 'Not provided'}
                     </Text>
                     <Text style={styles.summaryRow}>
                       <Text style={styles.summaryLabel}>Mother Name: </Text>
-                      {application?.parentDetails?.motherName || 'Not specified'} ({application?.parentDetails?.motherOccupation || 'Professional'})
+                      {liveStudent?.motherName || application?.parentDetails?.motherName || 'Not provided'}
                     </Text>
                     <Text style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>Emergency Mobile: </Text>
-                      +91 {application?.parentDetails?.mobile || user?.mobile}
+                      <Text style={styles.summaryLabel}>Parent Mobile: </Text>
+                      {(liveStudent?.parentMobile || application?.parentDetails?.mobile)
+                        ? `+91 ${String(liveStudent?.parentMobile || application?.parentDetails?.mobile).replace(/\D/g, '').slice(-10)}`
+                        : 'Not provided'}
                     </Text>
                     <Text style={styles.summaryRow}>
                       <Text style={styles.summaryLabel}>Parent Email: </Text>
-                      {application?.parentDetails?.email || user?.email}
+                      {liveStudent?.parentEmail || application?.parentDetails?.email || 'Not provided'}
                     </Text>
                   </View>
                 </View>
@@ -393,35 +420,32 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
                   <View style={styles.summaryCardBody}>
                     <Text style={styles.summaryRow}>
                       <Text style={styles.summaryLabel}>Hostel Accommodation: </Text>
-                      {application?.facilities?.hostel?.opted
-                        ? `Opted (${application.facilities.hostel.roomType})`
-                        : 'Not Opted'}
+                      {(liveStudent?.hostelOpted ?? application?.facilities?.hostel?.opted) ? 'Opted' : 'Not Opted'}
                     </Text>
                     <Text style={styles.summaryRow}>
                       <Text style={styles.summaryLabel}>School Transport: </Text>
-                      {application?.facilities?.transport?.opted
-                        ? `Opted (Pickup: ${application.facilities.transport.pickupArea})`
-                        : 'Not Opted'}
+                      {(liveStudent?.transportOpted ?? application?.facilities?.transport?.opted) ? 'Opted' : 'Not Opted'}
                     </Text>
                     <Text style={styles.summaryRow}>
                       <Text style={styles.summaryLabel}>Library Membership: </Text>
-                      {application?.facilities?.library !== false ? 'Active & Included' : 'No'}
+                      {application?.facilities?.library !== false ? 'Active' : 'Not Opted'}
                     </Text>
                   </View>
                 </View>
               )}
 
               {/* Card 6: Uploaded Documents */}
-              {(activeTab === 'Dashboard' || activeTab === 'Documents') && (
+              {(activeTab === 'Dashboard' || activeTab === 'Documents') && application?.documents && (
                 <View style={styles.summaryCard}>
                   <View style={styles.summaryCardHeader}>
                     <Text style={styles.summaryCardTitle}>📑 Uploaded Documents</Text>
                   </View>
                   <View style={styles.summaryCardBody}>
-                    <Text style={styles.summaryRow}>• Student Photo: ✓ Verified Upload</Text>
-                    <Text style={styles.summaryRow}>• Government ID Proof: ✓ Aadhaar Certificate Attached</Text>
-                    <Text style={styles.summaryRow}>• Previous Marksheet: ✓ Progress Card Attached</Text>
-                    <Text style={styles.summaryRow}>• Transfer Certificate: ✓ School TC Verified</Text>
+                    {Object.entries(application.documents).map(([docKey, docVal]: any) => (
+                      <Text key={docKey} style={styles.summaryRow}>
+                        • {docKey}: {docVal ? '✓ Uploaded' : 'Pending'}
+                      </Text>
+                    ))}
                   </View>
                 </View>
               )}
@@ -432,10 +456,10 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
               <DocumentsModule
                 studentName={studentName}
                 appNo={appNo}
-                classOrCourse={application?.classOrCourse || 'Grade 10'}
-                board={application?.board || 'CBSE'}
-                mode={application?.mode || 'Day Scholar'}
-                branchName={portalUser?.branch?.name || 'Skanda International Main Campus'}
+                classOrCourse={displayClass}
+                board={displayBoard}
+                mode={displayMode}
+                branchName={displayBranchName}
                 application={application}
                 user={user}
                 portalData={portalData}
@@ -452,10 +476,10 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
               const modProps = {
                 studentName,
                 appNo,
-                classOrCourse: application?.classOrCourse || 'Grade 10',
-                board: application?.board || 'CBSE',
-                mode: application?.mode || 'Day Scholar',
-                branchName: portalUser?.branch?.name || 'Skanda International Main Campus',
+                classOrCourse: displayClass,
+                board: displayBoard,
+                mode: displayMode,
+                branchName: displayBranchName,
                 application,
                 user,
                 portalData,
