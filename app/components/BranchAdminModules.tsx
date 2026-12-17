@@ -16,6 +16,7 @@ import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { PasswordInput } from './PasswordInput';
 import { GateWorkspace } from './GateWorkspace';
 import { CatalogueOfferingsPanel } from './CatalogueOfferingsPanel';
+import { DateInput } from './DateInput';
 
 interface BranchAdminModulesProps {
   tab: 'students' | 'teachers' | 'academic' | 'timetable' | 'gate' | 'reports' | 'users' | 'settings';
@@ -359,13 +360,17 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           </View>
         </View>
 
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 12 }}>
-          <TextInput
-            style={[s.input, { flex: 1, minWidth: 200 }]}
-            placeholder="Search student name or application no..."
-            value={search}
-            onChangeText={setSearch}
-          />
+        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'flex-end' }}>
+          <View style={{ flex: 1, minWidth: 200 }}>
+            <Text style={s.label}>Search Students</Text>
+            <TextInput
+              style={s.input}
+              placeholder="e.g. Aarav or SIS-2026-0001"
+              placeholderTextColor="#94A3B8"
+              value={search}
+              onChangeText={setSearch}
+            />
+          </View>
           <TouchableOpacity style={[s.chip, classFilter === 'ALL' && s.chipActive]} onPress={() => setClassFilter('ALL')}>
             <Text style={[s.chipText, classFilter === 'ALL' && s.chipTextActive]}>All Classes</Text>
           </TouchableOpacity>
@@ -464,7 +469,12 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     Category: {selectedStudent?.studentDetails?.category || 'General'} • Aadhaar: {selectedStudent?.aadhaarMasked || selectedStudent?.studentDetails?.aadhaarNumber || 'N/A'}
                   </Text>
                   <Text style={s.rowMeta}>
-                    Address: {selectedStudent?.studentDetails?.address?.street || selectedStudent?.studentDetails?.address || 'N/A'}
+                    Address:{' '}
+                    {typeof selectedStudent?.studentDetails?.address === 'string'
+                      ? selectedStudent.studentDetails.address || 'N/A'
+                      : selectedStudent?.studentDetails?.address?.street ||
+                        selectedStudent?.address ||
+                        'N/A'}
                   </Text>
                 </View>
 
@@ -498,7 +508,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                   <Text style={s.subTitle}>4. Facilities & Fee Summary</Text>
                   <Text style={s.rowMeta}>Transport: {selectedStudent?.transportAlloc || 'Not Opted'} • Hostel: {selectedStudent?.hostelAlloc || 'Not Opted'}</Text>
                   <Text style={s.rowMeta}>
-                    Total Fee: ₹{(selectedStudent?.totalFee ?? 0).toLocaleString()} • Paid: ₹{(selectedStudent?.totalPaid ?? 0).toLocaleString()} • Pending Dues: ₹{(selectedStudent?.pendingDues ?? 0).toLocaleString()}
+                    Total Fee: ₹{Number(selectedStudent?.totalFee ?? 0).toLocaleString()} • Paid: ₹{Number(selectedStudent?.totalPaid ?? 0).toLocaleString()} • Pending Dues: ₹{Number(selectedStudent?.pendingDues ?? 0).toLocaleString()}
                   </Text>
                 </View>
 
@@ -572,18 +582,39 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
               </View>
               <ScrollView style={{ maxHeight: 480 }} contentContainerStyle={{ gap: 10, paddingVertical: 6 }}>
                 <Text style={s.subTitle}>1. Student Identity</Text>
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                  <TextInput style={[s.input, { flex: 2, minWidth: 180 }]} placeholder="Full Name *" value={editStudentForm.fullName || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, fullName: v })} />
-                  <TextInput style={[s.input, { flex: 1, minWidth: 120 }]} placeholder="Admission No *" value={editStudentForm.admissionNo || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, admissionNo: v })} />
-                  <TextInput style={[s.input, { flex: 1, minWidth: 110 }]} placeholder="Roll Number *" value={editStudentForm.rollNumber || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, rollNumber: v })} />
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 2, minWidth: 180 }}>
+                    <Text style={s.label}>Full Name *</Text>
+                    <TextInput style={s.input} placeholder="e.g. Aarav Sharma" placeholderTextColor="#94A3B8" value={editStudentForm.fullName || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, fullName: v })} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 120 }}>
+                    <Text style={s.label}>Admission No *</Text>
+                    <TextInput style={s.input} placeholder="e.g. SIS-2026-0001" placeholderTextColor="#94A3B8" value={editStudentForm.admissionNo || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, admissionNo: v })} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 110 }}>
+                    <Text style={s.label}>Roll Number *</Text>
+                    <TextInput style={s.input} placeholder="e.g. 101" placeholderTextColor="#94A3B8" value={editStudentForm.rollNumber || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, rollNumber: v })} />
+                  </View>
                 </View>
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                  <TextInput style={[s.input, { flex: 1, minWidth: 130 }]} placeholder="DOB * (YYYY-MM-DD)" value={editStudentForm.dob || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, dob: v })} />
-                  <TextInput style={[s.input, { flex: 1, minWidth: 100 }]} placeholder="Gender *" value={editStudentForm.gender || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, gender: v })} />
-                  <TextInput style={[s.input, { flex: 1, minWidth: 150 }]} placeholder="12-Digit Aadhaar *" maxLength={12} keyboardType="numeric" value={editStudentForm.aadhaarNumber || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, aadhaarNumber: v.replace(/\D/g, '') })} />
-                  <TextInput style={[s.input, { width: 95 }]} placeholder="Blood Grp" value={editStudentForm.bloodGroup || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, bloodGroup: v })} />
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                  <DateInput label="Date of Birth" required value={editStudentForm.dob || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, dob: v })} containerStyle={{ flex: 1, minWidth: 155 }} />
+                  <View style={{ flex: 1, minWidth: 110 }}>
+                    <Text style={s.label}>Gender *</Text>
+                    <TextInput style={s.input} placeholder="Male / Female" placeholderTextColor="#94A3B8" value={editStudentForm.gender || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, gender: v })} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 150 }}>
+                    <Text style={s.label}>12-Digit Aadhaar *</Text>
+                    <TextInput style={s.input} placeholder="e.g. 123456789012" placeholderTextColor="#94A3B8" maxLength={12} keyboardType="numeric" value={editStudentForm.aadhaarNumber || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, aadhaarNumber: v.replace(/\D/g, '') })} />
+                  </View>
+                  <View style={{ width: 105 }}>
+                    <Text style={s.label}>Blood Group</Text>
+                    <TextInput style={s.input} placeholder="e.g. O+" placeholderTextColor="#94A3B8" value={editStudentForm.bloodGroup || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, bloodGroup: v })} />
+                  </View>
                 </View>
-                <TextInput style={s.input} placeholder="Residential Address *" value={editStudentForm.address || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, address: v })} />
+                <View>
+                  <Text style={s.label}>Residential Address *</Text>
+                  <TextInput style={s.input} placeholder="House no, street, city, PIN" placeholderTextColor="#94A3B8" value={editStudentForm.address || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, address: v })} />
+                </View>
 
                 <Text style={s.subTitle}>2. Academic Enrollment & Status</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -607,17 +638,29 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 </View>
 
                 <Text style={s.subTitle}>3. Parent / Guardian & Optional Password Reset</Text>
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                  <TextInput style={[s.input, { flex: 1, minWidth: 160 }]} placeholder="Father's Name *" value={editStudentForm.fatherName || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, fatherName: v })} />
-                  <TextInput style={[s.input, { flex: 1, minWidth: 160 }]} placeholder="Mother's Name *" value={editStudentForm.motherName || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, motherName: v })} />
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 1, minWidth: 160 }}>
+                    <Text style={s.label}>Father's Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. Rajesh Sharma" placeholderTextColor="#94A3B8" value={editStudentForm.fatherName || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, fatherName: v })} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 160 }}>
+                    <Text style={s.label}>Mother's Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. Priya Sharma" placeholderTextColor="#94A3B8" value={editStudentForm.motherName || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, motherName: v })} />
+                  </View>
                 </View>
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                  <TextInput style={[s.input, { flex: 1, minWidth: 140 }]} placeholder="Parent Mobile *" maxLength={10} keyboardType="numeric" value={editStudentForm.parentMobile || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, parentMobile: v.replace(/\D/g, '') })} />
-                  <TextInput style={[s.input, { flex: 1, minWidth: 180 }]} placeholder="Parent Email *" autoCapitalize="none" value={editStudentForm.parentEmail || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, parentEmail: v })} />
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 1, minWidth: 140 }}>
+                    <Text style={s.label}>Parent 10-Digit Mobile <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. 9845012345" placeholderTextColor="#94A3B8" maxLength={10} keyboardType="numeric" value={editStudentForm.parentMobile || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, parentMobile: v.replace(/\D/g, '') })} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 180 }}>
+                    <Text style={s.label}>Parent Email <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. parent@example.com" placeholderTextColor="#94A3B8" autoCapitalize="none" value={editStudentForm.parentEmail || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, parentEmail: v })} />
+                  </View>
                 </View>
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                  <PasswordInput containerStyle={{ flex: 1, minWidth: 170, borderRadius: 8 }} inputStyle={{ paddingVertical: 8, fontSize: 13 }} placeholder="Reset Student Password (Opt)" autoComplete="new-password" value={editStudentForm.studentPassword || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, studentPassword: v })} />
-                  <PasswordInput containerStyle={{ flex: 1, minWidth: 170, borderRadius: 8 }} inputStyle={{ paddingVertical: 8, fontSize: 13 }} placeholder="Reset Parent Password (Opt)" autoComplete="new-password" value={editStudentForm.parentPassword || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, parentPassword: v })} />
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                  <PasswordInput label="Reset Student Password (Optional)" containerStyle={{ flex: 1, minWidth: 170, borderRadius: 8 }} inputStyle={{ paddingVertical: 8, fontSize: 13 }} placeholder="e.g. Min 8 characters" autoComplete="new-password" value={editStudentForm.studentPassword || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, studentPassword: v })} />
+                  <PasswordInput label="Reset Parent Password (Optional)" containerStyle={{ flex: 1, minWidth: 170, borderRadius: 8 }} inputStyle={{ paddingVertical: 8, fontSize: 13 }} placeholder="e.g. Min 8 characters" autoComplete="new-password" value={editStudentForm.parentPassword || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, parentPassword: v })} />
                 </View>
                 <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                   <TouchableOpacity style={[s.chip, editStudentForm.hostelOpted && s.chipActive]} onPress={() => setEditStudentForm({ ...editStudentForm, hostelOpted: !editStudentForm.hostelOpted })}>
@@ -668,28 +711,36 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
               </View>
               <ScrollView style={{ maxHeight: 500 }} contentContainerStyle={{ gap: 10, paddingVertical: 8 }}>
                 <Text style={s.subTitle}>1. Student Identity (* Mandatory)</Text>
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
                   <View style={{ flex: 1, minWidth: 160 }}>
-                    <TextInput style={s.input} placeholder="First Name *" value={nsFirst} onChangeText={setNsFirst} />
+                    <Text style={s.label}>First Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. Aarav" placeholderTextColor="#94A3B8" value={nsFirst} onChangeText={setNsFirst} />
                     {studentErrors.nsFirst ? <Text style={s.errText}>{studentErrors.nsFirst}</Text> : null}
                   </View>
-                  <TextInput style={[s.input, { flex: 1, minWidth: 120 }]} placeholder="Middle Name" value={nsMiddle} onChangeText={setNsMiddle} />
+                  <View style={{ flex: 1, minWidth: 120 }}>
+                    <Text style={s.label}>Middle Name</Text>
+                    <TextInput style={s.input} placeholder="e.g. Kumar" placeholderTextColor="#94A3B8" value={nsMiddle} onChangeText={setNsMiddle} />
+                  </View>
                   <View style={{ flex: 1, minWidth: 160 }}>
-                    <TextInput style={s.input} placeholder="Last Name *" value={nsLast} onChangeText={setNsLast} />
+                    <Text style={s.label}>Last Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. Sharma" placeholderTextColor="#94A3B8" value={nsLast} onChangeText={setNsLast} />
                     {studentErrors.nsLast ? <Text style={s.errText}>{studentErrors.nsLast}</Text> : null}
                   </View>
                 </View>
 
                 <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                   <View style={{ flex: 1, minWidth: 160 }}>
-                    <TextInput style={s.input} placeholder="DOB * (YYYY-MM-DD)" value={nsDob} onChangeText={setNsDob} />
-                    {studentErrors.nsDob ? <Text style={s.errText}>{studentErrors.nsDob}</Text> : null}
+                    <DateInput label="Date of Birth" required value={nsDob} onChangeText={setNsDob} error={studentErrors.nsDob} />
                   </View>
                   <View style={{ flex: 1, minWidth: 160 }}>
-                    <TextInput style={s.input} placeholder="12-Digit Aadhaar *" value={nsAadhaar} onChangeText={(v) => setNsAadhaar(v.replace(/\D/g, ''))} keyboardType="numeric" maxLength={12} />
+                    <Text style={s.label}>12-Digit Aadhaar *</Text>
+                    <TextInput style={s.input} placeholder="e.g. 123456789012" placeholderTextColor="#94A3B8" value={nsAadhaar} onChangeText={(v) => setNsAadhaar(v.replace(/\D/g, ''))} keyboardType="numeric" maxLength={12} />
                     {studentErrors.nsAadhaar ? <Text style={s.errText}>{studentErrors.nsAadhaar}</Text> : null}
                   </View>
-                  <TextInput style={[s.input, { flex: 1, minWidth: 110 }]} placeholder="Blood Group (Opt)" value={nsBlood} onChangeText={setNsBlood} />
+                  <View style={{ flex: 1, minWidth: 110 }}>
+                    <Text style={s.label}>Blood Group (Optional)</Text>
+                    <TextInput style={s.input} placeholder="e.g. O+" placeholderTextColor="#94A3B8" value={nsBlood} onChangeText={setNsBlood} />
+                  </View>
                 </View>
 
                 <Text style={s.label}>Gender *</Text>
@@ -703,16 +754,24 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 {studentErrors.nsGender ? <Text style={s.errText}>{studentErrors.nsGender}</Text> : null}
 
                 <View>
-                  <TextInput style={s.input} placeholder="Residential Address *" value={nsAddress} onChangeText={setNsAddress} />
+                  <Text style={s.label}>Residential Address <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <TextInput style={s.input} placeholder="e.g. #42, 4th Main, Indiranagar, Bengaluru" placeholderTextColor="#94A3B8" value={nsAddress} onChangeText={setNsAddress} />
                   {studentErrors.nsAddress ? <Text style={s.errText}>{studentErrors.nsAddress}</Text> : null}
                 </View>
 
                 <Text style={s.subTitle}>2. Academic Enrollment (* Mandatory)</Text>
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                  <TextInput style={[s.input, { flex: 1, minWidth: 140 }]} placeholder="Admission No *" value={nsAdmissionNo} onChangeText={setNsAdmissionNo} />
-                  <TextInput style={[s.input, { flex: 1, minWidth: 120 }]} placeholder="Academic Year *" value={nsAcademicYear} onChangeText={setNsAcademicYear} />
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 1, minWidth: 140 }}>
+                    <Text style={s.label}>Admission Number <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. SIS-2026-0001" placeholderTextColor="#94A3B8" value={nsAdmissionNo} onChangeText={setNsAdmissionNo} />
+                  </View>
                   <View style={{ flex: 1, minWidth: 120 }}>
-                    <TextInput style={s.input} placeholder="Roll Number *" value={nsRollNumber} onChangeText={setNsRollNumber} />
+                    <Text style={s.label}>Academic Year <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. 2026-2027" placeholderTextColor="#94A3B8" value={nsAcademicYear} onChangeText={setNsAcademicYear} />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 120 }}>
+                    <Text style={s.label}>Roll Number <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. 101" placeholderTextColor="#94A3B8" value={nsRollNumber} onChangeText={setNsRollNumber} />
                     {studentErrors.nsRollNumber ? <Text style={s.errText}>{studentErrors.nsRollNumber}</Text> : null}
                   </View>
                 </View>
@@ -727,61 +786,76 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 </View>
                 {studentErrors.nsClass ? <Text style={s.errText}>{studentErrors.nsClass}</Text> : null}
 
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <Text style={s.label}>Section *:</Text>
-                  {['A', 'B', 'C', 'D'].map((sec) => (
-                    <TouchableOpacity key={sec} style={[s.chip, nsSection === sec && s.chipActive]} onPress={() => setNsSection(sec)}>
-                      <Text style={[s.chipText, nsSection === sec && s.chipTextActive]}>{sec}</Text>
-                    </TouchableOpacity>
-                  ))}
-                  <TextInput style={[s.input, { flex: 1, minWidth: 120 }]} placeholder="Board / Dept (CBSE)" value={nsBoard} onChangeText={setNsBoard} />
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                  <View style={{ flex: 1, minWidth: 180 }}>
+                    <Text style={s.label}>Section <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                      {['A', 'B', 'C', 'D'].map((sec) => (
+                        <TouchableOpacity key={sec} style={[s.chip, nsSection === sec && s.chipActive]} onPress={() => setNsSection(sec)}>
+                          <Text style={[s.chipText, nsSection === sec && s.chipTextActive]}>{sec}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                  <View style={{ flex: 1, minWidth: 160 }}>
+                    <Text style={s.label}>Board / Department</Text>
+                    <TextInput style={s.input} placeholder="e.g. CBSE" placeholderTextColor="#94A3B8" value={nsBoard} onChangeText={setNsBoard} />
+                  </View>
                 </View>
 
                 <Text style={s.subTitle}>3. Parent / Guardian & Portal Credentials (* Mandatory)</Text>
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
                   <View style={{ flex: 1, minWidth: 180 }}>
-                    <TextInput style={s.input} placeholder="Father's / Guardian's Full Name *" value={nsParentName} onChangeText={setNsParentName} />
+                    <Text style={s.label}>Father's / Guardian's Full Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. Rajesh Sharma" placeholderTextColor="#94A3B8" value={nsParentName} onChangeText={setNsParentName} />
                     {studentErrors.nsParentName ? <Text style={s.errText}>{studentErrors.nsParentName}</Text> : null}
                   </View>
                   <View style={{ flex: 1, minWidth: 180 }}>
-                    <TextInput style={s.input} placeholder="Mother's Full Name *" value={nsMotherName} onChangeText={setNsMotherName} />
+                    <Text style={s.label}>Mother's Full Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. Priya Sharma" placeholderTextColor="#94A3B8" value={nsMotherName} onChangeText={setNsMotherName} />
                     {studentErrors.nsMotherName ? <Text style={s.errText}>{studentErrors.nsMotherName}</Text> : null}
                   </View>
                 </View>
 
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
                   <View style={{ flex: 1, minWidth: 160 }}>
-                    <TextInput style={s.input} placeholder="Parent 10-Digit Mobile *" value={nsPhone} onChangeText={(v) => setNsPhone(v.replace(/\D/g, ''))} keyboardType="numeric" maxLength={10} />
+                    <Text style={s.label}>Parent 10-Digit Mobile <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. 9845012345" placeholderTextColor="#94A3B8" value={nsPhone} onChangeText={(v) => setNsPhone(v.replace(/\D/g, ''))} keyboardType="numeric" maxLength={10} />
                     {studentErrors.nsPhone ? <Text style={s.errText}>{studentErrors.nsPhone}</Text> : null}
                   </View>
                   <View style={{ flex: 1, minWidth: 180 }}>
-                    <TextInput style={s.input} placeholder="Parent Email *" value={nsParentEmail} onChangeText={setNsParentEmail} autoCapitalize="none" />
+                    <Text style={s.label}>Parent Email <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. parent@example.com" placeholderTextColor="#94A3B8" value={nsParentEmail} onChangeText={setNsParentEmail} autoCapitalize="none" />
                     {studentErrors.nsParentEmail ? <Text style={s.errText}>{studentErrors.nsParentEmail}</Text> : null}
                   </View>
                 </View>
 
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
                   <View style={{ flex: 1, minWidth: 180 }}>
                     <PasswordInput
+                      label="Student Login Password"
+                      required
                       containerStyle={{ borderRadius: 8 }}
                       inputStyle={{ paddingVertical: 8, fontSize: 13 }}
-                      placeholder="Student Login Password *"
+                      placeholder="e.g. Min 8 characters"
                       autoComplete="new-password"
                       value={nsStudentPassword}
                       onChangeText={setNsStudentPassword}
+                      error={studentErrors.nsStudentPassword}
                     />
-                    {studentErrors.nsStudentPassword ? <Text style={s.errText}>{studentErrors.nsStudentPassword}</Text> : null}
                   </View>
                   <View style={{ flex: 1, minWidth: 180 }}>
                     <PasswordInput
+                      label="Parent Login Password"
+                      required
                       containerStyle={{ borderRadius: 8 }}
                       inputStyle={{ paddingVertical: 8, fontSize: 13 }}
-                      placeholder="Parent Login Password *"
+                      placeholder="e.g. Min 8 characters"
                       autoComplete="new-password"
                       value={nsParentPassword}
                       onChangeText={setNsParentPassword}
+                      error={studentErrors.nsParentPassword}
                     />
-                    {studentErrors.nsParentPassword ? <Text style={s.errText}>{studentErrors.nsParentPassword}</Text> : null}
                   </View>
                 </View>
 
@@ -982,32 +1056,37 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 </TouchableOpacity>
               </View>
               <ScrollView style={{ maxHeight: 500 }} contentContainerStyle={{ gap: 10, paddingVertical: 8 }}>
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
                   <View style={{ flex: 1, minWidth: 200 }}>
-                    <TextInput style={s.input} placeholder="Full Name *" value={stName} onChangeText={setStName} />
+                    <Text style={s.label}>Full Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. Dr. Kavitha Rao" placeholderTextColor="#94A3B8" value={stName} onChangeText={setStName} />
                     {teacherErrors.stName ? <Text style={s.errText}>{teacherErrors.stName}</Text> : null}
                   </View>
                   <View style={{ flex: 1, minWidth: 200 }}>
-                    <TextInput style={s.input} placeholder="Official Email *" value={stEmail} onChangeText={setStEmail} autoCapitalize="none" />
+                    <Text style={s.label}>Official Email <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. kavitha@skanda.edu.in" placeholderTextColor="#94A3B8" value={stEmail} onChangeText={setStEmail} autoCapitalize="none" />
                     {teacherErrors.stEmail ? <Text style={s.errText}>{teacherErrors.stEmail}</Text> : null}
                   </View>
                 </View>
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
                   <View style={{ flex: 1, minWidth: 180 }}>
-                    <TextInput style={s.input} placeholder="10-Digit Phone *" value={stPhone} onChangeText={(v) => setStPhone(v.replace(/\D/g, ''))} keyboardType="numeric" maxLength={10} />
+                    <Text style={s.label}>10-Digit Phone <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} placeholder="e.g. 9845012345" placeholderTextColor="#94A3B8" value={stPhone} onChangeText={(v) => setStPhone(v.replace(/\D/g, ''))} keyboardType="numeric" maxLength={10} />
                     {teacherErrors.stPhone ? <Text style={s.errText}>{teacherErrors.stPhone}</Text> : null}
                   </View>
                   <View style={{ flex: 1, minWidth: 200 }}>
                     <PasswordInput
+                      label={editingStaffId ? 'New Password (Optional)' : 'Password'}
+                      required={!editingStaffId}
                       containerStyle={{ borderRadius: 8 }}
                       inputStyle={{ paddingVertical: 8, fontSize: 13 }}
-                      placeholder={editingStaffId ? 'New Password (Optional, min 8 chars)' : 'Password * (min 8 chars)'}
+                      placeholder="e.g. Min 8 characters"
                       autoComplete="new-password"
                       textContentType="newPassword"
                       value={stPassword}
                       onChangeText={setStPassword}
+                      error={teacherErrors.stPassword}
                     />
-                    {teacherErrors.stPassword ? <Text style={s.errText}>{teacherErrors.stPassword}</Text> : null}
                   </View>
                 </View>
 
@@ -1015,15 +1094,16 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                   <>
                     <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                       <View style={{ flex: 1, minWidth: 160 }}>
-                        <TextInput style={s.input} placeholder="Qualification * (e.g. M.Sc, B.Ed)" value={stQualification} onChangeText={setStQualification} />
+                        <Text style={s.label}>Qualification *</Text>
+                        <TextInput style={s.input} placeholder="e.g. M.Sc, B.Ed" placeholderTextColor="#94A3B8" value={stQualification} onChangeText={setStQualification} />
                         {teacherErrors.stQualification ? <Text style={s.errText}>{teacherErrors.stQualification}</Text> : null}
                       </View>
-                      <View style={{ flex: 1, minWidth: 150 }}>
-                        <TextInput style={s.input} placeholder="Joining Date * (YYYY-MM-DD)" value={stJoiningDate} onChangeText={setStJoiningDate} />
-                        {teacherErrors.stJoiningDate ? <Text style={s.errText}>{teacherErrors.stJoiningDate}</Text> : null}
+                      <View style={{ flex: 1, minWidth: 160 }}>
+                        <DateInput label="Joining Date" required value={stJoiningDate} onChangeText={setStJoiningDate} error={teacherErrors.stJoiningDate} />
                       </View>
                       <View style={{ flex: 1, minWidth: 140 }}>
-                        <TextInput style={s.input} placeholder="Monthly Salary (₹) *" value={stSalary} onChangeText={(v) => setStSalary(v.replace(/[^\d]/g, ''))} keyboardType="numeric" />
+                        <Text style={s.label}>Monthly Salary (₹) *</Text>
+                        <TextInput style={s.input} placeholder="e.g. 45000" placeholderTextColor="#94A3B8" value={stSalary} onChangeText={(v) => setStSalary(v.replace(/[^\d]/g, ''))} keyboardType="numeric" />
                         {teacherErrors.stSalary ? <Text style={s.errText}>{teacherErrors.stSalary}</Text> : null}
                       </View>
                     </View>
@@ -1072,13 +1152,17 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                         });
                       })()}
                     </View>
-                    <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                      <TextInput
-                        style={[s.input, { flex: 1 }]}
-                        placeholder="Add custom subject..."
-                        value={stCustomSubject}
-                        onChangeText={setStCustomSubject}
-                      />
+                    <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={s.label}>Add Custom Subject</Text>
+                        <TextInput
+                          style={s.input}
+                          placeholder="e.g. Robotics"
+                          placeholderTextColor="#94A3B8"
+                          value={stCustomSubject}
+                          onChangeText={setStCustomSubject}
+                        />
+                      </View>
                       <TouchableOpacity
                         style={s.outlineBtn}
                         onPress={() => {
@@ -1144,7 +1228,10 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                   </>
                 ) : (
                   <>
-                    <TextInput style={s.input} placeholder="Department / Designation (e.g. Chief Accountant)" value={stDept} onChangeText={setStDept} />
+                    <View>
+                      <Text style={s.label}>Department / Designation</Text>
+                      <TextInput style={s.input} placeholder="e.g. Chief Accountant" placeholderTextColor="#94A3B8" value={stDept} onChangeText={setStDept} />
+                    </View>
                     <Text style={s.label}>Role *</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 6, paddingBottom: 6 }}>
                       {ALL_STAFF_ROLES.map((r) => (
@@ -1318,8 +1405,11 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           {/* 1. Academic Sessions */}
           <View style={s.subCard}>
             <Text style={s.subTitle}>1. Academic Sessions</Text>
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginBottom: 8 }}>
-              <TextInput style={[s.input, { flex: 1, minWidth: 160 }]} placeholder="e.g. 2026-2027" value={acSession} onChangeText={setAcSession} />
+            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={s.label}>Academic Year <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={s.input} placeholder="e.g. 2026-2027" placeholderTextColor="#94A3B8" value={acSession} onChangeText={setAcSession} />
+              </View>
               <TouchableOpacity
                 style={s.primaryBtn}
                 onPress={async () => {
@@ -1422,9 +1512,9 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 </TouchableOpacity>
               ))}
             </View>
-            <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-              <Text style={s.label}>Minimum Passing %:</Text>
-              <TextInput style={[s.input, { width: 90 }]} value={acPassingPct} onChangeText={setAcPassingPct} keyboardType="numeric" />
+            <View style={{ width: 160 }}>
+              <Text style={s.label}>Minimum Passing %</Text>
+              <TextInput style={s.input} placeholder="e.g. 35" placeholderTextColor="#94A3B8" value={acPassingPct} onChangeText={setAcPassingPct} keyboardType="numeric" />
             </View>
           </View>
 
@@ -1438,9 +1528,15 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 </TouchableOpacity>
               ))}
             </View>
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 8 }}>
-              <TextInput style={[s.input, { flex: 1, minWidth: 160 }]} placeholder="Term 1 Dates" value={acTerm1} onChangeText={setAcTerm1} />
-              <TextInput style={[s.input, { flex: 1, minWidth: 160 }]} placeholder="Term 2 Dates" value={acTerm2} onChangeText={setAcTerm2} />
+            <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={s.label}>Term 1 Dates</Text>
+                <TextInput style={s.input} placeholder="e.g. Jun 2026 - Oct 2026" placeholderTextColor="#94A3B8" value={acTerm1} onChangeText={setAcTerm1} />
+              </View>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={s.label}>Term 2 Dates</Text>
+                <TextInput style={s.input} placeholder="e.g. Nov 2026 - Mar 2027" placeholderTextColor="#94A3B8" value={acTerm2} onChangeText={setAcTerm2} />
+              </View>
             </View>
             {acHolidays.map((h, idx) => (
               <View key={`${h.name}-${idx}`} style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', paddingVertical: 4 }}>
@@ -1450,9 +1546,12 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 </TouchableOpacity>
               </View>
             ))}
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginTop: 6 }}>
-              <TextInput style={[s.input, { flex: 1, minWidth: 140 }]} placeholder="Holiday Name" value={newHolidayName} onChangeText={setNewHolidayName} />
-              <TextInput style={[s.input, { width: 130 }]} placeholder="YYYY-MM-DD" value={newHolidayDate} onChangeText={setNewHolidayDate} />
+            <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 6, alignItems: 'flex-end' }}>
+              <View style={{ flex: 1, minWidth: 150 }}>
+                <Text style={s.label}>Holiday Name</Text>
+                <TextInput style={s.input} placeholder="e.g. Republic Day" placeholderTextColor="#94A3B8" value={newHolidayName} onChangeText={setNewHolidayName} />
+              </View>
+              <DateInput label="Holiday Date" value={newHolidayDate} onChangeText={setNewHolidayDate} containerStyle={{ width: 165 }} />
               <TouchableOpacity
                 style={s.outlineBtn}
                 onPress={() => {
@@ -1588,7 +1687,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 <Text key={p.no} style={{ width: 148, fontWeight: '800', color: '#1E3A8A', fontSize: 12 }}>{p.label}</Text>
               ))}
             </View>
-            {DAYS.map((day) => (
+            {DAYS.filter((d) => (branchCfg?.branch?.academicConfig?.workingDays || branchInfo?.academicConfig?.workingDays) !== 'MON_FRI' || d !== 'Saturday').map((day) => (
               <View key={day} style={{ flexDirection: 'row', borderBottomWidth: 1, borderBottomColor: '#E2E8F0', paddingVertical: 8, alignItems: 'center' }}>
                 <Text style={{ width: 96, fontWeight: '700', color: '#0F172A', fontSize: 12 }}>{day}</Text>
                 {PERIODS.map((p) => {
@@ -1658,13 +1757,16 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     </TouchableOpacity>
                   ))}
                 </View>
-                <TextInput
-                  style={[s.input, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
-                  value={cellSubject}
-                  onChangeText={setCellSubject}
-                  placeholder="Or type custom subject..."
-                  placeholderTextColor="#94A3B8"
-                />
+                <View style={{ marginTop: 4 }}>
+                  <Text style={s.label}>Custom Subject</Text>
+                  <TextInput
+                    style={[s.input, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
+                    value={cellSubject}
+                    onChangeText={setCellSubject}
+                    placeholder="e.g. Mathematics"
+                    placeholderTextColor="#94A3B8"
+                  />
+                </View>
                 <Text style={s.label}>Room / Lab</Text>
                 <TextInput
                   style={[s.input, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
@@ -1926,8 +2028,8 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
               </TouchableOpacity>
             ))}
           </View>
-          <TextInput style={[s.input, { width: 130 }]} placeholder="From YYYY-MM-DD" value={reportFromDate} onChangeText={setReportFromDate} />
-          <TextInput style={[s.input, { width: 130 }]} placeholder="To YYYY-MM-DD" value={reportToDate} onChangeText={setReportToDate} />
+          <DateInput label="From Date" value={reportFromDate} onChangeText={setReportFromDate} containerStyle={{ width: 165 }} />
+          <DateInput label="To Date" value={reportToDate} onChangeText={setReportToDate} containerStyle={{ width: 165 }} />
         </View>
 
         {/* Live KPI Strip */}
@@ -2085,13 +2187,14 @@ const s = StyleSheet.create({
   title: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
   subTitle: { fontSize: 13, fontWeight: '800', color: '#1E3A8A', marginBottom: 6 },
   sub: { fontSize: 12, color: '#64748B', marginTop: 2 },
-  label: { fontSize: 11, fontWeight: '700', color: '#475569', marginBottom: 4 },
+  label: { fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 },
   input: {
     borderWidth: 1,
     borderColor: '#CBD5E1',
-    borderRadius: borderRadius.md,
+    borderRadius: 8,
+    minHeight: 42,
     paddingHorizontal: 12,
-    paddingVertical: 9,
+    paddingVertical: 10,
     fontSize: 13,
     backgroundColor: '#FFFFFF',
     color: '#0F172A',

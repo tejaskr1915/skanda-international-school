@@ -34,19 +34,7 @@ export const AnimatedHoverCard: React.FC<AnimatedHoverCardProps> = ({
         style,
         Platform.OS === 'web'
           ? ({
-              transition: 'all 220ms cubic-bezier(0.16, 1, 0.3, 1)',
               cursor: onPress ? 'pointer' : 'default',
-              transform: pressed
-                ? 'scale(0.99)'
-                : hovered && !disableHoverScale
-                ? 'translateY(-4px) scale(1.01)'
-                : 'translateY(0px) scale(1)',
-              ...(hovered
-                ? {
-                    borderColor: '#1D4ED8',
-                    boxShadow: '0 12px 24px -6px rgba(29, 78, 216, 0.16)'
-                  }
-                : {})
             } as any)
           : undefined,
         hovered && hoverStyle

@@ -3,6 +3,7 @@ import { View, Text, TextInput, TouchableOpacity, StyleSheet, Modal } from 'reac
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import api from '../services/api';
 import type { StudentModuleProps } from './StudentPortalModules';
+import { DateInput } from './DateInput';
 
 /* 1. LEAVE REQUESTS (Wireframe p. 44) */
 export const LeaveStudentModule: React.FC<StudentModuleProps> = ({ studentName }) => {
@@ -32,15 +33,9 @@ export const LeaveStudentModule: React.FC<StudentModuleProps> = ({ studentName }
       <Text style={s.sub}>Apply for leave and track approval status for {studentName}</Text>
 
       <View style={s.formBox}>
-        <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-          <View style={{ flex: 1, minWidth: 160 }}>
-            <Text style={s.label}>From Date</Text>
-            <TextInput style={s.input} value={fromDate} onChangeText={setFromDate} placeholder="YYYY-MM-DD" />
-          </View>
-          <View style={{ flex: 1, minWidth: 160 }}>
-            <Text style={s.label}>To Date</Text>
-            <TextInput style={s.input} value={toDate} onChangeText={setToDate} placeholder="YYYY-MM-DD" />
-          </View>
+        <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
+          <DateInput label="From Date" required value={fromDate} onChangeText={setFromDate} containerStyle={{ flex: 1, minWidth: 160 }} />
+          <DateInput label="To Date" required value={toDate} onChangeText={setToDate} containerStyle={{ flex: 1, minWidth: 160 }} />
         </View>
         <Text style={s.label}>Reason</Text>
         <TextInput style={s.input} value={reason} onChangeText={setReason} placeholder="Enter reason for leave..." />
@@ -192,7 +187,10 @@ export const MessagesStudentModule: React.FC<StudentModuleProps> = () => {
                 <Text style={{ fontSize: 12, color: colors.textPrimary }}>{r.body}</Text>
               </View>
             ))}
-            <TextInput style={s.input} value={replyText} onChangeText={setReplyText} placeholder="Write a reply..." />
+            <View>
+              <Text style={s.label}>Reply</Text>
+              <TextInput style={s.input} value={replyText} onChangeText={setReplyText} placeholder="e.g. Thank you for the update" placeholderTextColor="#94A3B8" />
+            </View>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <TouchableOpacity style={s.primaryBtn} onPress={handleReply}>
                 <Text style={s.primaryBtnText}>Reply</Text>
@@ -443,9 +441,12 @@ export const LabsStudentModule: React.FC<StudentModuleProps> = () => {
                 </TouchableOpacity>
               ))}
             </View>
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-              <TextInput style={[s.input, { width: 130, marginBottom: 0 }]} value={bookDate} onChangeText={setBookDate} placeholder="YYYY-MM-DD" />
-              <TextInput style={[s.input, { flex: 1, minWidth: 160, marginBottom: 0 }]} value={bookSlot} onChangeText={setBookSlot} placeholder="Time Slot" />
+            <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+              <DateInput label="Preferred Date" required value={bookDate} onChangeText={setBookDate} containerStyle={{ width: 165 }} />
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={s.label}>Time Slot <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={[s.input, { marginBottom: 0 }]} value={bookSlot} onChangeText={setBookSlot} placeholder="e.g. 02:00 PM - 03:00 PM" placeholderTextColor="#94A3B8" />
+              </View>
               <TouchableOpacity
                 style={s.primaryBtn}
                 onPress={async () => {

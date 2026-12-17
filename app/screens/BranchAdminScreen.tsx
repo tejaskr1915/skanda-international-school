@@ -23,6 +23,7 @@ import { Sprint7Workspace } from '../components/Sprint7Workspace';
 import { PortalChrome, SidebarItem } from '../components/PortalChrome';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { BranchAdminModules } from '../components/BranchAdminModules';
+import { DateInput } from '../components/DateInput';
 
 type AdminTab =
   | 'kpis'
@@ -721,13 +722,17 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
               return (
               <View style={styles.card}>
                 <Text style={styles.cardTitle}>📝 Branch Admissions CRM & One-Click Conversion ({filteredApps.length})</Text>
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'center' }}>
-                  <TextInput
-                    style={[styles.input, { flex: 1, minWidth: 220 }]}
-                    value={admSearch}
-                    onChangeText={setAdmSearch}
-                    placeholder="Search by applicant name, application no., or mobile..."
-                  />
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'flex-end' }}>
+                  <View style={{ flex: 1, minWidth: 220 }}>
+                    <Text style={styles.fieldLabel}>Search Applications</Text>
+                    <TextInput
+                      style={styles.input}
+                      value={admSearch}
+                      onChangeText={setAdmSearch}
+                      placeholder="e.g. Aarav, APP-2026-001, or 9845012345"
+                      placeholderTextColor="#94A3B8"
+                    />
+                  </View>
                   {['ALL', 'SUBMITTED', 'UNDER_REVIEW', 'SHORTLISTED', 'ACCEPTED', 'REJECTED', 'ENROLLED'].map((st) => (
                     <TouchableOpacity
                       key={st}
@@ -895,13 +900,8 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                     ))}
                   </View>
 
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginBottom: 12, alignItems: 'center' }}>
-                    <TextInput
-                      style={[styles.input, { width: 135 }]}
-                      value={attDate}
-                      onChangeText={setAttDate}
-                      placeholder="YYYY-MM-DD"
-                    />
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginBottom: 12, alignItems: 'flex-end' }}>
+                    <DateInput label="Attendance Date" value={attDate} onChangeText={setAttDate} containerStyle={{ width: 165 }} />
                     <View style={{ flexDirection: 'row', gap: 4, flexWrap: 'wrap' }}>
                       {['ALL', 'A', 'B', 'C'].map((sec) => (
                         <TouchableOpacity
@@ -1298,22 +1298,30 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                     ) : null}
                   </View>
 
-                  <TextInput
-                    style={styles.input}
-                    placeholder="Notice Title * (e.g., Annual Sports Day Circular)"
-                    value={noticeTitle}
-                    onChangeText={setNoticeTitle}
-                  />
-                  <TextInput
-                    style={[styles.input, { marginTop: 8, minHeight: 80 }]}
-                    placeholder="Message Body *..."
-                    multiline
-                    value={noticeBody}
-                    onChangeText={setNoticeBody}
-                  />
+                  <View style={{ marginBottom: 10 }}>
+                    <Text style={styles.fieldLabel}>Notice Title <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput
+                      style={styles.input}
+                      placeholder="e.g. Annual Sports Day Circular"
+                      placeholderTextColor="#94A3B8"
+                      value={noticeTitle}
+                      onChangeText={setNoticeTitle}
+                    />
+                  </View>
+                  <View>
+                    <Text style={styles.fieldLabel}>Message Body <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput
+                      style={[styles.input, { minHeight: 80, textAlignVertical: 'top' }]}
+                      placeholder="e.g. Dear parents, Annual Sports Day will be held on..."
+                      placeholderTextColor="#94A3B8"
+                      multiline
+                      value={noticeBody}
+                      onChangeText={setNoticeBody}
+                    />
+                  </View>
 
-                  <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569', marginTop: 10, marginBottom: 4 }}>Target Audience</Text>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  <Text style={[styles.fieldLabel, { marginTop: 10 }]}>Target Audience</Text>
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
                     {['All', 'Students & Parents', 'Teachers'].map((aud) => (
                       <TouchableOpacity
                         key={aud}
@@ -1323,12 +1331,16 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                         <Text style={[styles.smallOutlineText, noticeAudience === aud && { color: '#FFFFFF' }]}>{aud}</Text>
                       </TouchableOpacity>
                     ))}
-                    <TextInput
-                      style={[styles.input, { width: 160 }]}
-                      placeholder="Class (or ALL)"
-                      value={noticeClass}
-                      onChangeText={setNoticeClass}
-                    />
+                    <View style={{ width: 170 }}>
+                      <Text style={styles.fieldLabel}>Target Class / Grade</Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="e.g. ALL or Grade 10"
+                        placeholderTextColor="#94A3B8"
+                        value={noticeClass}
+                        onChangeText={setNoticeClass}
+                      />
+                    </View>
                   </View>
 
                   <TouchableOpacity
@@ -1419,12 +1431,16 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                 <Text style={styles.rowMeta}>
                   Run plain-English read-only queries across Attendance, Fees, Library & Transport, then send previewed Bulk DLT reminders.
                 </Text>
-                <TextInput
-                  style={[styles.input, { marginTop: 10 }]}
-                  value={copilotQuery}
-                  onChangeText={setCopilotQuery}
-                  placeholder="Ask a question..."
-                />
+                <View style={{ marginTop: 10 }}>
+                  <Text style={styles.fieldLabel}>Campus Query</Text>
+                  <TextInput
+                    style={styles.input}
+                    value={copilotQuery}
+                    onChangeText={setCopilotQuery}
+                    placeholder="e.g. List Grade 10 students with pending fee dues"
+                    placeholderTextColor="#94A3B8"
+                  />
+                </View>
                 <View style={{ flexDirection: 'row', gap: 10, marginTop: 10 }}>
                   <AnimatedButton
                     style={styles.convertBtn}
@@ -1514,26 +1530,56 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
               {adminEditTarget?.type === 'application' && (
                 <>
                   <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8' }}>Student & Identity</Text>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 180 }]} value={aeForm.fullName || ''} onChangeText={(v) => setAeForm({ ...aeForm, fullName: v })} placeholder="Applicant Full Name *" />
-                    <TextInput style={[styles.input, { width: 140 }]} value={aeForm.dob || ''} onChangeText={(v) => setAeForm({ ...aeForm, dob: v })} placeholder="DOB * YYYY-MM-DD" />
-                    <TextInput style={[styles.input, { width: 110 }]} value={aeForm.gender || ''} onChangeText={(v) => setAeForm({ ...aeForm, gender: v })} placeholder="Gender *" />
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 180 }}>
+                      <Text style={styles.fieldLabel}>Applicant Full Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput style={styles.input} value={aeForm.fullName || ''} onChangeText={(v) => setAeForm({ ...aeForm, fullName: v })} placeholder="e.g. Aarav Sharma" placeholderTextColor="#94A3B8" />
+                    </View>
+                    <DateInput label="Date of Birth" required value={aeForm.dob || ''} onChangeText={(v) => setAeForm({ ...aeForm, dob: v })} containerStyle={{ width: 165 }} />
+                    <View style={{ width: 120 }}>
+                      <Text style={styles.fieldLabel}>Gender <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput style={styles.input} value={aeForm.gender || ''} onChangeText={(v) => setAeForm({ ...aeForm, gender: v })} placeholder="e.g. Male" placeholderTextColor="#94A3B8" />
+                    </View>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 160 }]} value={aeForm.aadhaarNumber || ''} onChangeText={(v) => setAeForm({ ...aeForm, aadhaarNumber: v.replace(/\D/g, '') })} placeholder="12-Digit Aadhaar *" maxLength={12} />
-                    <TextInput style={[styles.input, { width: 110 }]} value={aeForm.bloodGroup || ''} onChangeText={(v) => setAeForm({ ...aeForm, bloodGroup: v })} placeholder="Blood Group" />
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 160 }}>
+                      <Text style={styles.fieldLabel}>12-Digit Aadhaar <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput style={styles.input} value={aeForm.aadhaarNumber || ''} onChangeText={(v) => setAeForm({ ...aeForm, aadhaarNumber: v.replace(/\D/g, '') })} placeholder="e.g. 123456789012" placeholderTextColor="#94A3B8" maxLength={12} />
+                    </View>
+                    <View style={{ width: 120 }}>
+                      <Text style={styles.fieldLabel}>Blood Group</Text>
+                      <TextInput style={styles.input} value={aeForm.bloodGroup || ''} onChangeText={(v) => setAeForm({ ...aeForm, bloodGroup: v })} placeholder="e.g. O+" placeholderTextColor="#94A3B8" />
+                    </View>
                   </View>
-                  <TextInput style={styles.input} value={aeForm.address || ''} onChangeText={(v) => setAeForm({ ...aeForm, address: v })} placeholder="Residential Address *" />
+                  <View>
+                    <Text style={styles.fieldLabel}>Residential Address <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={styles.input} value={aeForm.address || ''} onChangeText={(v) => setAeForm({ ...aeForm, address: v })} placeholder="e.g. #42, Indiranagar, Bengaluru" placeholderTextColor="#94A3B8" />
+                  </View>
 
                   <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginTop: 4 }}>Programme, Board & Facilities</Text>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 140 }]} value={aeForm.classOrCourse || ''} onChangeText={(v) => setAeForm({ ...aeForm, classOrCourse: v })} placeholder="Class / Course *" />
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 120 }]} value={aeForm.board || ''} onChangeText={(v) => setAeForm({ ...aeForm, board: v })} placeholder="Board *" />
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 140 }]} value={aeForm.specializationOrStream || ''} onChangeText={(v) => setAeForm({ ...aeForm, specializationOrStream: v })} placeholder="Stream / Specialisation" />
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 140 }}>
+                      <Text style={styles.fieldLabel}>Class / Course <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput style={styles.input} value={aeForm.classOrCourse || ''} onChangeText={(v) => setAeForm({ ...aeForm, classOrCourse: v })} placeholder="e.g. Grade 6" placeholderTextColor="#94A3B8" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Text style={styles.fieldLabel}>Board <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput style={styles.input} value={aeForm.board || ''} onChangeText={(v) => setAeForm({ ...aeForm, board: v })} placeholder="e.g. CBSE" placeholderTextColor="#94A3B8" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 140 }}>
+                      <Text style={styles.fieldLabel}>Stream / Specialisation</Text>
+                      <TextInput style={styles.input} value={aeForm.specializationOrStream || ''} onChangeText={(v) => setAeForm({ ...aeForm, specializationOrStream: v })} placeholder="e.g. PCMB" placeholderTextColor="#94A3B8" />
+                    </View>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 150 }]} value={aeForm.entryType || ''} onChangeText={(v) => setAeForm({ ...aeForm, entryType: v })} placeholder="Entry Type (Regular/Lateral)" />
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 150 }]} value={aeForm.competitiveExams || ''} onChangeText={(v) => setAeForm({ ...aeForm, competitiveExams: v })} placeholder="Competitive Exams" />
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 150 }}>
+                      <Text style={styles.fieldLabel}>Entry Type</Text>
+                      <TextInput style={styles.input} value={aeForm.entryType || ''} onChangeText={(v) => setAeForm({ ...aeForm, entryType: v })} placeholder="e.g. Regular" placeholderTextColor="#94A3B8" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 150 }}>
+                      <Text style={styles.fieldLabel}>Competitive Exams</Text>
+                      <TextInput style={styles.input} value={aeForm.competitiveExams || ''} onChangeText={(v) => setAeForm({ ...aeForm, competitiveExams: v })} placeholder="e.g. JEE / NEET" placeholderTextColor="#94A3B8" />
+                    </View>
                   </View>
                   <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                     {['DRAFT', 'SUBMITTED', 'UNDER_REVIEW', 'SHORTLISTED', 'ACCEPTED', 'REJECTED', 'ENROLLED'].map((st) => (
@@ -1552,36 +1598,72 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                   </View>
 
                   <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginTop: 4 }}>Parent & Previous Education</Text>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 150 }]} value={aeForm.fatherName || ''} onChangeText={(v) => setAeForm({ ...aeForm, fatherName: v })} placeholder="Father's Name" />
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 150 }]} value={aeForm.motherName || ''} onChangeText={(v) => setAeForm({ ...aeForm, motherName: v })} placeholder="Mother's Name" />
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 150 }}>
+                      <Text style={styles.fieldLabel}>Father's Name</Text>
+                      <TextInput style={styles.input} value={aeForm.fatherName || ''} onChangeText={(v) => setAeForm({ ...aeForm, fatherName: v })} placeholder="e.g. Rajesh Sharma" placeholderTextColor="#94A3B8" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 150 }}>
+                      <Text style={styles.fieldLabel}>Mother's Name</Text>
+                      <TextInput style={styles.input} value={aeForm.motherName || ''} onChangeText={(v) => setAeForm({ ...aeForm, motherName: v })} placeholder="e.g. Priya Sharma" placeholderTextColor="#94A3B8" />
+                    </View>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 140 }]} value={aeForm.parentMobile || ''} onChangeText={(v) => setAeForm({ ...aeForm, parentMobile: v })} placeholder="Parent Mobile *" />
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 160 }]} value={aeForm.parentEmail || ''} onChangeText={(v) => setAeForm({ ...aeForm, parentEmail: v })} placeholder="Parent Email *" autoCapitalize="none" />
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 140 }}>
+                      <Text style={styles.fieldLabel}>Parent Mobile <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput style={styles.input} value={aeForm.parentMobile || ''} onChangeText={(v) => setAeForm({ ...aeForm, parentMobile: v })} placeholder="e.g. 9845012345" placeholderTextColor="#94A3B8" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 160 }}>
+                      <Text style={styles.fieldLabel}>Parent Email <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput style={styles.input} value={aeForm.parentEmail || ''} onChangeText={(v) => setAeForm({ ...aeForm, parentEmail: v })} placeholder="e.g. parent@example.com" placeholderTextColor="#94A3B8" autoCapitalize="none" />
+                    </View>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 160 }]} value={aeForm.lastSchool || ''} onChangeText={(v) => setAeForm({ ...aeForm, lastSchool: v })} placeholder="Previous School / College" />
-                    <TextInput style={[styles.input, { width: 120 }]} value={aeForm.marksPct || ''} onChangeText={(v) => setAeForm({ ...aeForm, marksPct: v })} placeholder="Marks % / CGPA" />
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 160 }}>
+                      <Text style={styles.fieldLabel}>Previous School / College</Text>
+                      <TextInput style={styles.input} value={aeForm.lastSchool || ''} onChangeText={(v) => setAeForm({ ...aeForm, lastSchool: v })} placeholder="e.g. National Public School" placeholderTextColor="#94A3B8" />
+                    </View>
+                    <View style={{ width: 130 }}>
+                      <Text style={styles.fieldLabel}>Marks % / CGPA</Text>
+                      <TextInput style={styles.input} value={aeForm.marksPct || ''} onChangeText={(v) => setAeForm({ ...aeForm, marksPct: v })} placeholder="e.g. 92%" placeholderTextColor="#94A3B8" />
+                    </View>
                   </View>
                 </>
               )}
 
               {adminEditTarget?.type === 'exam' && (
                 <>
-                  <TextInput style={styles.input} value={aeForm.name || ''} onChangeText={(v) => setAeForm({ ...aeForm, name: v })} placeholder="Exam Name *" />
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={aeForm.examCategory || ''} onChangeText={(v) => setAeForm({ ...aeForm, examCategory: v })} placeholder="Category *" />
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 120 }]} value={aeForm.academicYear || ''} onChangeText={(v) => setAeForm({ ...aeForm, academicYear: v })} placeholder="Academic Year *" />
+                  <View>
+                    <Text style={styles.fieldLabel}>Exam Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={styles.input} value={aeForm.name || ''} onChangeText={(v) => setAeForm({ ...aeForm, name: v })} placeholder="e.g. Mid-Term Examination 2026" placeholderTextColor="#94A3B8" />
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={aeForm.classOrCourse || ''} onChangeText={(v) => setAeForm({ ...aeForm, classOrCourse: v })} placeholder="Target Class / Grade *" />
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 120 }]} value={aeForm.section || ''} onChangeText={(v) => setAeForm({ ...aeForm, section: v })} placeholder="Section" />
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 130 }}>
+                      <Text style={styles.fieldLabel}>Category <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput style={styles.input} value={aeForm.examCategory || ''} onChangeText={(v) => setAeForm({ ...aeForm, examCategory: v })} placeholder="e.g. Mid-Term" placeholderTextColor="#94A3B8" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Text style={styles.fieldLabel}>Academic Year <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput style={styles.input} value={aeForm.academicYear || ''} onChangeText={(v) => setAeForm({ ...aeForm, academicYear: v })} placeholder="e.g. 2026-2027" placeholderTextColor="#94A3B8" />
+                    </View>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 120 }]} value={aeForm.startDate || ''} onChangeText={(v) => setAeForm({ ...aeForm, startDate: v })} placeholder="Start Date *" />
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 120 }]} value={aeForm.endDate || ''} onChangeText={(v) => setAeForm({ ...aeForm, endDate: v })} placeholder="End Date *" />
-                    <TextInput style={[styles.input, { width: 110 }]} value={aeForm.minPassingPct || ''} onChangeText={(v) => setAeForm({ ...aeForm, minPassingPct: v })} placeholder="Min Pass %" keyboardType="numeric" />
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 130 }}>
+                      <Text style={styles.fieldLabel}>Target Class / Grade <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput style={styles.input} value={aeForm.classOrCourse || ''} onChangeText={(v) => setAeForm({ ...aeForm, classOrCourse: v })} placeholder="e.g. Grade 10" placeholderTextColor="#94A3B8" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Text style={styles.fieldLabel}>Section</Text>
+                      <TextInput style={styles.input} value={aeForm.section || ''} onChangeText={(v) => setAeForm({ ...aeForm, section: v })} placeholder="e.g. A or All" placeholderTextColor="#94A3B8" />
+                    </View>
+                  </View>
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                    <DateInput label="Start Date" required value={aeForm.startDate || ''} onChangeText={(v) => setAeForm({ ...aeForm, startDate: v })} containerStyle={{ flex: 1, minWidth: 150 }} />
+                    <DateInput label="End Date" required value={aeForm.endDate || ''} onChangeText={(v) => setAeForm({ ...aeForm, endDate: v })} containerStyle={{ flex: 1, minWidth: 150 }} />
+                    <View style={{ width: 120 }}>
+                      <Text style={styles.fieldLabel}>Min Pass %</Text>
+                      <TextInput style={styles.input} value={aeForm.minPassingPct || ''} onChangeText={(v) => setAeForm({ ...aeForm, minPassingPct: v })} placeholder="e.g. 35" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    </View>
                   </View>
                   <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginTop: 4 }}>Subject Papers Schedule</Text>
                   {(aeForm.papers || []).map((p: any, idx: number) => (
@@ -1594,13 +1676,28 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                           </TouchableOpacity>
                         )}
                       </View>
-                      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-                        <TextInput style={[styles.input, { flex: 1, minWidth: 120 }]} value={p.subject} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, subject: v } : x)) })} placeholder="Subject *" />
-                        <TextInput style={[styles.input, { width: 120 }]} value={p.examDate} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, examDate: v } : x)) })} placeholder="Date *" />
-                        <TextInput style={[styles.input, { width: 85 }]} value={p.startTime} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, startTime: v } : x)) })} placeholder="Time" />
-                        <TextInput style={[styles.input, { width: 75 }]} value={p.maxMarks} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, maxMarks: v } : x)) })} placeholder="Max" keyboardType="numeric" />
-                        <TextInput style={[styles.input, { width: 75 }]} value={p.passMarks} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, passMarks: v } : x)) })} placeholder="Pass" keyboardType="numeric" />
-                        <TextInput style={[styles.input, { width: 100 }]} value={p.room} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, room: v } : x)) })} placeholder="Room" />
+                      <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                        <View style={{ flex: 1, minWidth: 120 }}>
+                          <Text style={styles.fieldLabel}>Subject <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                          <TextInput style={styles.input} value={p.subject} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, subject: v } : x)) })} placeholder="e.g. Maths" placeholderTextColor="#94A3B8" />
+                        </View>
+                        <DateInput label="Date" required value={p.examDate} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, examDate: v } : x)) })} containerStyle={{ width: 155 }} />
+                        <View style={{ width: 95 }}>
+                          <Text style={styles.fieldLabel}>Start Time</Text>
+                          <TextInput style={styles.input} value={p.startTime} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, startTime: v } : x)) })} placeholder="09:30 AM" placeholderTextColor="#94A3B8" />
+                        </View>
+                        <View style={{ width: 85 }}>
+                          <Text style={styles.fieldLabel}>Max Marks</Text>
+                          <TextInput style={styles.input} value={p.maxMarks} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, maxMarks: v } : x)) })} placeholder="100" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                        </View>
+                        <View style={{ width: 85 }}>
+                          <Text style={styles.fieldLabel}>Pass Marks</Text>
+                          <TextInput style={styles.input} value={p.passMarks} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, passMarks: v } : x)) })} placeholder="35" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                        </View>
+                        <View style={{ width: 105 }}>
+                          <Text style={styles.fieldLabel}>Room</Text>
+                          <TextInput style={styles.input} value={p.room} onChangeText={(v) => setAeForm({ ...aeForm, papers: aeForm.papers.map((x: any, i: number) => (i === idx ? { ...x, room: v } : x)) })} placeholder="Hall A" placeholderTextColor="#94A3B8" />
+                        </View>
                       </View>
                     </View>
                   ))}
@@ -1615,13 +1712,25 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
 
               {adminEditTarget?.type === 'fee' && (
                 <>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={aeForm.tuitionDue || ''} onChangeText={(v) => setAeForm({ ...aeForm, tuitionDue: v })} placeholder="Tuition Due (₹)" keyboardType="numeric" />
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={aeForm.transportDue || ''} onChangeText={(v) => setAeForm({ ...aeForm, transportDue: v })} placeholder="Transport Due (₹)" keyboardType="numeric" />
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 130 }}>
+                      <Text style={styles.fieldLabel}>Tuition Due (₹)</Text>
+                      <TextInput style={styles.input} value={aeForm.tuitionDue || ''} onChangeText={(v) => setAeForm({ ...aeForm, tuitionDue: v })} placeholder="e.g. 25000" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 130 }}>
+                      <Text style={styles.fieldLabel}>Transport Due (₹)</Text>
+                      <TextInput style={styles.input} value={aeForm.transportDue || ''} onChangeText={(v) => setAeForm({ ...aeForm, transportDue: v })} placeholder="e.g. 4000" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    </View>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={aeForm.finesDue || ''} onChangeText={(v) => setAeForm({ ...aeForm, finesDue: v })} placeholder="Fines Due (₹)" keyboardType="numeric" />
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={aeForm.scholarshipDiscount || ''} onChangeText={(v) => setAeForm({ ...aeForm, scholarshipDiscount: v })} placeholder="Scholarship Discount (₹)" keyboardType="numeric" />
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                    <View style={{ flex: 1, minWidth: 130 }}>
+                      <Text style={styles.fieldLabel}>Fines Due (₹)</Text>
+                      <TextInput style={styles.input} value={aeForm.finesDue || ''} onChangeText={(v) => setAeForm({ ...aeForm, finesDue: v })} placeholder="e.g. 500" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 130 }}>
+                      <Text style={styles.fieldLabel}>Scholarship Discount (₹)</Text>
+                      <TextInput style={styles.input} value={aeForm.scholarshipDiscount || ''} onChangeText={(v) => setAeForm({ ...aeForm, scholarshipDiscount: v })} placeholder="e.g. 5000" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    </View>
                   </View>
                   <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
                     {['PENDING', 'PARTIAL', 'PAID'].map((st) => (
@@ -1630,14 +1739,23 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                       </TouchableOpacity>
                     ))}
                   </View>
-                  <TextInput style={styles.input} value={aeForm.reason || ''} onChangeText={(v) => setAeForm({ ...aeForm, reason: v })} placeholder="Mandatory adjustment reason *" />
+                  <View>
+                    <Text style={styles.fieldLabel}>Adjustment Reason <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={styles.input} value={aeForm.reason || ''} onChangeText={(v) => setAeForm({ ...aeForm, reason: v })} placeholder="e.g. Sibling discount approved by Principal" placeholderTextColor="#94A3B8" />
+                  </View>
                 </>
               )}
 
               {(adminEditTarget?.type === ('notice' as any) || adminEditTarget?.type === 'cms') && (
                 <>
-                  <TextInput style={styles.input} value={aeForm.title || ''} onChangeText={(v) => setAeForm({ ...aeForm, title: v })} placeholder="Notice Title *" />
-                  <TextInput style={[styles.input, { minHeight: 90 }]} multiline value={aeForm.body || ''} onChangeText={(v) => setAeForm({ ...aeForm, body: v })} placeholder="Message Body *" />
+                  <View>
+                    <Text style={styles.fieldLabel}>Notice Title <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={styles.input} value={aeForm.title || ''} onChangeText={(v) => setAeForm({ ...aeForm, title: v })} placeholder="e.g. Annual Sports Day Circular" placeholderTextColor="#94A3B8" />
+                  </View>
+                  <View>
+                    <Text style={styles.fieldLabel}>Message Body <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={[styles.input, { minHeight: 90, textAlignVertical: 'top' }]} multiline value={aeForm.body || ''} onChangeText={(v) => setAeForm({ ...aeForm, body: v })} placeholder="e.g. Dear parents, please note..." placeholderTextColor="#94A3B8" />
+                  </View>
                   <TouchableOpacity
                     style={[styles.smallOutlineBtn, { alignSelf: 'flex-start' }, aeForm.broadcastToWhatsappGroup && { backgroundColor: '#ECFDF5', borderColor: '#15803D' }]}
                     onPress={() => setAeForm({ ...aeForm, broadcastToWhatsappGroup: !aeForm.broadcastToWhatsappGroup })}
@@ -1652,11 +1770,14 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
               {adminEditTarget?.type === 'leave' && (
                 <>
                   <Text style={styles.rowMeta}>Applicant: {aeForm.requesterName} ({aeForm.requesterType})</Text>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 140 }]} value={aeForm.fromDate || ''} onChangeText={(v) => setAeForm({ ...aeForm, fromDate: v })} placeholder="From Date * (YYYY-MM-DD)" />
-                    <TextInput style={[styles.input, { flex: 1, minWidth: 140 }]} value={aeForm.toDate || ''} onChangeText={(v) => setAeForm({ ...aeForm, toDate: v })} placeholder="To Date * (YYYY-MM-DD)" />
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                    <DateInput label="From Date" required value={aeForm.fromDate || ''} onChangeText={(v) => setAeForm({ ...aeForm, fromDate: v })} containerStyle={{ flex: 1, minWidth: 150 }} />
+                    <DateInput label="To Date" required value={aeForm.toDate || ''} onChangeText={(v) => setAeForm({ ...aeForm, toDate: v })} containerStyle={{ flex: 1, minWidth: 150 }} />
                   </View>
-                  <TextInput style={[styles.input, { minHeight: 80, textAlignVertical: 'top' }]} multiline value={aeForm.reason || ''} onChangeText={(v) => setAeForm({ ...aeForm, reason: v })} placeholder="Leave Reason *" />
+                  <View>
+                    <Text style={styles.fieldLabel}>Leave Reason <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={[styles.input, { minHeight: 80, textAlignVertical: 'top' }]} multiline value={aeForm.reason || ''} onChangeText={(v) => setAeForm({ ...aeForm, reason: v })} placeholder="e.g. Family function" placeholderTextColor="#94A3B8" />
+                  </View>
                   <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
                     {['PENDING', 'APPROVED', 'REJECTED'].map((st) => (
                       <TouchableOpacity key={st} style={[styles.smallOutlineBtn, aeForm.status === st && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]} onPress={() => setAeForm({ ...aeForm, status: st })}>
@@ -1710,13 +1831,16 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                 <Text style={{ color: '#B91C1C', fontSize: 12, fontWeight: '700' }}>⚠️ {overrideError}</Text>
               </View>
             )}
-            <TextInput
-              style={[styles.input, { marginTop: 10 }, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
-              value={overrideReason}
-              onChangeText={setOverrideReason}
-              placeholder="Reason (optional, e.g. Medical leave approved)..."
-              placeholderTextColor="#94A3B8"
-            />
+            <View style={{ marginTop: 10 }}>
+              <Text style={styles.fieldLabel}>Reason (Optional)</Text>
+              <TextInput
+                style={[styles.input, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
+                value={overrideReason}
+                onChangeText={setOverrideReason}
+                placeholder="e.g. Medical leave approved"
+                placeholderTextColor="#94A3B8"
+              />
+            </View>
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
               <TouchableOpacity style={styles.smallOutlineBtn} disabled={overrideSubmitting} onPress={() => setOverrideTarget(null)}>
                 <Text style={styles.smallOutlineText}>Cancel</Text>
@@ -1785,9 +1909,12 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
               </TouchableOpacity>
             </View>
             <ScrollView style={{ maxHeight: 500 }} contentContainerStyle={{ gap: 10, paddingBottom: 8 }}>
-              <TextInput style={styles.input} value={ceName} onChangeText={setCeName} placeholder="Exam Name * (e.g. Term 1 Examination 2026)" />
+              <View>
+                <Text style={styles.fieldLabel}>Exam Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} value={ceName} onChangeText={setCeName} placeholder="e.g. Term 1 Examination 2026" placeholderTextColor="#94A3B8" />
+              </View>
 
-              <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569' }}>Exam Category *</Text>
+              <Text style={styles.fieldLabel}>Exam Category <Text style={{ color: '#DC2626' }}>*</Text></Text>
               <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                 {['Unit Test', 'Mid-Term', 'Final / Annual', 'Practical', 'Internal'].map((cat) => (
                   <TouchableOpacity
@@ -1800,21 +1927,33 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                 ))}
               </View>
 
-              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                <TextInput style={[styles.input, { flex: 1, minWidth: 140 }]} value={ceAcademicYear} onChangeText={setCeAcademicYear} placeholder="Academic Year *" />
-                <TextInput style={[styles.input, { flex: 1, minWidth: 140 }]} value={ceClass} onChangeText={setCeClass} placeholder="Target Class / Grade *" />
-                <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={ceSection} onChangeText={setCeSection} placeholder="Section (All / A / B)" />
+              <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                <View style={{ flex: 1, minWidth: 140 }}>
+                  <Text style={styles.fieldLabel}>Academic Year <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <TextInput style={styles.input} value={ceAcademicYear} onChangeText={setCeAcademicYear} placeholder="e.g. 2026-2027" placeholderTextColor="#94A3B8" />
+                </View>
+                <View style={{ flex: 1, minWidth: 140 }}>
+                  <Text style={styles.fieldLabel}>Target Class / Grade <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <TextInput style={styles.input} value={ceClass} onChangeText={setCeClass} placeholder="e.g. Grade 10" placeholderTextColor="#94A3B8" />
+                </View>
+                <View style={{ flex: 1, minWidth: 130 }}>
+                  <Text style={styles.fieldLabel}>Section</Text>
+                  <TextInput style={styles.input} value={ceSection} onChangeText={setCeSection} placeholder="e.g. All or A" placeholderTextColor="#94A3B8" />
+                </View>
               </View>
 
-              <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={ceDate} onChangeText={setCeDate} placeholder="Start Date * (YYYY-MM-DD)" />
-                <TextInput style={[styles.input, { flex: 1, minWidth: 130 }]} value={ceEndDate} onChangeText={setCeEndDate} placeholder="End Date * (YYYY-MM-DD)" />
-                <TextInput style={[styles.input, { width: 120 }]} value={ceMinPassingPct} onChangeText={setCeMinPassingPct} placeholder="Min Pass % *" keyboardType="numeric" />
+              <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                <DateInput label="Start Date" required value={ceDate} onChangeText={setCeDate} containerStyle={{ flex: 1, minWidth: 160 }} />
+                <DateInput label="End Date" required value={ceEndDate} onChangeText={setCeEndDate} containerStyle={{ flex: 1, minWidth: 160 }} />
+                <View style={{ width: 130 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Min Pass % *</Text>
+                  <TextInput style={styles.input} value={ceMinPassingPct} onChangeText={setCeMinPassingPct} placeholder="e.g. 35" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                </View>
               </View>
 
               <Text style={{ fontSize: 13, fontWeight: '800', color: '#1E3A8A', marginTop: 6 }}>Subject-Wise Timetable & Marks * (Min 1 Paper)</Text>
               {cePapers.map((p, idx) => (
-                <View key={idx} style={{ padding: 10, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', gap: 8 }}>
+                <View key={idx} style={{ padding: 12, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', gap: 8 }}>
                   <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
                     <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>Paper #{idx + 1}</Text>
                     {cePapers.length > 1 && (
@@ -1823,54 +1962,79 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                       </TouchableOpacity>
                     )}
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput
-                      style={[styles.input, { flex: 1, minWidth: 140 }]}
-                      placeholder="Subject *"
-                      value={p.subject}
-                      onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, subject: v } : x)))}
-                    />
-                    <TextInput
-                      style={[styles.input, { width: 130 }]}
-                      placeholder="Date * YYYY-MM-DD"
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                    <View style={{ flex: 1, minWidth: 150 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Subject *</Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="e.g. Mathematics"
+                        placeholderTextColor="#94A3B8"
+                        value={p.subject}
+                        onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, subject: v } : x)))}
+                      />
+                    </View>
+                    <DateInput
+                      label="Exam Date"
+                      required
                       value={p.examDate}
                       onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, examDate: v } : x)))}
+                      containerStyle={{ width: 165 }}
                     />
-                    <TextInput
-                      style={[styles.input, { width: 95 }]}
-                      placeholder="Start 09:30"
-                      value={p.startTime}
-                      onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, startTime: v } : x)))}
-                    />
+                    <View style={{ width: 110 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Start Time</Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="09:30 AM"
+                        placeholderTextColor="#94A3B8"
+                        value={p.startTime}
+                        onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, startTime: v } : x)))}
+                      />
+                    </View>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
-                    <TextInput
-                      style={[styles.input, { width: 95 }]}
-                      placeholder="Mins *"
-                      keyboardType="numeric"
-                      value={p.durationMins}
-                      onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, durationMins: v } : x)))}
-                    />
-                    <TextInput
-                      style={[styles.input, { width: 95 }]}
-                      placeholder="Max *"
-                      keyboardType="numeric"
-                      value={p.maxMarks}
-                      onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, maxMarks: v } : x)))}
-                    />
-                    <TextInput
-                      style={[styles.input, { width: 95 }]}
-                      placeholder="Pass *"
-                      keyboardType="numeric"
-                      value={p.passMarks}
-                      onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, passMarks: v } : x)))}
-                    />
-                    <TextInput
-                      style={[styles.input, { flex: 1, minWidth: 120 }]}
-                      placeholder="Exam Hall / Room"
-                      value={p.room}
-                      onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, room: v } : x)))}
-                    />
+                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                    <View style={{ width: 105 }}>
+                      <Text style={styles.fieldLabel}>Duration (Mins) <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="e.g. 180"
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="numeric"
+                        value={p.durationMins}
+                        onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, durationMins: v } : x)))}
+                      />
+                    </View>
+                    <View style={{ width: 95 }}>
+                      <Text style={styles.fieldLabel}>Max Marks <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="e.g. 100"
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="numeric"
+                        value={p.maxMarks}
+                        onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, maxMarks: v } : x)))}
+                      />
+                    </View>
+                    <View style={{ width: 95 }}>
+                      <Text style={styles.fieldLabel}>Pass Marks <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="e.g. 35"
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="numeric"
+                        value={p.passMarks}
+                        onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, passMarks: v } : x)))}
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 120 }}>
+                      <Text style={styles.fieldLabel}>Exam Hall / Room</Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="e.g. Hall A"
+                        placeholderTextColor="#94A3B8"
+                        value={p.room}
+                        onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, room: v } : x)))}
+                      />
+                    </View>
                   </View>
                 </View>
               ))}
@@ -1944,8 +2108,14 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
         <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
           <View style={{ width: '100%', maxWidth: 420, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
             <Text style={styles.cardTitle}>🎓 Apply Scholarship — {scholarshipTarget?.invoiceNo}</Text>
-            <TextInput style={[styles.input, { marginBottom: 10 }]} value={schType} onChangeText={setSchType} placeholder="Scholarship Type" />
-            <TextInput style={styles.input} value={schAmount} onChangeText={setSchAmount} placeholder="Amount (₹)" keyboardType="numeric" />
+            <View style={{ marginBottom: 10 }}>
+              <Text style={styles.fieldLabel}>Scholarship Type <Text style={{ color: '#DC2626' }}>*</Text></Text>
+              <TextInput style={styles.input} value={schType} onChangeText={setSchType} placeholder="e.g. Merit Scholarship" placeholderTextColor="#94A3B8" />
+            </View>
+            <View>
+              <Text style={styles.fieldLabel}>Discount Amount (₹) <Text style={{ color: '#DC2626' }}>*</Text></Text>
+              <TextInput style={styles.input} value={schAmount} onChangeText={setSchAmount} placeholder="e.g. 5000" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+            </View>
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
               <AnimatedButton
                 style={styles.convertBtn}
@@ -1983,7 +2153,11 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
         <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
           <View style={{ width: '100%', maxWidth: 440, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
             <Text style={styles.cardTitle}>💳 Record Fee Payment — {paymentTarget?.invoiceNo}</Text>
-            <TextInput style={[styles.input, { marginBottom: 10 }]} value={payAmount} onChangeText={setPayAmount} placeholder="Payment Amount (₹)" keyboardType="numeric" />
+            <View style={{ marginBottom: 10 }}>
+              <Text style={styles.fieldLabel}>Payment Amount (₹) <Text style={{ color: '#DC2626' }}>*</Text></Text>
+              <TextInput style={styles.input} value={payAmount} onChangeText={setPayAmount} placeholder="e.g. 15000" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+            </View>
+            <Text style={styles.fieldLabel}>Payment Mode</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
               {(['Cash', 'UPI', 'Cheque'] as const).map((m) => (
                 <TouchableOpacity
@@ -1995,7 +2169,10 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                 </TouchableOpacity>
               ))}
             </View>
-            <TextInput style={styles.input} value={payRef} onChangeText={setPayRef} placeholder="Reference / UTR / Cheque No." />
+            <View>
+              <Text style={styles.fieldLabel}>Reference / UTR / Cheque No.</Text>
+              <TextInput style={styles.input} value={payRef} onChangeText={setPayRef} placeholder="e.g. UTR1234567890" placeholderTextColor="#94A3B8" />
+            </View>
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
               <AnimatedButton
                 style={styles.convertBtn}
@@ -2108,5 +2285,17 @@ const styles = StyleSheet.create({
   convertBtn: { backgroundColor: '#1D4ED8', paddingHorizontal: 12, paddingVertical: 7, borderRadius: 6 },
   convertBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '700' },
   subBox: { marginTop: 14, padding: 14, backgroundColor: '#EFF6FF', borderRadius: 10, borderWidth: 1, borderColor: '#BFDBFE' },
-  input: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 12, paddingVertical: 8, fontSize: 13, backgroundColor: '#FFFFFF' }
+  fieldLabel: { fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 },
+  input: {
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    borderRadius: 8,
+    minHeight: 42,
+    paddingHorizontal: 12,
+    paddingVertical: 10,
+    fontSize: 13,
+    backgroundColor: '#FFFFFF',
+    color: '#0F172A',
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {})
+  }
 });

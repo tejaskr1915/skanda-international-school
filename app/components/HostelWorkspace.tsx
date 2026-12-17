@@ -233,19 +233,27 @@ export const HostelWorkspace: React.FC<HostelWorkspaceProps> = ({ mode, isParent
           <AnimatedHoverCard style={styles.card}>
             <Text style={styles.cardTitle}>Allocate Hostel Bed</Text>
             <View style={styles.formGrid}>
-              <TextInput
-                style={styles.input}
-                placeholder="Student Email or Admission No"
-                value={allocStudentEmail}
-                onChangeText={setAllocStudentEmail}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Bed Number (1, 2, 3)"
-                value={allocBedNo}
-                onChangeText={setAllocBedNo}
-                keyboardType="numeric"
-              />
+              <View style={{ flex: 1, minWidth: 200 }}>
+                <Text style={styles.fieldLabel}>Student Email or Admission No <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. student@skanda.edu.in"
+                  placeholderTextColor="#94A3B8"
+                  value={allocStudentEmail}
+                  onChangeText={setAllocStudentEmail}
+                />
+              </View>
+              <View style={{ width: 140 }}>
+                <Text style={styles.fieldLabel}>Bed Number <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 1"
+                  placeholderTextColor="#94A3B8"
+                  value={allocBedNo}
+                  onChangeText={setAllocBedNo}
+                  keyboardType="numeric"
+                />
+              </View>
             </View>
             <AnimatedButton
               style={styles.primaryBtn}
@@ -342,8 +350,11 @@ export const HostelWorkspace: React.FC<HostelWorkspaceProps> = ({ mode, isParent
 
             <View style={styles.divider} />
             <Text style={styles.fieldLabel}>Quick Add Block / Room:</Text>
-            <View style={styles.formGrid}>
-              <TextInput style={styles.input} placeholder="New Block Name" value={blockName} onChangeText={setBlockName} />
+            <View style={[styles.formGrid, { alignItems: 'flex-end' }]}>
+              <View style={{ flex: 1, minWidth: 180 }}>
+                <Text style={styles.fieldLabel}>New Block Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} placeholder="e.g. Aryabhatta Boys Block" placeholderTextColor="#94A3B8" value={blockName} onChangeText={setBlockName} />
+              </View>
               <AnimatedButton
                 style={styles.primaryBtn}
                 onPress={async () => {
@@ -356,9 +367,15 @@ export const HostelWorkspace: React.FC<HostelWorkspaceProps> = ({ mode, isParent
                 <Text style={styles.primaryBtnText}>Add Block</Text>
               </AnimatedButton>
             </View>
-            <View style={styles.formGrid}>
-              <TextInput style={styles.input} placeholder="Room No (e.g. A-103)" value={roomNumber} onChangeText={setRoomNumber} />
-              <TextInput style={styles.input} placeholder="Capacity" value={roomCapacity} onChangeText={setRoomCapacity} keyboardType="numeric" />
+            <View style={[styles.formGrid, { alignItems: 'flex-end' }]}>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={styles.fieldLabel}>Room Number <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} placeholder="e.g. A-103" placeholderTextColor="#94A3B8" value={roomNumber} onChangeText={setRoomNumber} />
+              </View>
+              <View style={{ width: 130 }}>
+                <Text style={styles.fieldLabel}>Capacity <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} placeholder="e.g. 4" placeholderTextColor="#94A3B8" value={roomCapacity} onChangeText={setRoomCapacity} keyboardType="numeric" />
+              </View>
               <AnimatedButton
                 style={styles.primaryBtn}
                 onPress={async () => {
@@ -380,11 +397,26 @@ export const HostelWorkspace: React.FC<HostelWorkspaceProps> = ({ mode, isParent
         <AnimatedHoverCard style={styles.card}>
           <Text style={styles.cardTitle}>Weekly Mess Menu Publisher</Text>
           <View style={styles.formGrid}>
-            <TextInput style={styles.input} placeholder="Day (e.g. Wednesday)" value={messDay} onChangeText={setMessDay} />
-            <TextInput style={styles.input} placeholder="Breakfast" value={breakfast} onChangeText={setBreakfast} />
-            <TextInput style={styles.input} placeholder="Lunch" value={lunch} onChangeText={setLunch} />
-            <TextInput style={styles.input} placeholder="Snacks" value={snacks} onChangeText={setSnacks} />
-            <TextInput style={styles.input} placeholder="Dinner" value={dinner} onChangeText={setDinner} />
+            <View style={{ flex: 1, minWidth: 140 }}>
+              <Text style={styles.fieldLabel}>Day <Text style={{ color: '#DC2626' }}>*</Text></Text>
+              <TextInput style={styles.input} placeholder="e.g. Wednesday" placeholderTextColor="#94A3B8" value={messDay} onChangeText={setMessDay} />
+            </View>
+            <View style={{ flex: 1, minWidth: 140 }}>
+              <Text style={styles.fieldLabel}>Breakfast</Text>
+              <TextInput style={styles.input} placeholder="e.g. Idli & Sambar" placeholderTextColor="#94A3B8" value={breakfast} onChangeText={setBreakfast} />
+            </View>
+            <View style={{ flex: 1, minWidth: 140 }}>
+              <Text style={styles.fieldLabel}>Lunch</Text>
+              <TextInput style={styles.input} placeholder="e.g. Rice, Dal & Sabzi" placeholderTextColor="#94A3B8" value={lunch} onChangeText={setLunch} />
+            </View>
+            <View style={{ flex: 1, minWidth: 140 }}>
+              <Text style={styles.fieldLabel}>Snacks</Text>
+              <TextInput style={styles.input} placeholder="e.g. Samosa & Tea" placeholderTextColor="#94A3B8" value={snacks} onChangeText={setSnacks} />
+            </View>
+            <View style={{ flex: 1, minWidth: 140 }}>
+              <Text style={styles.fieldLabel}>Dinner</Text>
+              <TextInput style={styles.input} placeholder="e.g. Chapati & Paneer" placeholderTextColor="#94A3B8" value={dinner} onChangeText={setDinner} />
+            </View>
           </View>
           <AnimatedButton
             style={styles.primaryBtn}
@@ -586,8 +618,14 @@ export const HostelWorkspace: React.FC<HostelWorkspaceProps> = ({ mode, isParent
               ))}
             </View>
             <View style={styles.formGrid}>
-              <TextInput style={styles.input} placeholder="Reason (e.g. Medical Appointment)" value={passReason} onChangeText={setPassReason} />
-              <TextInput style={styles.input} placeholder="Destination (optional)" value={passDest} onChangeText={setPassDest} />
+              <View style={{ flex: 1, minWidth: 180 }}>
+                <Text style={styles.fieldLabel}>Reason <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} placeholder="e.g. Medical Appointment" placeholderTextColor="#94A3B8" value={passReason} onChangeText={setPassReason} />
+              </View>
+              <View style={{ flex: 1, minWidth: 180 }}>
+                <Text style={styles.fieldLabel}>Destination (Optional)</Text>
+                <TextInput style={styles.input} placeholder="e.g. Apollo Clinic, Bengaluru" placeholderTextColor="#94A3B8" value={passDest} onChangeText={setPassDest} />
+              </View>
             </View>
             <AnimatedButton
               style={styles.primaryBtn}

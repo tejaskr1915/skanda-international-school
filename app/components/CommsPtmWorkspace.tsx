@@ -10,6 +10,7 @@ import {
 import api from '../services/api';
 import { borderRadius, spacing, shadows } from '../theme/theme';
 import { AnimatedHoverCard, AnimatedButton } from './AnimatedUI';
+import { DateInput } from './DateInput';
 
 interface CommsPtmWorkspaceProps {
   mode: 'admin' | 'teacher' | 'parent';
@@ -193,10 +194,19 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
             <AnimatedHoverCard style={styles.card}>
               <Text style={styles.cardTitle}>Publish PTM Availability Window (Auto-Generates 10-Min Slots)</Text>
               <View style={styles.formGrid}>
-                <TextInput style={styles.input} placeholder="PTM Title (e.g. Science Review)" value={ptmTitle} onChangeText={setPtmTitle} />
-                <TextInput style={styles.input} placeholder="Date (YYYY-MM-DD)" value={ptmDate} onChangeText={setPtmDate} />
-                <TextInput style={styles.input} placeholder="Start (HH:MM)" value={ptmStart} onChangeText={setPtmStart} />
-                <TextInput style={styles.input} placeholder="End (HH:MM)" value={ptmEnd} onChangeText={setPtmEnd} />
+                <View style={{ flex: 1, minWidth: 180 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>PTM Title *</Text>
+                  <TextInput style={styles.input} placeholder="e.g. Science Review" placeholderTextColor="#94A3B8" value={ptmTitle} onChangeText={setPtmTitle} />
+                </View>
+                <DateInput label="PTM Date" required value={ptmDate} onChangeText={setPtmDate} containerStyle={{ minWidth: 165 }} />
+                <View style={{ minWidth: 120 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Start Time *</Text>
+                  <TextInput style={styles.input} placeholder="09:00 AM" placeholderTextColor="#94A3B8" value={ptmStart} onChangeText={setPtmStart} />
+                </View>
+                <View style={{ minWidth: 120 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>End Time *</Text>
+                  <TextInput style={styles.input} placeholder="12:00 PM" placeholderTextColor="#94A3B8" value={ptmEnd} onChangeText={setPtmEnd} />
+                </View>
               </View>
               <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
                 <AnimatedButton style={styles.primaryBtn} onPress={handleCreatePtm}>
@@ -296,13 +306,16 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
                 <Text style={styles.templatePreview}>{activeTemplate.bodyWithPlaceholders}</Text>
                 <View style={styles.formGrid}>
                   {templatePlaceholders.map((ph) => (
-                    <TextInput
-                      key={ph}
-                      style={styles.input}
-                      placeholder={`Value for {{${ph}}}`}
-                      value={varInputs[ph] || ''}
-                      onChangeText={(val) => setVarInputs((prev) => ({ ...prev, [ph]: val }))}
-                    />
+                    <View key={ph} style={{ flex: 1, minWidth: 160 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>{ph} <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder={`e.g. ${ph}`}
+                        placeholderTextColor="#94A3B8"
+                        value={varInputs[ph] || ''}
+                        onChangeText={(val) => setVarInputs((prev) => ({ ...prev, [ph]: val }))}
+                      />
+                    </View>
                   ))}
                 </View>
                 <AnimatedButton
@@ -330,16 +343,29 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
           <AnimatedHoverCard style={styles.card}>
             <Text style={styles.cardTitle}>Register New DLT Template</Text>
             <View style={styles.formGrid}>
-              <TextInput style={styles.input} placeholder="DLT Template ID (e.g. DLT-SKD-1003)" value={newTplId} onChangeText={setNewTplId} />
-              <TextInput style={styles.input} placeholder="Sender ID (e.g. SKANDA)" value={newSenderId} onChangeText={setNewSenderId} />
-              <TextInput style={styles.input} placeholder="Trigger (ABSENCE / FEE_DUE / BUS_DELAY)" value={newTrigger} onChangeText={setNewTrigger} />
+              <View style={{ flex: 1, minWidth: 170 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>DLT Template ID <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} placeholder="e.g. DLT-SKD-1003" placeholderTextColor="#94A3B8" value={newTplId} onChangeText={setNewTplId} />
+              </View>
+              <View style={{ flex: 1, minWidth: 140 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Sender ID <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} placeholder="e.g. SKANDA" placeholderTextColor="#94A3B8" value={newSenderId} onChangeText={setNewSenderId} />
+              </View>
+              <View style={{ flex: 1, minWidth: 180 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Trigger Event <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} placeholder="e.g. ABSENCE / FEE_DUE" placeholderTextColor="#94A3B8" value={newTrigger} onChangeText={setNewTrigger} />
+              </View>
             </View>
-            <TextInput
-              style={styles.input}
-              placeholder="Body with {{placeholders}}"
-              value={newBody}
-              onChangeText={setNewBody}
-            />
+            <View>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Template Body <Text style={{ color: '#DC2626' }}>*</Text></Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. Dear parent, {{student}} is absent today."
+                placeholderTextColor="#94A3B8"
+                value={newBody}
+                onChangeText={setNewBody}
+              />
+            </View>
             <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
               <AnimatedButton
                 style={styles.primaryBtn}
@@ -422,12 +448,16 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
       {(mode === 'parent' || (mode === 'admin' && (whatsappOnly || subTab === 'whatsapp'))) && (
         <AnimatedHoverCard style={styles.card}>
           <Text style={styles.cardTitle}>🤖 Interactive WhatsApp Parent Bot Simulator</Text>
-          <TextInput
-            style={styles.input}
-            placeholder="Registered Parent Mobile (e.g. 9876543210)"
-            value={waPhone}
-            onChangeText={setWaPhone}
-          />
+          <View>
+            <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Registered Parent Mobile <Text style={{ color: '#DC2626' }}>*</Text></Text>
+            <TextInput
+              style={styles.input}
+              placeholder="e.g. 9876543210"
+              placeholderTextColor="#94A3B8"
+              value={waPhone}
+              onChangeText={setWaPhone}
+            />
+          </View>
           <View style={styles.chipRow}>
             {[
               { label: 'Hi / Start', cmd: 'hi' },
@@ -449,13 +479,17 @@ export const CommsPtmWorkspace: React.FC<CommsPtmWorkspaceProps> = ({ mode, stud
               </View>
             ))}
           </View>
-          <View style={styles.chatInputRow}>
-            <TextInput
-              style={[styles.input, { flex: 1, marginBottom: 0 }]}
-              placeholder="Type a message (e.g. 1, 2, or 2026-12-05 | Fever)..."
-              value={waInput}
-              onChangeText={setWaInput}
-            />
+          <View style={[styles.chatInputRow, { alignItems: 'flex-end' }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Bot Message</Text>
+              <TextInput
+                style={[styles.input, { marginBottom: 0 }]}
+                placeholder="e.g. 1, 2, or 2026-12-05 | Fever"
+                placeholderTextColor="#94A3B8"
+                value={waInput}
+                onChangeText={setWaInput}
+              />
+            </View>
             <AnimatedButton style={styles.primaryBtn} onPress={() => handleSendWa()}>
               <Text style={styles.primaryBtnText}>Send</Text>
             </AnimatedButton>

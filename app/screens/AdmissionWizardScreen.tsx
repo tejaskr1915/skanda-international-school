@@ -18,6 +18,7 @@ import { StudentHeader } from '../components/StudentHeader';
 import { PublicFooter } from '../components/PublicFooter';
 import { StudentFooter } from '../components/StudentFooter';
 import { AdmissionStepper } from '../components/AdmissionStepper';
+import { DateInput } from '../components/DateInput';
 import { generateApplicationPdf } from '../utils/pdfGenerator';
 
 interface WizardProps {
@@ -880,8 +881,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
 
                 <View style={styles.row2}>
                   <View style={styles.col}>
-                    <Text style={styles.label}>Date of Birth * (YYYY-MM-DD)</Text>
-                    <TextInput style={[styles.input, webNoOutline]} placeholder="YYYY-MM-DD" placeholderTextColor="#94A3B8" value={dob} onChangeText={setDob} />
+                    <DateInput label="Date of Birth" required value={dob} onChangeText={setDob} />
                     {calculatedAge !== '' ? <Text style={styles.ageHint}>Calculated age: {calculatedAge} yrs</Text> : null}
                   </View>
                   <View style={styles.col}>

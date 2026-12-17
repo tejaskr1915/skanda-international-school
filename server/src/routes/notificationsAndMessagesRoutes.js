@@ -7,14 +7,28 @@ notificationsRouter.use(portalAuthMiddleware);
 
 notificationsRouter.get('/', async (req, res) => {
   try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
     const items = await prisma.notification.findMany({
       where: { userId: req.portalUser.id },
       orderBy: { createdAt: 'desc' },
       take: 30
     });
-    return res.json({ success: true, notifications: items });
+    const unreadCount = items.filter((n) => !n.isRead).length;
+    return res.json({ success: true, notifications: items, unreadCount });
   } catch (err) {
     return res.status(500).json({ success: false, message: 'Failed to load notifications.' });
+  }
+});
+
+notificationsRouter.patch('/read-all', async (req, res) => {
+  try {
+    await prisma.notification.updateMany({
+      where: { userId: req.portalUser.id, isRead: false },
+      data: { isRead: true }
+    });
+    return res.json({ success: true });
+  } catch (err) {
+    return res.status(500).json({ success: false, message: 'Failed to mark all notifications read.' });
   }
 });
 

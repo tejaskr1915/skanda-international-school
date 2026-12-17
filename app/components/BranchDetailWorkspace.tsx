@@ -136,7 +136,11 @@ export const BranchDetailWorkspace: React.FC<Props> = ({
       <View style={styles.card}>
         <Text style={styles.cardTitle}>📚 Enabled Boards, Curricula & University Affiliation</Text>
         {(() => {
-          const acBoards = Array.isArray(ac.boards) ? ac.boards : [];
+          const acBoards = Array.isArray(branch.boardsJson) && branch.boardsJson.length > 0
+            ? branch.boardsJson
+            : Array.isArray(ac.boards)
+              ? ac.boards
+              : [];
           const displayBoards =
             syllabi.length > 0
               ? syllabi.map((s: any) => {
@@ -149,13 +153,17 @@ export const BranchDetailWorkspace: React.FC<Props> = ({
                   return {
                     key: s.id || s.name,
                     label: s.name || s.code,
-                    licenceNumber: s.licenceNumber || matched?.licenceNumber || ''
+                    licenceNumber: s.licenceNumber || matched?.licenceNumber || '',
+                    fromGrade: matched?.fromGrade || '',
+                    toGrade: matched?.toGrade || ''
                   };
                 })
               : acBoards.map((b: any, i: number) => ({
                   key: typeof b === 'string' ? b : b.code || b.name || String(i),
                   label: typeof b === 'string' ? b : b.name || b.code,
-                  licenceNumber: typeof b === 'object' ? b.licenceNumber || '' : ''
+                  licenceNumber: typeof b === 'object' ? b.licenceNumber || '' : '',
+                  fromGrade: typeof b === 'object' ? b.fromGrade || '' : '',
+                  toGrade: typeof b === 'object' ? b.toGrade || '' : ''
                 }));
 
           if (displayBoards.length === 0) {
@@ -168,6 +176,7 @@ export const BranchDetailWorkspace: React.FC<Props> = ({
                   <Text style={styles.badgePrimaryText}>
                     {b.label}
                     {b.licenceNumber ? ` • Lic: ${b.licenceNumber}` : ''}
+                    {b.fromGrade && b.toGrade ? ` • ${b.fromGrade}–${b.toGrade}` : ''}
                   </Text>
                 </View>
               ))}
@@ -278,8 +287,18 @@ export const BranchDetailWorkspace: React.FC<Props> = ({
           <Text style={styles.cardTitle}>⚙️ Operational & Billing Defaults</Text>
           <Text style={styles.listItem}>Receipt Prefix: {oc.receiptPrefix || branch.receiptPrefix || `${branch.code}-RCPT`}</Text>
           <Text style={styles.listItem}>Late Fee Rule: {oc.lateFeeRule || branch.lateFeeRule || '₹50 / day after due date'}</Text>
-          <Text style={styles.listItem}>Hall Ticket Rules: {oc.examHallTicketRules || branch.hallTicketRules || 'Clear Term Dues'}</Text>
-          <Text style={styles.listItem}>WhatsApp Tag: {oc.whatsappBranchTag || branch.whatsappBranchTag || branch.code}</Text>
+          <Text style={styles.listItem}>Hall Ticket Rules: {branch.examHallTicketRules || oc.examHallTicketRules || 'Clear Term Dues'}</Text>
+          <Text style={styles.listItem}>WhatsApp Tag: {branch.whatsappBranchTag || oc.whatsappBranchTag || branch.code}</Text>
+          <Text style={styles.listItem}>Email Signature: {branch.defaultEmailSignature || oc.emailTemplateDefaults || '—'}</Text>
+          {Array.isArray(branch.facilities) && branch.facilities.length > 0 && (
+            <View style={[styles.badgeRow, { marginTop: 8 }]}>
+              {branch.facilities.map((fac: string) => (
+                <View key={fac} style={styles.badgeNeutral}>
+                  <Text style={styles.badgeNeutralText}>✓ {fac}</Text>
+                </View>
+              ))}
+            </View>
+          )}
           <View style={[styles.badgeRow, { marginTop: 10 }]}>
             <View style={styles.badgeNeutral}>
               <Text style={styles.badgeNeutralText}>

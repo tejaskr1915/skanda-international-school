@@ -158,10 +158,17 @@ model Branch {
   facilities          Json?
   academicConfig      Json?
   operationalConfig   Json?
-  maxStudentBookLimit Int      @default(3)
-  maxFacultyBookLimit Int      @default(5)
-  libraryFinePerDay   Int      @default(10)
-  setupCompleted      Boolean  @default(false)
+  maxStudentBookLimit   Int      @default(3)
+  maxFacultyBookLimit   Int      @default(5)
+  libraryFinePerDay     Int      @default(10)
+  examHallTicketRules   String?  @db.Text
+  defaultEmailSignature String?  @db.Text
+  whatsappBranchTag     String?  @db.VarChar(100)
+  boardsJson            Json?
+  termStructure         String?  @default("2_TERMS") @db.VarChar(16)
+  termsJson             Json?
+  bellScheduleJson      Json?
+  setupCompleted        Boolean  @default(false)
   isMainBranch        Boolean  @default(false)
   branchType          String   @default("SUB") @db.VarChar(16) // MAIN | SUB
   isActive            Boolean  @default(true)

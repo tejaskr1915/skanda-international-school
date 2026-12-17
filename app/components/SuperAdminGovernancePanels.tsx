@@ -1,6 +1,7 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Platform, Alert } from 'react-native';
 import api from '../services/api';
+import { DateInput } from './DateInput';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 
 export const GlobalSettingsPanel: React.FC<{ branches: any[]; onNotify: (msg: string) => void }> = ({
@@ -348,8 +349,12 @@ export const AuditAnalyticsPanel: React.FC<{ branches: any[] }> = ({ branches })
             <TouchableOpacity style={s.secondaryBtn} onPress={handleExportCsv}>
               <Text style={s.secondaryBtnText}>📥 Export CSV</Text>
             </TouchableOpacity>
-            <TouchableOpacity style={[s.primaryBtn, loading && { opacity: 0.7 }]} onPress={loadAnalytics} disabled={loading}>
-              <Text style={s.primaryBtnText}>{loading ? 'Loading...' : 'Apply Filters'}</Text>
+            <TouchableOpacity
+              style={[s.primaryBtn, { minWidth: 128, minHeight: 38, justifyContent: 'center', alignItems: 'center' }, loading && { opacity: 0.75 }]}
+              onPress={loadAnalytics}
+              disabled={loading}
+            >
+              <Text style={s.primaryBtnText}>Apply Filters</Text>
             </TouchableOpacity>
           </View>
         </View>
@@ -359,54 +364,10 @@ export const AuditAnalyticsPanel: React.FC<{ branches: any[] }> = ({ branches })
 
         <View style={s.row2}>
           <View style={{ flex: 1 }}>
-            <Text style={s.label}>From Date</Text>
-            {Platform.OS === 'web' ? (
-              <input
-                type="date"
-                value={fromDate}
-                onChange={(e: any) => setFromDate(e.target.value)}
-                style={{
-                  borderWidth: 1,
-                  borderStyle: 'solid',
-                  borderColor: '#CBD5E1',
-                  borderRadius: 10,
-                  padding: '9px 12px',
-                  fontSize: 13,
-                  color: '#0F172A',
-                  backgroundColor: '#FFFFFF',
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  outline: 'none'
-                }}
-              />
-            ) : (
-              <TextInput style={s.input} value={fromDate} onChangeText={setFromDate} placeholder="YYYY-MM-DD" />
-            )}
+            <DateInput label="From Date" value={fromDate} onChangeText={setFromDate} />
           </View>
           <View style={{ flex: 1 }}>
-            <Text style={s.label}>To Date</Text>
-            {Platform.OS === 'web' ? (
-              <input
-                type="date"
-                value={toDate}
-                onChange={(e: any) => setToDate(e.target.value)}
-                style={{
-                  borderWidth: 1,
-                  borderStyle: 'solid',
-                  borderColor: '#CBD5E1',
-                  borderRadius: 10,
-                  padding: '9px 12px',
-                  fontSize: 13,
-                  color: '#0F172A',
-                  backgroundColor: '#FFFFFF',
-                  width: '100%',
-                  boxSizing: 'border-box',
-                  outline: 'none'
-                }}
-              />
-            ) : (
-              <TextInput style={s.input} value={toDate} onChangeText={setToDate} placeholder="YYYY-MM-DD" />
-            )}
+            <DateInput label="To Date" value={toDate} onChangeText={setToDate} />
           </View>
         </View>
 
@@ -471,27 +432,43 @@ export const AuditAnalyticsPanel: React.FC<{ branches: any[] }> = ({ branches })
       </View>
 
       {/* Detailed Audit Trail Table */}
-      <View style={s.card}>
-        <Text style={s.cardTitle}>📜 Timestamped Audit Trail ({events.length} Events)</Text>
-        {events.length === 0 ? (
-          <Text style={s.sub}>No audit events match the selected filters.</Text>
-        ) : (
-          <ScrollView nestedScrollEnabled style={{ maxHeight: 320 }}>
-            {events.map((ev) => (
-              <View key={ev.id} style={s.auditRow}>
-                <View style={{ flex: 1 }}>
-                  <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>{ev.action}</Text>
-                  <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                    {new Date(ev.timestamp).toLocaleString()} • {ev.actor} ({ev.role}) • Branch: {ev.branch} • Module: {ev.module}
-                  </Text>
+      <View
+        style={[
+          s.card,
+          {
+            width: '100%',
+            alignSelf: 'stretch',
+            minHeight: Platform.OS === 'web' ? ('55vh' as any) : 480,
+          }
+        ]}
+      >
+        <View style={{ flexShrink: 0, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
+          <Text style={[s.cardTitle, { marginBottom: 0 }]}>📜 Timestamped Audit Trail ({events.length} Events)</Text>
+          {loading ? <Text style={{ fontSize: 12, fontWeight: '700', color: '#1D4ED8' }}>Updating...</Text> : null}
+        </View>
+        <View style={{ flex: 1, minHeight: 380, justifyContent: events.length === 0 ? 'center' : 'flex-start' }}>
+          {events.length === 0 ? (
+            <Text style={[s.sub, { textAlign: 'center' }]}>
+              {loading ? 'Loading audit events...' : 'No audit events match the selected filters.'}
+            </Text>
+          ) : (
+            <ScrollView nestedScrollEnabled style={{ maxHeight: 420, opacity: loading ? 0.65 : 1 }}>
+              {events.map((ev) => (
+                <View key={ev.id} style={s.auditRow}>
+                  <View style={{ flex: 1 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>{ev.action}</Text>
+                    <Text style={{ fontSize: 11, color: colors.textSecondary }}>
+                      {new Date(ev.timestamp).toLocaleString()} • {ev.actor} ({ev.role}) • Branch: {ev.branch} • Module: {ev.module}
+                    </Text>
+                  </View>
+                  <View style={s.badge}>
+                    <Text style={s.badgeText}>{ev.status}</Text>
+                  </View>
                 </View>
-                <View style={s.badge}>
-                  <Text style={s.badgeText}>{ev.status}</Text>
-                </View>
-              </View>
-            ))}
-          </ScrollView>
-        )}
+              ))}
+            </ScrollView>
+          )}
+        </View>
       </View>
     </View>
   );

@@ -9,6 +9,12 @@ export const superAdminApi = {
     return apiClient.get(`/super-admin/branches/${id}`);
   },
 
+  async checkBranchCode(code: string, excludeId?: string) {
+    return apiClient.get('/super-admin/branches/check-code', {
+      params: { code, ...(excludeId ? { excludeId } : {}) }
+    });
+  },
+
   async createBranch(payload: any) {
     return apiClient.post('/super-admin/branches', payload);
   },

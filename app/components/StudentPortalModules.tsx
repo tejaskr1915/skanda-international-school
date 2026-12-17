@@ -12,6 +12,7 @@ import {
 } from 'react-native';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import api from '../services/api';
+import { TransportWorkspace } from './TransportWorkspace';
 
 export interface StudentModuleProps {
   studentName: string;
@@ -1078,12 +1079,16 @@ export const LibraryModule: React.FC<StudentModuleProps> = ({ libraryBooks, myLi
         </Text>
       </View>
 
-      <TextInput
-        style={mStyles.input}
-        value={search}
-        onChangeText={setSearch}
-        placeholder="Search books by title or author..."
-      />
+      <View>
+        <Text style={mStyles.inputLabel}>Search Library Books</Text>
+        <TextInput
+          style={mStyles.input}
+          value={search}
+          onChangeText={setSearch}
+          placeholder="e.g. Physics or HC Verma"
+          placeholderTextColor="#94A3B8"
+        />
+      </View>
 
       <View style={{ gap: 10, marginTop: 10 }}>
         {filtered.map((b) => {
@@ -1113,44 +1118,8 @@ export const LibraryModule: React.FC<StudentModuleProps> = ({ libraryBooks, myLi
   );
 };
 
-export const TransportModule: React.FC<StudentModuleProps> = ({ application }) => {
-  const pickup = application?.facilities?.transport?.pickupArea || 'Jayanagar 4th Block';
-  const stops = [
-    { stop: 'Banashankari Bus Depot', eta: '07:35 AM', passed: true },
-    { stop: pickup, eta: '07:48 AM (8 mins away)', passed: false, current: true },
-    { stop: 'JP Nagar 6th Phase', eta: '07:58 AM', passed: false },
-    { stop: 'Skanda International Campus', eta: '08:20 AM', passed: false }
-  ];
-
-  return (
-    <View style={mStyles.sectionCard} testID="module-transport">
-      <Text style={mStyles.sectionTitle}>🚌 School Transport & Live Bus ETA</Text>
-      <Text style={mStyles.sectionSub}>
-        Route R-04 • Bus KA-01-SK-4012 • Driver: Ramesh Kumar (+91 98450 11223)
-      </Text>
-
-      <View style={[mStyles.successBanner, { marginVertical: 12 }]}>
-        <Text style={mStyles.successBannerText}>🟢 Live GPS Active • Next Stop ETA: 8 Minutes ({pickup})</Text>
-      </View>
-
-      <View style={{ gap: 10 }}>
-        {stops.map((s) => (
-          <View
-            key={s.stop}
-            style={[
-              mStyles.listItemCard,
-              s.current && { borderColor: colors.brandPrimary, backgroundColor: '#EFF6FF' }
-            ]}
-          >
-            <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>{s.stop}</Text>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: s.current ? colors.brandPrimary : colors.textSecondary }}>
-              {s.eta}
-            </Text>
-          </View>
-        ))}
-      </View>
-    </View>
-  );
+export const TransportModule: React.FC<StudentModuleProps> = () => {
+  return <TransportWorkspace mode="member" />;
 };
 
 export const HostelModule: React.FC<StudentModuleProps> = ({ application, myGatePasses }) => {

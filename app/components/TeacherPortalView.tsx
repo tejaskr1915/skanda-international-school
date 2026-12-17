@@ -5,6 +5,7 @@ import api from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { PortalChrome, SidebarItem } from './PortalChrome';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { DateInput } from './DateInput';
 import {
   TeacherStudyMaterialTab,
   TeacherAiPaperTab,
@@ -409,22 +410,13 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
                   ))}
                 </ScrollView>
 
-                <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12, flexWrap: 'wrap', alignItems: 'center' }}>
+                <View style={{ flexDirection: 'row', gap: 10, marginBottom: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
                   {['All', 'A', 'B', 'C'].map((sc) => (
                     <TouchableOpacity key={sc} style={[s.chip, attSection === sc && s.chipActive]} onPress={() => setAttSection(sc)}>
                       <Text style={[s.chipText, attSection === sc && s.chipTextActive]}>Sec {sc}</Text>
                     </TouchableOpacity>
                   ))}
-                  {Platform.OS === 'web' ? (
-                    <input
-                      type="date"
-                      value={attDate}
-                      onChange={(e: any) => setAttDate(e.target.value)}
-                      style={{ borderWidth: 1, borderStyle: 'solid', borderColor: '#CBD5E1', borderRadius: 8, padding: '7px 10px', fontSize: 13 }}
-                    />
-                  ) : (
-                    <TextInput style={[s.input, { width: 130, marginBottom: 0 }]} value={attDate} onChangeText={setAttDate} />
-                  )}
+                  <DateInput label="Attendance Date" value={attDate} onChangeText={setAttDate} containerStyle={{ width: 165 }} />
                   <TouchableOpacity style={s.secondaryBtn} onPress={handleMarkAllPresent}>
                     <Text style={s.secondaryBtnText}>✓ Mark All Present</Text>
                   </TouchableOpacity>
@@ -451,12 +443,16 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
                             </TouchableOpacity>
                           ))}
                         </View>
-                        <TextInput
-                          style={[s.input, { width: 140, marginBottom: 0 }]}
-                          value={attRemarks[st.id] || ''}
-                          onChangeText={(val) => setAttRemarks((prev) => ({ ...prev, [st.id]: val }))}
-                          placeholder="Remarks..."
-                        />
+                        <View style={{ width: 150 }}>
+                          <Text style={s.label}>Remarks</Text>
+                          <TextInput
+                            style={[s.input, { marginBottom: 0 }]}
+                            value={attRemarks[st.id] || ''}
+                            onChangeText={(val) => setAttRemarks((prev) => ({ ...prev, [st.id]: val }))}
+                            placeholder="e.g. Late arrival"
+                            placeholderTextColor="#94A3B8"
+                          />
+                        </View>
                       </View>
                     );
                   })
@@ -653,7 +649,10 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
                       </TouchableOpacity>
                     ))}
                   </View>
-                  <TextInput style={s.input} value={builderSubInput} onChangeText={setBuilderSubInput} placeholder="Subject name" />
+                  <View>
+                    <Text style={s.label}>Subject Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={s.input} value={builderSubInput} onChangeText={setBuilderSubInput} placeholder="e.g. Mathematics" placeholderTextColor="#94A3B8" />
+                  </View>
                   <View style={{ flexDirection: 'row', gap: 8 }}>
                     <TouchableOpacity
                       style={s.primaryBtn}
@@ -683,7 +682,10 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
             <Text style={s.title}>📝 Homework & AI-Assisted Grading</Text>
             <View style={s.formBox}>
               <Text style={s.cardTitle}>Create Assignment</Text>
-              <TextInput style={s.input} value={hwTitle} onChangeText={setHwTitle} placeholder="Assignment Title *" />
+              <View>
+                <Text style={s.label}>Assignment Title <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={s.input} value={hwTitle} onChangeText={setHwTitle} placeholder="e.g. Chapter 4 Algebra Worksheet" placeholderTextColor="#94A3B8" />
+              </View>
 
               <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 4 }}>Class / Grade *</Text>
               <ScrollView horizontal showsHorizontalScrollIndicator contentContainerStyle={{ gap: 6, paddingBottom: 8 }}>
@@ -707,28 +709,29 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
                 ))}
               </View>
 
-              <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginBottom: 8 }}>
-                {Platform.OS === 'web' ? (
-                  <input
-                    type="date"
-                    value={hwDue}
-                    onChange={(e: any) => setHwDue(e.target.value)}
-                    style={{ borderWidth: 1, borderStyle: 'solid', borderColor: '#CBD5E1', borderRadius: 8, padding: '7px 10px', fontSize: 13 }}
-                  />
-                ) : (
-                  <TextInput style={[s.input, { width: 130, marginBottom: 0 }]} value={hwDue} onChangeText={setHwDue} placeholder="Due Date" />
-                )}
-                <TextInput style={[s.input, { width: 110, marginBottom: 0 }]} value={hwMaxMarks} onChangeText={setHwMaxMarks} keyboardType="numeric" placeholder="Max Marks" />
-                <TextInput style={[s.input, { flex: 1, minWidth: 180, marginBottom: 0 }]} value={hwAttachment} onChangeText={setHwAttachment} placeholder="Optional attachment URL" />
+              <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginBottom: 8, alignItems: 'flex-end' }}>
+                <DateInput label="Due Date" value={hwDue} onChangeText={setHwDue} containerStyle={{ width: 165 }} />
+                <View style={{ width: 120 }}>
+                  <Text style={s.label}>Max Marks</Text>
+                  <TextInput style={[s.input, { marginBottom: 0 }]} value={hwMaxMarks} onChangeText={setHwMaxMarks} keyboardType="numeric" placeholder="e.g. 20" placeholderTextColor="#94A3B8" />
+                </View>
+                <View style={{ flex: 1, minWidth: 180 }}>
+                  <Text style={s.label}>Attachment URL (Optional)</Text>
+                  <TextInput style={[s.input, { marginBottom: 0 }]} value={hwAttachment} onChangeText={setHwAttachment} placeholder="https://..." placeholderTextColor="#94A3B8" />
+                </View>
               </View>
 
-              <TextInput
-                style={[s.input, { height: 70, textAlignVertical: 'top' }]}
-                multiline
-                value={hwDesc}
-                onChangeText={setHwDesc}
-                placeholder="Instructions / Description *..."
-              />
+              <View>
+                <Text style={s.label}>Instructions / Description <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput
+                  style={[s.input, { height: 70, textAlignVertical: 'top' }]}
+                  multiline
+                  value={hwDesc}
+                  onChangeText={setHwDesc}
+                  placeholder="e.g. Solve questions 1 to 10 in your notebook..."
+                  placeholderTextColor="#94A3B8"
+                />
+              </View>
               <View style={{ flexDirection: 'row', gap: 10 }}>
                 <TouchableOpacity style={s.primaryBtn} onPress={() => handleCreateHomework(false)}>
                   <Text style={s.primaryBtnText}>Publish Assignment</Text>
@@ -779,9 +782,12 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
               <View style={s.modalOverlay}>
                 <View style={s.modalCard}>
                   <Text style={s.title}>✏️ Edit Assignment</Text>
-                  <TextInput style={s.input} value={editingHw?.title || ''} onChangeText={(v) => setEditingHw({ ...editingHw, title: v })} placeholder="Title *" />
-                  <TextInput style={s.input} value={editingHw?.subject || ''} onChangeText={(v) => setEditingHw({ ...editingHw, subject: v })} placeholder="Subject *" />
-                  <TextInput style={s.input} value={editingHw?.dueDate || ''} onChangeText={(v) => setEditingHw({ ...editingHw, dueDate: v })} placeholder="Due Date (YYYY-MM-DD)" />
+                  <Text style={s.label}>Title *</Text>
+                  <TextInput style={s.input} value={editingHw?.title || ''} onChangeText={(v) => setEditingHw({ ...editingHw, title: v })} placeholder="Assignment title" placeholderTextColor="#94A3B8" />
+                  <Text style={s.label}>Subject *</Text>
+                  <TextInput style={s.input} value={editingHw?.subject || ''} onChangeText={(v) => setEditingHw({ ...editingHw, subject: v })} placeholder="Subject" placeholderTextColor="#94A3B8" />
+                  <DateInput label="Due Date" value={editingHw?.dueDate || ''} onChangeText={(v) => setEditingHw({ ...editingHw, dueDate: v })} />
+                  <Text style={s.label}>Instructions</Text>
                   <TextInput
                     style={[s.input, { height: 70, textAlignVertical: 'top' }]}
                     multiline
@@ -859,20 +865,28 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
                                 </View>
                               </View>
                               {!!sub.content && <Text style={{ fontSize: 12, color: '#475569', marginBottom: 6 }}>Submission: {sub.content}</Text>}
-                              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                                <TextInput
-                                  style={[s.input, { width: 80, marginBottom: 0 }]}
-                                  value={gradeMarksMap[sub.studentId] ?? ''}
-                                  onChangeText={(v) => setGradeMarksMap((p) => ({ ...p, [sub.studentId]: v }))}
-                                  keyboardType="numeric"
-                                  placeholder="Marks"
-                                />
-                                <TextInput
-                                  style={[s.input, { flex: 1, marginBottom: 0 }]}
-                                  value={gradeFeedbackMap[sub.studentId] ?? ''}
-                                  onChangeText={(v) => setGradeFeedbackMap((p) => ({ ...p, [sub.studentId]: v }))}
-                                  placeholder="Feedback..."
-                                />
+                              <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+                                <View style={{ width: 85 }}>
+                                  <Text style={s.label}>Marks</Text>
+                                  <TextInput
+                                    style={[s.input, { marginBottom: 0 }]}
+                                    value={gradeMarksMap[sub.studentId] ?? ''}
+                                    onChangeText={(v) => setGradeMarksMap((p) => ({ ...p, [sub.studentId]: v }))}
+                                    keyboardType="numeric"
+                                    placeholder="e.g. 18"
+                                    placeholderTextColor="#94A3B8"
+                                  />
+                                </View>
+                                <View style={{ flex: 1 }}>
+                                  <Text style={s.label}>Feedback</Text>
+                                  <TextInput
+                                    style={[s.input, { marginBottom: 0 }]}
+                                    value={gradeFeedbackMap[sub.studentId] ?? ''}
+                                    onChangeText={(v) => setGradeFeedbackMap((p) => ({ ...p, [sub.studentId]: v }))}
+                                    placeholder="e.g. Good work, neat steps"
+                                    placeholderTextColor="#94A3B8"
+                                  />
+                                </View>
                                 <TouchableOpacity
                                   style={s.primaryBtn}
                                   onPress={async () => {

@@ -931,7 +931,19 @@ export const HomeScreen: React.FC = () => {
             </View>
 
             {/* Campus Cards List with Real Photography & Bi-Directional Highlight */}
-            <View style={[styles.campusCardsCol, (isMobile || isTablet) && { width: '100%', minWidth: 0 }]}>
+            <View
+              style={[
+                styles.campusCardsCol,
+                !(isMobile || isTablet) && { height: 440, maxHeight: 440 },
+                (isMobile || isTablet) && { width: '100%', minWidth: 0, maxHeight: 440 }
+              ]}
+            >
+              <ScrollView
+                nestedScrollEnabled
+                showsVerticalScrollIndicator
+                style={{ flex: 1 }}
+                contentContainerStyle={{ gap: 12, paddingRight: 6 }}
+              >
               {filteredCampuses.length > 0 ? (
                 filteredCampuses.map((campus) => {
                   const isSelected = activePin === campus.id;
@@ -983,6 +995,7 @@ export const HomeScreen: React.FC = () => {
                   </Text>
                 </View>
               )}
+              </ScrollView>
             </View>
           </View>
             </>

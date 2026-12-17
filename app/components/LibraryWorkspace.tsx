@@ -12,6 +12,7 @@ import {
 import api from '../services/api';
 import { borderRadius, spacing, shadows } from '../theme/theme';
 import { AnimatedHoverCard, AnimatedButton } from './AnimatedUI';
+import { DateInput } from './DateInput';
 
 interface LibraryWorkspaceProps {
   mode: 'admin' | 'member';
@@ -265,23 +266,40 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
           <AnimatedHoverCard style={styles.card}>
             <Text style={styles.cardTitle}>{editingBookId ? 'Edit Library Book' : 'Add New Book to Catalog'}</Text>
             <View style={styles.formGrid}>
-              <TextInput
-                style={styles.input}
-                placeholder="ISBN (e.g. 978-0134685991)"
-                value={isbn}
-                onChangeText={setIsbn}
-                editable={!editingBookId}
-              />
-              <TextInput style={styles.input} placeholder="Book Title" value={title} onChangeText={setTitle} />
-              <TextInput style={styles.input} placeholder="Author Name" value={author} onChangeText={setAuthor} />
-              <TextInput style={styles.input} placeholder="Category (STEM, Literature...)" value={category} onChangeText={setCategory} />
-              <TextInput
-                style={styles.input}
-                placeholder="Total Copies"
-                value={totalCopies}
-                onChangeText={setTotalCopies}
-                keyboardType="numeric"
-              />
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>ISBN <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 978-0134685991"
+                  placeholderTextColor="#94A3B8"
+                  value={isbn}
+                  onChangeText={setIsbn}
+                  editable={!editingBookId}
+                />
+              </View>
+              <View style={{ flex: 1, minWidth: 180 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Book Title <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} placeholder="e.g. Effective Java" placeholderTextColor="#94A3B8" value={title} onChangeText={setTitle} />
+              </View>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Author Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} placeholder="e.g. Joshua Bloch" placeholderTextColor="#94A3B8" value={author} onChangeText={setAuthor} />
+              </View>
+              <View style={{ flex: 1, minWidth: 150 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Category</Text>
+                <TextInput style={styles.input} placeholder="e.g. STEM, Literature" placeholderTextColor="#94A3B8" value={category} onChangeText={setCategory} />
+              </View>
+              <View style={{ width: 120 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Total Copies <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. 5"
+                  placeholderTextColor="#94A3B8"
+                  value={totalCopies}
+                  onChangeText={setTotalCopies}
+                  keyboardType="numeric"
+                />
+              </View>
             </View>
             <View style={styles.rowActions}>
               <AnimatedButton style={styles.primaryBtn} onPress={handleSaveBook}>
@@ -305,13 +323,17 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
           </AnimatedHoverCard>
 
           <AnimatedHoverCard style={styles.card}>
-            <View style={styles.searchRow}>
-              <TextInput
-                style={[styles.input, { flex: 1, marginBottom: 0 }]}
-                placeholder="Search by Title, Author, ISBN, or Accession Code..."
-                value={search}
-                onChangeText={setSearch}
-              />
+            <View style={[styles.searchRow, { alignItems: 'flex-end' }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Search Books</Text>
+                <TextInput
+                  style={[styles.input, { marginBottom: 0 }]}
+                  placeholder="e.g. Physics, HC Verma, or LIB-BLR-0001"
+                  placeholderTextColor="#94A3B8"
+                  value={search}
+                  onChangeText={setSearch}
+                />
+              </View>
               <AnimatedButton style={styles.primaryBtn} onPress={() => loadData(search, categoryFilter)}>
                 <Text style={styles.primaryBtnText}>Search</Text>
               </AnimatedButton>
@@ -354,23 +376,31 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
           <AnimatedHoverCard style={styles.card}>
             <Text style={styles.cardTitle}>Quick Issue Book</Text>
             <View style={styles.formGrid}>
-              <TextInput
-                style={styles.input}
-                placeholder="Accession Code (e.g. LIB-BLR-0001)"
-                value={issueAccession}
-                onChangeText={setIssueAccession}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Borrower Email (e.g. student1.blr@skanda.edu.in)"
-                value={issueEmail}
-                onChangeText={setIssueEmail}
-              />
-              <TextInput
-                style={styles.input}
-                placeholder="Due Date YYYY-MM-DD (optional, default +14d)"
+              <View style={{ flex: 1, minWidth: 180 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Accession Code <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. LIB-BLR-0001"
+                  placeholderTextColor="#94A3B8"
+                  value={issueAccession}
+                  onChangeText={setIssueAccession}
+                />
+              </View>
+              <View style={{ flex: 1, minWidth: 180 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Borrower Email *</Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. student1.blr@skanda.edu.in"
+                  placeholderTextColor="#94A3B8"
+                  value={issueEmail}
+                  onChangeText={setIssueEmail}
+                />
+              </View>
+              <DateInput
+                label="Due Date (Optional, default +14d)"
                 value={issueDueDate}
                 onChangeText={setIssueDueDate}
+                containerStyle={{ width: 200 }}
               />
             </View>
             <AnimatedButton style={styles.primaryBtn} onPress={handleIssueBook}>
@@ -542,13 +572,17 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
           {/* Searchable Catalog */}
           <AnimatedHoverCard style={styles.card}>
             <Text style={styles.cardTitle}>Search Branch Library Catalog</Text>
-            <View style={styles.searchRow}>
-              <TextInput
-                style={[styles.input, { flex: 1, marginBottom: 0 }]}
-                placeholder="Search books by title, author, or ISBN..."
-                value={search}
-                onChangeText={setSearch}
-              />
+            <View style={[styles.searchRow, { alignItems: 'flex-end' }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Search Catalog</Text>
+                <TextInput
+                  style={[styles.input, { marginBottom: 0 }]}
+                  placeholder="e.g. Organic Chemistry or 978-..."
+                  placeholderTextColor="#94A3B8"
+                  value={search}
+                  onChangeText={setSearch}
+                />
+              </View>
               <AnimatedButton style={styles.primaryBtn} onPress={() => loadData(search, categoryFilter)}>
                 <Text style={styles.primaryBtnText}>Search</Text>
               </AnimatedButton>

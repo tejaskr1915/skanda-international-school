@@ -262,14 +262,19 @@ export const CatalogueOfferingsPanel: React.FC<{ branchId?: string | null }> = (
               );
             })}
           </View>
-          <View style={s.addRow}>
-            <TextInput
-              style={[s.input, webNoOutline]}
-              placeholder={`Add custom ${activeProg.code === 'UG' || activeProg.code === 'PG' ? 'degree' : 'class'}...`}
-              placeholderTextColor="#94A3B8"
-              value={newCourseName}
-              onChangeText={setNewCourseName}
-            />
+          <View style={[s.addRow, { alignItems: 'flex-end' }]}>
+            <View style={{ flex: 1, minWidth: 200 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>
+                Custom {activeProg.code === 'UG' || activeProg.code === 'PG' ? 'Degree' : 'Class'} Name
+              </Text>
+              <TextInput
+                style={[s.input, webNoOutline]}
+                placeholder={activeProg.code === 'UG' || activeProg.code === 'PG' ? 'e.g. B.Sc Data Science' : 'e.g. Grade 11'}
+                placeholderTextColor="#94A3B8"
+                value={newCourseName}
+                onChangeText={setNewCourseName}
+              />
+            </View>
             <TouchableOpacity
               style={s.addBtn}
               onPress={async () => {
@@ -304,12 +309,24 @@ export const CatalogueOfferingsPanel: React.FC<{ branchId?: string | null }> = (
             </TouchableOpacity>
           </View>
           <View style={s.addRow}>
-            <TextInput style={[s.input, webNoOutline]} placeholder="Eligible Entry Years (e.g. Year 2 / Sem 3)" placeholderTextColor="#94A3B8" value={lateralYearsInput} onChangeText={setLateralYearsInput} />
-            <TextInput style={[s.input, webNoOutline]} placeholder="Eligible Qualifications (e.g. Diploma)" placeholderTextColor="#94A3B8" value={lateralQualsInput} onChangeText={setLateralQualsInput} />
+            <View style={{ flex: 1, minWidth: 200 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Eligible Entry Years</Text>
+              <TextInput style={[s.input, webNoOutline]} placeholder="e.g. Year 2 / Sem 3" placeholderTextColor="#94A3B8" value={lateralYearsInput} onChangeText={setLateralYearsInput} />
+            </View>
+            <View style={{ flex: 1, minWidth: 200 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Eligible Qualifications</Text>
+              <TextInput style={[s.input, webNoOutline]} placeholder="e.g. Diploma" placeholderTextColor="#94A3B8" value={lateralQualsInput} onChangeText={setLateralQualsInput} />
+            </View>
           </View>
-          <View style={s.addRow}>
-            <TextInput style={[s.input, webNoOutline]} placeholder="Custom Syllabus PDF URL (optional)" placeholderTextColor="#94A3B8" value={syllabusUrlInput} onChangeText={setSyllabusUrlInput} />
-            <TextInput style={[s.input, webNoOutline]} placeholder="Custom Textbook List URL (optional)" placeholderTextColor="#94A3B8" value={textbookUrlInput} onChangeText={setTextbookUrlInput} />
+          <View style={[s.addRow, { alignItems: 'flex-end' }]}>
+            <View style={{ flex: 1, minWidth: 200 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Custom Syllabus PDF URL (Optional)</Text>
+              <TextInput style={[s.input, webNoOutline]} placeholder="e.g. https://skanda.edu.in/syllabus.pdf" placeholderTextColor="#94A3B8" value={syllabusUrlInput} onChangeText={setSyllabusUrlInput} />
+            </View>
+            <View style={{ flex: 1, minWidth: 200 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Custom Textbook List URL (Optional)</Text>
+              <TextInput style={[s.input, webNoOutline]} placeholder="e.g. https://skanda.edu.in/books.pdf" placeholderTextColor="#94A3B8" value={textbookUrlInput} onChangeText={setTextbookUrlInput} />
+            </View>
             <TouchableOpacity style={s.addBtn} onPress={handleSaveDocsUrls}>
               <Text style={s.addBtnText}>Save Links</Text>
             </TouchableOpacity>
@@ -334,14 +351,17 @@ export const CatalogueOfferingsPanel: React.FC<{ branchId?: string | null }> = (
               </TouchableOpacity>
             ))}
           </View>
-          <View style={s.addRow}>
-            <TextInput
-              style={[s.input, webNoOutline]}
-              placeholder="Add custom subject..."
-              placeholderTextColor="#94A3B8"
-              value={newSubjectName}
-              onChangeText={setNewSubjectName}
-            />
+          <View style={[s.addRow, { alignItems: 'flex-end' }]}>
+            <View style={{ flex: 1, minWidth: 180 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Custom Subject Name</Text>
+              <TextInput
+                style={[s.input, webNoOutline]}
+                placeholder="e.g. Artificial Intelligence"
+                placeholderTextColor="#94A3B8"
+                value={newSubjectName}
+                onChangeText={setNewSubjectName}
+              />
+            </View>
             {(['CORE', 'SECOND_LANGUAGE', 'ADDITIONAL'] as const).map((r) => (
               <TouchableOpacity
                 key={r}
@@ -359,14 +379,17 @@ export const CatalogueOfferingsPanel: React.FC<{ branchId?: string | null }> = (
       )}
 
       {/* 5. Custom Board / University & Streams */}
-      <View style={s.addRow}>
-        <TextInput
-          style={[s.input, webNoOutline]}
-          placeholder="Add State Board / University (e.g. Anna University)..."
-          placeholderTextColor="#94A3B8"
-          value={newBoardName}
-          onChangeText={setNewBoardName}
-        />
+      <View style={[s.addRow, { alignItems: 'flex-end' }]}>
+        <View style={{ flex: 1, minWidth: 200 }}>
+          <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Add State Board / University</Text>
+          <TextInput
+            style={[s.input, webNoOutline]}
+            placeholder="e.g. Anna University"
+            placeholderTextColor="#94A3B8"
+            value={newBoardName}
+            onChangeText={setNewBoardName}
+          />
+        </View>
         <TouchableOpacity
           style={s.addBtn}
           onPress={async () => {
@@ -386,13 +409,16 @@ export const CatalogueOfferingsPanel: React.FC<{ branchId?: string | null }> = (
 
         {activeProg && (activeProg.supportsStreams || activeProg.supportsSpecializations) && (
           <>
-            <TextInput
-              style={[s.input, webNoOutline]}
-              placeholder="Add Stream / Specialization..."
-              placeholderTextColor="#94A3B8"
-              value={newStreamName}
-              onChangeText={setNewStreamName}
-            />
+            <View style={{ flex: 1, minWidth: 200 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Add Stream / Specialization</Text>
+              <TextInput
+                style={[s.input, webNoOutline]}
+                placeholder="e.g. Data Science"
+                placeholderTextColor="#94A3B8"
+                value={newStreamName}
+                onChangeText={setNewStreamName}
+              />
+            </View>
             <TouchableOpacity
               style={s.addBtn}
               onPress={async () => {

@@ -18,6 +18,7 @@ import { AnimatedHoverCard, AnimatedButton } from '../components/AnimatedUI';
 import { PortalChrome, SidebarItem } from '../components/PortalChrome';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { SuperAdminWizardModal } from '../components/SuperAdminWizardModal';
+import { HoverCard } from '../components/HoverCard';
 import { EditBranchWorkspaceModal } from '../components/EditBranchWorkspaceModal';
 import { BranchDetailWorkspace } from '../components/BranchDetailWorkspace';
 import { GlobalSettingsPanel, AuditAnalyticsPanel } from '../components/SuperAdminGovernancePanels';
@@ -509,26 +510,44 @@ export const SuperAdminScreen: React.FC<{
           <View style={styles.contentWrap}>
             {/* Top KPI Row (4 Cards) */}
             <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
-              <View style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}>
+              <HoverCard
+                style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}
+                onPress={() => {
+                  setSuperTab('Branches');
+                  navigateTo('/super-admin/branches');
+                }}
+              >
                 <Text style={styles.cardMeta}>Total Campuses / Branches</Text>
                 <Text style={{ fontSize: 24, fontWeight: '900', color: colors.brandDark }}>{branches.length}</Text>
-              </View>
-              <View style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}>
+              </HoverCard>
+              <HoverCard style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}>
                 <Text style={styles.cardMeta}>Total Enrolled Students (All)</Text>
                 <Text style={{ fontSize: 24, fontWeight: '900', color: colors.brandPrimary }}>
                   {branches.reduce((acc, b) => acc + (b._count?.students || 0), 0)}
                 </Text>
-              </View>
-              <View style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}>
+              </HoverCard>
+              <HoverCard
+                style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}
+                onPress={() => {
+                  setSuperTab('AdminAccounts');
+                  navigateTo('/super-admin/admins');
+                }}
+              >
                 <Text style={styles.cardMeta}>Total Branch Admins & Staff</Text>
                 <Text style={{ fontSize: 24, fontWeight: '900', color: colors.brandDark }}>
                   {branches.reduce((acc, b) => acc + (b._count?.users || 0), 0)}
                 </Text>
-              </View>
-              <View style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}>
+              </HoverCard>
+              <HoverCard
+                style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}
+                onPress={() => {
+                  setSuperTab('AuditLogs');
+                  navigateTo('/super-admin/audit-logs');
+                }}
+              >
                 <Text style={styles.cardMeta}>Global Governance Alerts</Text>
                 <Text style={{ fontSize: 24, fontWeight: '900', color: '#15803D' }}>0 Critical</Text>
-              </View>
+              </HoverCard>
             </View>
 
             {/* Cross-Branch Comparative Performance Table */}

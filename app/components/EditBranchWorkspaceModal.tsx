@@ -15,6 +15,19 @@ import { api } from '../services/api';
 import { PasswordInput } from './PasswordInput';
 import { KarnatakaCityPicker } from './KarnatakaCityPicker';
 import { createPeriodRowId, getNextBellPeriod } from '../utils/bellSchedule';
+import { DateInput } from './DateInput';
+import { BellScheduleEditor } from './BellScheduleEditor';
+import { INDIA_STATES_AND_UTS, getCitiesForState } from '../constants/indiaStatesCities';
+import {
+  BOARD_DEFINITIONS,
+  getBoardsForInstitutionType,
+  getEligibleGradesForBoardConfigs,
+  getGradesForBoardCode,
+  normalizeBoardCode,
+  validateAcademicTerms,
+  validateConsecutiveAcademicYear,
+  AcademicTermInput
+} from '../constants/branchRules';
 
 type InstitutionType = 'SCHOOL' | 'PU_COLLEGE' | 'DEGREE_COLLEGE' | 'MULTI_LEVEL';
 type AdmissionStatusType = 'OPEN' | 'CLOSED';
@@ -197,6 +210,10 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
 
   const [city, setCity] = useState('');
   const [stateName, setStateName] = useState('Karnataka');
+  const [stateSearch, setStateSearch] = useState('');
+  const [showStateDropdown, setShowStateDropdown] = useState(false);
+  const [citySearch, setCitySearch] = useState('');
+  const [showCityDropdown, setShowCityDropdown] = useState(false);
   const [pincode, setPincode] = useState('');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
@@ -210,23 +227,31 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
   // Tab 2: Boards, Courses & Grade-by-Grade Academic Structure
   const [boards, setBoards] = useState<string[]>(['CBSE']);
   const [boardLicences, setBoardLicences] = useState<Record<string, string>>({});
+  const [boardRanges, setBoardRanges] = useState<Record<string, { fromGrade: string; toGrade: string }>>({
+    CBSE: { fromGrade: 'Nursery', toGrade: 'Grade 12' }
+  });
   const [customGrade, setCustomGrade] = useState('');
   const [customGradeHint, setCustomGradeHint] = useState('');
   const [gradeRows, setGradeRows] = useState<GradeConfigRow[]>([]);
 
-  // Defaults bar for Grade Table
-  const [defSections, setDefSections] = useState('A, B, C');
-  const [defIntake, setDefIntake] = useState('40');
-  const [defMedium, setDefMedium] = useState('English');
-  const [defTuition, setDefTuition] = useState('65000');
-  const [defAdmission, setDefAdmission] = useState('15000');
-  const [defTransport, setDefTransport] = useState('18000');
-  const [defLibrary, setDefLibrary] = useState('4000');
+  // Defaults bar for Grade Table (blank by default)
+  const [defSections, setDefSections] = useState('');
+  const [defIntake, setDefIntake] = useState('');
+  const [defMedium, setDefMedium] = useState('');
+  const [defTuition, setDefTuition] = useState('');
+  const [defAdmission, setDefAdmission] = useState('');
+  const [defTransport, setDefTransport] = useState('');
+  const [defLibrary, setDefLibrary] = useState('');
+  const [hydratingBranch, setHydratingBranch] = useState(false);
 
   // Calendar & Bell Schedule
   const [workingDays, setWorkingDays] = useState<'MON_FRI' | 'MON_SAT'>('MON_SAT');
-  const [term1Dates, setTerm1Dates] = useState('Jun 2026 – Oct 2026');
-  const [term2Dates, setTerm2Dates] = useState('Nov 2026 – Mar 2027');
+  const [termStructure, setTermStructure] = useState<'2_TERMS' | '3_TERMS'>('2_TERMS');
+  const [terms, setTerms] = useState<AcademicTermInput[]>([
+    { label: 'Term 1', startDate: '2026-06-01', endDate: '2026-10-15' },
+    { label: 'Term 2', startDate: '2026-11-01', endDate: '2027-03-31' },
+    { label: 'Term 3', startDate: '', endDate: '' }
+  ]);
   const [bellSchedule, setBellSchedule] = useState<BellPeriod[]>([
     { id: 'eb_p1', label: 'Period 1', time: '09:00 AM - 09:45 AM' },
     { id: 'eb_p2', label: 'Period 2', time: '09:45 AM - 10:30 AM' },
@@ -254,82 +279,98 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
   const [provisioningAdmin, setProvisioningAdmin] = useState(false);
   const [adminNotice, setAdminNotice] = useState<{ ok: boolean; text: string } | null>(null);
 
-  useEffect(() => {
-    if (!visible || !branch) return;
-    setActiveTab('IDENTITY');
-    setErrorMsg(null);
-    setSuccessMsg(null);
-    setAdminNotice(null);
-
-    setName(branch.name || '');
-    setCode(branch.code || '');
+  const hydrateFromBranchRecord = (bRec: any) => {
+    setName(bRec.name || '');
+    setCode(bRec.code || '');
     const instType: InstitutionType =
-      branch.institutionType ||
-      (branch.institutionMode === 'COLLEGE'
+      bRec.institutionType ||
+      (bRec.institutionMode === 'COLLEGE'
         ? 'DEGREE_COLLEGE'
-        : branch.institutionMode === 'BOTH'
+        : bRec.institutionMode === 'BOTH'
           ? 'MULTI_LEVEL'
           : 'SCHOOL');
     setInstitutionType(instType);
-    setAffiliationNo(branch.affiliationNo || '');
-    setIsActive(branch.isActive !== false);
+    setAffiliationNo(bRec.affiliationNo || '');
+    setIsActive(bRec.isActive !== false);
 
-    setPrincipalName(branch.principalName || '');
-    setPrincipalDesignation(branch.principalDesignation || '');
-    setPrincipalEmail(branch.principalEmail || '');
-    setPrincipalPhone(branch.principalPhone || '');
+    setPrincipalName(bRec.principalName || '');
+    setPrincipalDesignation(bRec.principalDesignation || '');
+    setPrincipalEmail(bRec.principalEmail || '');
+    setPrincipalPhone(bRec.principalPhone || '');
 
-    setCity(branch.city || '');
-    setStateName(branch.state || 'Karnataka');
-    setPincode(branch.pincode || '');
-    setAddress(branch.address || '');
-    setPhone(branch.phone || '');
-    setEmail(branch.email || '');
+    setCity(bRec.city || '');
+    setStateName(bRec.state || 'Karnataka');
+    setPincode(bRec.pincode || '');
+    setAddress(bRec.address || '');
+    setPhone(bRec.phone || '');
+    setEmail(bRec.email || '');
 
-    setStartTime(to12HourIst(branch.startTime || '08:30 AM', '08:30 AM'));
-    setEndTime(to12HourIst(branch.endTime || '03:30 PM', '03:30 PM'));
-    setActiveAcademicYear(branch.activeAcademicYear || '2026-2027');
-    const rawAdm = String(branch.admissionStatus || 'OPEN').toUpperCase();
+    setStartTime(to12HourIst(bRec.startTime || '08:30 AM', '08:30 AM'));
+    setEndTime(to12HourIst(bRec.endTime || '03:30 PM', '03:30 PM'));
+    setActiveAcademicYear(bRec.activeAcademicYear || '2026-2027');
+    const rawAdm = String(bRec.admissionStatus || 'OPEN').toUpperCase();
     setAdmissionStatus(rawAdm === 'CLOSED' ? 'CLOSED' : 'OPEN');
 
-    const ac = (branch.academicConfig && typeof branch.academicConfig === 'object' ? branch.academicConfig : {}) as any;
-    const rawBoards = Array.isArray(ac.boards) && ac.boards.length > 0 ? ac.boards : ['CBSE'];
+    const ac = (bRec.academicConfig && typeof bRec.academicConfig === 'object' ? bRec.academicConfig : {}) as any;
+    const rawBoards =
+      Array.isArray(bRec.boardsJson) && bRec.boardsJson.length > 0
+        ? bRec.boardsJson
+        : Array.isArray(ac.boards) && ac.boards.length > 0
+          ? ac.boards
+          : ['CBSE'];
     const nextBoardCodes: string[] = [];
     const nextLicences: Record<string, string> = {};
+    const nextRanges: Record<string, { fromGrade: string; toGrade: string }> = {};
     rawBoards.forEach((b: any) => {
       if (typeof b === 'string') {
-        const found = PREDEFINED_BOARDS.find(
-          (pb) => pb.code.toLowerCase() === b.toLowerCase() || pb.name.toLowerCase() === b.toLowerCase()
-        );
-        const key = found ? found.code : b;
+        const key = normalizeBoardCode(b);
         if (!nextBoardCodes.includes(key)) nextBoardCodes.push(key);
+        const maxG = getGradesForBoardCode(key);
+        if (maxG.length > 0) nextRanges[key] = { fromGrade: maxG[0], toGrade: maxG[maxG.length - 1] };
       } else if (b && typeof b === 'object') {
         const rawCode = String(b.code || b.name || '').trim();
-        const found = PREDEFINED_BOARDS.find(
-          (pb) => pb.code.toLowerCase() === rawCode.toLowerCase() || pb.name.toLowerCase() === String(b.name || '').toLowerCase()
-        );
-        const key = found ? found.code : rawCode;
+        const key = normalizeBoardCode(rawCode);
         if (key && !nextBoardCodes.includes(key)) nextBoardCodes.push(key);
         if (key && b.licenceNumber) nextLicences[key] = String(b.licenceNumber);
+        const maxG = getGradesForBoardCode(key);
+        if (key && maxG.length > 0) {
+          nextRanges[key] = {
+            fromGrade: b.fromGrade && maxG.includes(b.fromGrade) ? b.fromGrade : maxG[0],
+            toGrade: b.toGrade && maxG.includes(b.toGrade) ? b.toGrade : maxG[maxG.length - 1]
+          };
+        }
       }
     });
-    if (Array.isArray(branch.syllabi)) {
-      branch.syllabi.forEach((s: any) => {
-        const found = PREDEFINED_BOARDS.find(
-          (pb) => pb.code.toLowerCase() === String(s.code || '').toLowerCase() || pb.name.toLowerCase() === String(s.name || '').toLowerCase()
-        );
-        const key = found ? found.code : String(s.code || s.name || '');
+    if (Array.isArray(bRec.syllabi)) {
+      bRec.syllabi.forEach((s: any) => {
+        const key = normalizeBoardCode(String(s.code || s.name || ''));
         if (key && s.licenceNumber && !nextLicences[key]) nextLicences[key] = String(s.licenceNumber);
       });
     }
     setBoards(nextBoardCodes.length > 0 ? nextBoardCodes : ['CBSE']);
     setBoardLicences(nextLicences);
+    setBoardRanges(nextRanges);
     setWorkingDays(ac.workingDays === 'MON_FRI' ? 'MON_FRI' : 'MON_SAT');
-    setTerm1Dates(ac.termDates?.term1 || 'Jun 2026 – Oct 2026');
-    setTerm2Dates(ac.termDates?.term2 || 'Nov 2026 – Mar 2027');
-    if (Array.isArray(ac.bellSchedule) && ac.bellSchedule.length > 0) {
+    const resolvedTermStruct = bRec.termStructure === '3_TERMS' || ac.termStructure === '3_TERMS' ? '3_TERMS' : '2_TERMS';
+    setTermStructure(resolvedTermStruct);
+    const rawTerms = Array.isArray(bRec.termsJson) && bRec.termsJson.length > 0 ? bRec.termsJson : ac.terms;
+    if (Array.isArray(rawTerms) && rawTerms.length > 0) {
+      setTerms([
+        { label: 'Term 1', startDate: rawTerms[0]?.startDate || '', endDate: rawTerms[0]?.endDate || '' },
+        { label: 'Term 2', startDate: rawTerms[1]?.startDate || '', endDate: rawTerms[1]?.endDate || '' },
+        { label: 'Term 3', startDate: rawTerms[2]?.startDate || '', endDate: rawTerms[2]?.endDate || '' },
+      ]);
+    } else {
+      setTerms([
+        { label: 'Term 1', startDate: ac.termDates?.term1Start || '2026-06-01', endDate: ac.termDates?.term1End || '2026-10-15' },
+        { label: 'Term 2', startDate: ac.termDates?.term2Start || '2026-11-01', endDate: ac.termDates?.term2End || '2027-03-31' },
+        { label: 'Term 3', startDate: '', endDate: '' },
+      ]);
+    }
+    const rawBell = Array.isArray(bRec.bellScheduleJson) && bRec.bellScheduleJson.length > 0 ? bRec.bellScheduleJson : ac.bellSchedule;
+    if (Array.isArray(rawBell) && rawBell.length > 0) {
       setBellSchedule(
-        ac.bellSchedule.map((p: any, idx: number) => ({
+        rawBell.map((p: any, idx: number) => ({
           id: p.id || `eb_hyd_${idx}_${createPeriodRowId()}`,
           label: p.label ?? p.period ?? `Period ${idx + 1}`,
           time: p.time || '09:00 AM - 09:45 AM',
@@ -344,46 +385,79 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
           category: g.category === 'COLLEGE' ? 'COLLEGE' : 'SCHOOL',
           sectionsText: Array.isArray(g.sections) ? g.sections.join(', ') : String(g.sectionsText || 'A, B'),
           maxIntake: String(g.maxIntake ?? 40),
-          medium: String(g.medium || branch.mediumOfInstruction || 'English'),
-          tuitionFee: String(g.tuitionFee ?? 65000),
-          admissionFee: String(g.admissionFee ?? 15000),
-          transportFee: String(g.transportFee ?? 18000),
-          libraryFee: String(g.libraryFee ?? 4000),
+          medium: String(g.medium || bRec.mediumOfInstruction || 'English'),
+          tuitionFee: g.tuitionFee === '' || g.tuitionFee === undefined || g.tuitionFee === null ? '' : String(g.tuitionFee),
+          admissionFee: g.admissionFee === '' || g.admissionFee === undefined || g.admissionFee === null ? '' : String(g.admissionFee),
+          transportFee: g.transportFee === '' || g.transportFee === undefined || g.transportFee === null ? '' : String(g.transportFee),
+          libraryFee: g.libraryFee === '' || g.libraryFee === undefined || g.libraryFee === null ? '' : String(g.libraryFee),
         }))
       );
+    } else if (Array.isArray(bRec.gradesOrCourses) && bRec.gradesOrCourses.length > 0) {
+      const feeByGrade = new Map((bRec.feeStructures || []).map((f: any) => [f.gradeOrCourse, f]));
+      setGradeRows(
+        bRec.gradesOrCourses.map((g: any) => {
+          const fee: any = feeByGrade.get(g.name) || {};
+          return {
+            gradeName: String(g.name || ''),
+            category: g.institutionType === 'COLLEGE' ? 'COLLEGE' : 'SCHOOL',
+            sectionsText: Array.isArray(g.sections) ? g.sections.join(', ') : 'A, B',
+            maxIntake: String(g.seatCapacity ?? 40),
+            medium: String(bRec.mediumOfInstruction || 'English'),
+            tuitionFee: fee.tuitionFee !== undefined ? String(fee.tuitionFee) : '',
+            admissionFee: fee.admissionFee !== undefined ? String(fee.admissionFee) : '',
+            transportFee: fee.transportFee !== undefined ? String(fee.transportFee) : '',
+            libraryFee: fee.libraryFee !== undefined ? String(fee.libraryFee) : '',
+          };
+        })
+      );
     } else {
-      setGradeRows([
-        {
-          gradeName: instType === 'PU_COLLEGE' ? '1st PUC Science' : instType === 'DEGREE_COLLEGE' ? 'B.Tech CSE' : 'Grade 1',
-          category: instType === 'PU_COLLEGE' || instType === 'DEGREE_COLLEGE' ? 'COLLEGE' : 'SCHOOL',
-          sectionsText: 'A, B',
-          maxIntake: '40',
-          medium: branch.mediumOfInstruction || 'English',
-          tuitionFee: '65000',
-          admissionFee: '15000',
-          transportFee: '18000',
-          libraryFee: '4000',
-        },
-      ]);
+      setGradeRows([]);
     }
 
-    const oc = (branch.operationalConfig && typeof branch.operationalConfig === 'object'
-      ? branch.operationalConfig
+    const oc = (bRec.operationalConfig && typeof bRec.operationalConfig === 'object'
+      ? bRec.operationalConfig
       : {}) as any;
-    setReceiptPrefix(oc.receiptPrefix || `${branch.code || 'SKD'}-2026-`);
+    setReceiptPrefix(oc.receiptPrefix || `${bRec.code || 'SKD'}-2026-`);
     setInstallmentSchedule(oc.installmentSchedule || 'TERM_WISE');
     setLateFeeRule(oc.lateFeeRule || '₹100/day after 10th of due month');
     setAttendanceMode(oc.attendanceMode || 'DAILY');
     setGradingScale(oc.gradingScale || 'CBSE_CGPA');
-    setExamHallTicketRules(oc.examHallTicketRules || 'Minimum 75% attendance & zero pending fee dues');
-    setWhatsappBranchTag(oc.whatsappBranchTag || branch.code || '');
-    setEmailTemplateDefaults(oc.emailTemplateDefaults || 'Warm regards, Admissions & Registrar Office');
+    setExamHallTicketRules(bRec.examHallTicketRules || oc.examHallTicketRules || 'Minimum 75% attendance & zero pending fee dues');
+    setWhatsappBranchTag(bRec.whatsappBranchTag || oc.whatsappBranchTag || bRec.code || '');
+    setEmailTemplateDefaults(bRec.defaultEmailSignature || oc.emailTemplateDefaults || 'Warm regards, Admissions & Registrar Office');
     setFacilities(
-      Array.isArray(branch.facilities) && branch.facilities.length > 0
-        ? branch.facilities
+      Array.isArray(bRec.facilities) && bRec.facilities.length > 0
+        ? bRec.facilities
         : ['Smart Classrooms', 'Science & AI Labs', 'Digital Library']
     );
-  }, [visible, branch]);
+  };
+
+  useEffect(() => {
+    if (!visible || !branch?.id) return;
+    let active = true;
+    setActiveTab('IDENTITY');
+    setErrorMsg(null);
+    setSuccessMsg(null);
+    setAdminNotice(null);
+    setHydratingBranch(true);
+    hydrateFromBranchRecord(branch);
+
+    api
+      .getBranchById(branch.id)
+      .then((res) => {
+        if (!active) return;
+        if (res?.branch) {
+          hydrateFromBranchRecord(res.branch);
+        }
+      })
+      .catch(() => {})
+      .finally(() => {
+        if (active) setHydratingBranch(false);
+      });
+    return () => {
+      active = false;
+    };
+  }, [visible, branch?.id]);
 
   const codeValid = useMemo(() => /^[A-Z0-9-]+$/.test(code.trim()) && code.trim().length >= 2, [code]);
 
@@ -463,6 +537,33 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
   };
 
   const applyDefaultsToAllGrades = () => {
+    const secs = defSections.split(',').map((s) => s.trim()).filter(Boolean);
+    const intakeNum = Number(defIntake);
+    const tFee = defTuition.trim() === '' ? NaN : Number(defTuition);
+    const aFee = defAdmission.trim() === '' ? NaN : Number(defAdmission);
+    const trFee = defTransport.trim() === '' ? 0 : Number(defTransport);
+    const lFee = defLibrary.trim() === '' ? 0 : Number(defLibrary);
+    if (secs.length === 0) {
+      setErrorMsg('Bulk Defaults: Sections cannot be empty.');
+      return;
+    }
+    if (!Number.isInteger(intakeNum) || intakeNum < 1 || intakeNum > 500) {
+      setErrorMsg('Bulk Defaults: Max Intake must be a whole number between 1 and 500.');
+      return;
+    }
+    if (!defMedium.trim()) {
+      setErrorMsg('Bulk Defaults: Medium of instruction is required.');
+      return;
+    }
+    if (Number.isNaN(tFee) || tFee <= 0) {
+      setErrorMsg('Bulk Defaults: Tuition Fee (₹) is required and must be greater than 0.');
+      return;
+    }
+    if (Number.isNaN(aFee) || aFee < 0 || Number.isNaN(trFee) || trFee < 0 || Number.isNaN(lFee) || lFee < 0) {
+      setErrorMsg('Bulk Defaults: Admission, Transport, and Library fees must be non-negative numbers.');
+      return;
+    }
+    setErrorMsg(null);
     setGradeRows((prev) =>
       prev.map((r) => ({
         ...r,
@@ -500,8 +601,8 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
       setAdminNotice({ ok: false, text: '10-Digit Phone must be exactly 10 digits.' });
       return;
     }
-    if (!adminPassword || adminPassword.length < 6) {
-      setAdminNotice({ ok: false, text: 'Temporary Password must be at least 6 characters.' });
+    if (!adminPassword || adminPassword.length < 8) {
+      setAdminNotice({ ok: false, text: 'Temporary Password must be at least 8 characters.' });
       return;
     }
     if (adminPassword !== adminConfirmPassword) {
@@ -538,8 +639,24 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
 
   const handleSaveAll = async () => {
     if (!branch?.id || saving) return;
-    if (name.trim().length < 3 || !codeValid || !city.trim()) {
-      setErrorMsg('Branch Name (min 3 chars), valid uppercase Branch Code, and City are required.');
+    if (name.trim().length < 2 || !codeValid || !stateName.trim() || !city.trim()) {
+      setErrorMsg('Branch Name, valid uppercase Branch Code, State, and City are required.');
+      setActiveTab('IDENTITY');
+      return;
+    }
+    const yearErr = validateConsecutiveAcademicYear(activeAcademicYear);
+    if (yearErr) {
+      setErrorMsg(yearErr);
+      setActiveTab('IDENTITY');
+      return;
+    }
+    if (address.trim().length > 500) {
+      setErrorMsg('Full Campus Address must be 500 characters or fewer.');
+      setActiveTab('IDENTITY');
+      return;
+    }
+    if (address.trim() && !pincode.trim()) {
+      setErrorMsg('6-digit Pincode is required when campus address is entered.');
       setActiveTab('IDENTITY');
       return;
     }
@@ -572,7 +689,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
     }
     for (const bCode of boards) {
       if (!String(boardLicences[bCode] || '').trim()) {
-        const meta = PREDEFINED_BOARDS.find((pb) => pb.code === bCode);
+        const meta = BOARD_DEFINITIONS.find((pb) => pb.code === bCode);
         setErrorMsg(`Licence / Affiliation Number is required for ${meta?.name || bCode}.`);
         setActiveTab('ACADEMICS');
         return;
@@ -583,13 +700,23 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
       setActiveTab('ACADEMICS');
       return;
     }
+    const termErr = validateAcademicTerms(termStructure, terms);
+    if (termErr) {
+      setErrorMsg(termErr);
+      setActiveTab('ACADEMICS');
+      return;
+    }
 
     const structuredBoards = boards.map((bCode) => {
-      const meta = PREDEFINED_BOARDS.find((pb) => pb.code === bCode);
+      const meta = BOARD_DEFINITIONS.find((pb) => pb.code === bCode);
+      const maxG = getGradesForBoardCode(bCode);
+      const rng = boardRanges[bCode];
       return {
         code: bCode,
         name: meta?.name || bCode,
-        licenceNumber: String(boardLicences[bCode] || '').trim()
+        licenceNumber: String(boardLicences[bCode] || '').trim(),
+        fromGrade: rng?.fromGrade || maxG[0] || '',
+        toGrade: rng?.toGrade || maxG[maxG.length - 1] || ''
       };
     });
 
@@ -597,6 +724,14 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
     setSuccessMsg(null);
     setSaving(true);
     try {
+      const checkRes = await api.checkBranchCode(code.trim().toUpperCase(), branch.id);
+      if (checkRes && checkRes.available === false) {
+        setErrorMsg(checkRes.message || 'Branch Code is already in use.');
+        setActiveTab('IDENTITY');
+        setSaving(false);
+        return;
+      }
+
       const normalizedGradeConfigs = gradeRows.map((r) => ({
         gradeName: r.gradeName,
         category: r.category,
@@ -618,6 +753,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
         institutionType,
         affiliationNo: affiliationNo.trim() || structuredBoards[0]?.licenceNumber || null,
         isActive,
+        campusActive: isActive,
         setupCompleted: true,
         city: city.trim(),
         state: stateName.trim() || null,
@@ -633,10 +769,15 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
         admissionStatus,
         mediumOfInstruction: defMedium.trim() || 'English',
         facilities,
+        examHallTicketRules: examHallTicketRules.trim(),
+        defaultEmailSignature: emailTemplateDefaults.trim(),
+        whatsappBranchTag: whatsappBranchTag.trim(),
         academicConfig: {
           boards: structuredBoards,
+          selectedGrades: normalizedGradeConfigs.map((g) => g.gradeName),
           workingDays,
-          termDates: { term1: term1Dates.trim(), term2: term2Dates.trim() },
+          termStructure,
+          terms: terms.slice(0, termStructure === '3_TERMS' ? 3 : 2),
           bellSchedule,
           gradeConfigs: normalizedGradeConfigs,
         },
@@ -808,26 +949,110 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                   <Text style={styles.sectionTitle}>Location, Contact & Timings (IST)</Text>
                   <View style={styles.row3}>
                     <View style={styles.col}>
+                      <Text style={styles.label}>State / UT *</Text>
+                      <Pressable
+                        style={[styles.input, { justifyContent: 'center' }]}
+                        onPress={() => {
+                          setShowStateDropdown((v) => !v);
+                          setShowCityDropdown(false);
+                        }}
+                      >
+                        <Text style={{ fontSize: 13.5, color: stateName ? '#0F172A' : '#94A3B8' }}>
+                          {stateName || 'Select State / UT...'}
+                        </Text>
+                      </Pressable>
+                      {showStateDropdown && (
+                        <View style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, backgroundColor: '#FFFFFF', marginTop: 4, padding: 8 }}>
+                          <TextInput
+                            style={[styles.input, webInputReset, { marginBottom: 6 }]}
+                            placeholder="Search State or UT..."
+                            placeholderTextColor="#94A3B8"
+                            value={stateSearch}
+                            onChangeText={setStateSearch}
+                          />
+                          <ScrollView style={{ maxHeight: 150 }} nestedScrollEnabled>
+                            {INDIA_STATES_AND_UTS.filter((s) =>
+                              s.name.toLowerCase().includes(stateSearch.trim().toLowerCase())
+                            ).map((st) => (
+                              <Pressable
+                                key={st.name}
+                                style={{ paddingHorizontal: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}
+                                onPress={() => {
+                                  setStateName(st.name);
+                                  setCity('');
+                                  setCitySearch('');
+                                  setShowStateDropdown(false);
+                                }}
+                              >
+                                <Text style={{ fontSize: 13, color: '#0F172A', fontWeight: '600' }}>
+                                  {st.name} {st.type === 'UT' ? '(UT)' : ''}
+                                </Text>
+                              </Pressable>
+                            ))}
+                          </ScrollView>
+                        </View>
+                      )}
+                    </View>
+                    <View style={styles.col}>
                       <Text style={styles.label}>City *</Text>
-                      <KarnatakaCityPicker value={city} onChange={setCity} />
+                      <Pressable
+                        disabled={!stateName}
+                        style={[styles.input, { justifyContent: 'center', opacity: stateName ? 1 : 0.6 }]}
+                        onPress={() => {
+                          if (!stateName) return;
+                          setShowCityDropdown((v) => !v);
+                          setShowStateDropdown(false);
+                        }}
+                      >
+                        <Text style={{ fontSize: 13.5, color: city ? '#0F172A' : '#94A3B8' }}>
+                          {!stateName ? 'Select a state first' : city || 'Select City...'}
+                        </Text>
+                      </Pressable>
+                      {showCityDropdown && stateName && (
+                        <View style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, backgroundColor: '#FFFFFF', marginTop: 4, padding: 8 }}>
+                          <TextInput
+                            style={[styles.input, webInputReset, { marginBottom: 6 }]}
+                            placeholder="Search city..."
+                            placeholderTextColor="#94A3B8"
+                            value={citySearch}
+                            onChangeText={setCitySearch}
+                          />
+                          <ScrollView style={{ maxHeight: 150 }} nestedScrollEnabled>
+                            {getCitiesForState(stateName)
+                              .filter((c) => c.toLowerCase().includes(citySearch.trim().toLowerCase()))
+                              .map((cName) => (
+                                <Pressable
+                                  key={cName}
+                                  style={{ paddingHorizontal: 10, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}
+                                  onPress={() => {
+                                    setCity(cName === 'Other' ? '' : cName);
+                                    setShowCityDropdown(false);
+                                  }}
+                                >
+                                  <Text style={{ fontSize: 13, color: '#0F172A', fontWeight: '600' }}>{cName}</Text>
+                                </Pressable>
+                              ))}
+                          </ScrollView>
+                        </View>
+                      )}
                     </View>
                     <View style={styles.col}>
-                      <Text style={styles.label}>State</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={stateName} onChangeText={setStateName} placeholder="Karnataka" placeholderTextColor="#94A3B8" />
-                    </View>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Pincode</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={pincode} onChangeText={(v) => setPincode(v.replace(/\D/g, '').slice(0, 6))} placeholder="560066" placeholderTextColor="#94A3B8" keyboardType="numeric" maxLength={6} />
+                      <Text style={styles.label}>Pincode{address.trim() ? ' *' : ''}</Text>
+                      <TextInput style={[styles.input, webInputReset]} value={pincode} onChangeText={(v) => setPincode(v.replace(/\D/g, '').slice(0, 6))} placeholder="e.g. 560066" placeholderTextColor="#94A3B8" keyboardType="numeric" maxLength={6} />
                     </View>
                   </View>
 
                   <View style={{ marginTop: 10 }}>
-                    <Text style={styles.label}>Full Campus Address</Text>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Text style={styles.label}>Full Campus Address</Text>
+                      <Text style={{ fontSize: 11, color: '#64748B' }}>{address.length}/500</Text>
+                    </View>
                     <TextInput
                       style={[styles.input, styles.textArea, webInputReset]}
                       value={address}
-                      onChangeText={setAddress}
-                      placeholder="Street, Landmark, Locality..."
+                      onChangeText={(v) => setAddress(v.slice(0, 500))}
+                      maxLength={500}
+                      placeholder="e.g. Street, Landmark, Locality"
                       placeholderTextColor="#94A3B8"
                       multiline
                     />
@@ -899,14 +1124,30 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
               <>
                 {/* Boards / Affiliations */}
                 <View style={styles.sectionBox}>
-                  <Text style={styles.sectionTitle}>Boards & Per-Board Licence Numbers *</Text>
+                  <Text style={styles.sectionTitle}>Boards, Licence Numbers & Approved Grade Ranges *</Text>
                   <View style={styles.chipRow}>
-                    {PREDEFINED_BOARDS.map((b) => {
+                    {getBoardsForInstitutionType(institutionType).map((b) => {
                       const active = boards.includes(b.code);
                       return (
                         <Pressable
                           key={b.code}
-                          onPress={() => toggleBoard(b.code)}
+                          onPress={() => {
+                            const isRemoving = boards.includes(b.code);
+                            const nextBoards = isRemoving ? boards.filter((x) => x !== b.code) : [...boards, b.code];
+                            const nextRanges = { ...boardRanges };
+                            if (!isRemoving && !nextRanges[b.code]) {
+                              const maxG = getGradesForBoardCode(b.code);
+                              if (maxG.length > 0) nextRanges[b.code] = { fromGrade: maxG[0], toGrade: maxG[maxG.length - 1] };
+                            }
+                            setBoards(nextBoards);
+                            setBoardRanges(nextRanges);
+                            const elig = getEligibleGradesForBoardConfigs(
+                              nextBoards.map((code) => ({ code, fromGrade: nextRanges[code]?.fromGrade, toGrade: nextRanges[code]?.toGrade })),
+                              institutionType
+                            );
+                            const allowedSet = new Set([...elig.schoolGrades, ...elig.puProgrammes, ...elig.degreeProgrammes]);
+                            setGradeRows((prev) => prev.filter((r) => allowedSet.has(r.gradeName) || (!SCHOOL_GRADES.includes(r.gradeName) && !PU_PROGRAMS.includes(r.gradeName))));
+                          }}
                           style={[styles.pillBtn, active && styles.pillBtnActive]}
                         >
                           <Text style={[styles.pillBtnText, active && styles.pillBtnTextActive]}>
@@ -919,17 +1160,78 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                   {boards.length > 0 && (
                     <View style={{ gap: 8, marginTop: 10 }}>
                       {boards.map((bCode) => {
-                        const meta = PREDEFINED_BOARDS.find((pb) => pb.code === bCode);
+                        const meta = BOARD_DEFINITIONS.find((pb) => pb.code === bCode);
+                        const maxG = meta?.maxGrades || [];
+                        const rng = boardRanges[bCode] || { fromGrade: maxG[0] || '', toGrade: maxG[maxG.length - 1] || '' };
                         return (
-                          <View key={bCode} style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10, gap: 4 }}>
-                            <Text style={styles.label}>{meta?.name || bCode} Licence / Affiliation Number *</Text>
+                          <View key={bCode} style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10, gap: 6 }}>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
+                              <Text style={styles.label}>{meta?.name || bCode} Licence / Affiliation Number *</Text>
+                              {meta?.rangeNote ? <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '600' }}>{meta.rangeNote}</Text> : null}
+                            </View>
                             <TextInput
                               style={[styles.input, webInputReset]}
                               value={boardLicences[bCode] || ''}
                               onChangeText={(v) => setBoardLicences((prev) => ({ ...prev, [bCode]: v }))}
-                              placeholder={`Enter ${bCode} Licence / Affiliation No.`}
+                              placeholder={`e.g., ${bCode}-AFF-2026-001`}
                               placeholderTextColor="#94A3B8"
                             />
+                            {meta && meta.category === 'SCHOOL' && maxG.length > 0 && (
+                              <View style={styles.row2}>
+                                <View style={styles.col}>
+                                  <Text style={styles.label}>From Grade *</Text>
+                                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
+                                    {maxG.map((g) => (
+                                      <Pressable
+                                        key={`eb-from-${bCode}-${g}`}
+                                        onPress={() => {
+                                          const fIdx = maxG.indexOf(g);
+                                          const tIdx = maxG.indexOf(rng.toGrade);
+                                          const updated = { fromGrade: g, toGrade: fIdx > tIdx ? g : rng.toGrade };
+                                          const nextRanges = { ...boardRanges, [bCode]: updated };
+                                          setBoardRanges(nextRanges);
+                                          const elig = getEligibleGradesForBoardConfigs(
+                                            boards.map((c) => ({ code: c, fromGrade: nextRanges[c]?.fromGrade, toGrade: nextRanges[c]?.toGrade })),
+                                            institutionType
+                                          );
+                                          const allowedSet = new Set([...elig.schoolGrades, ...elig.puProgrammes, ...elig.degreeProgrammes]);
+                                          setGradeRows((prev) => prev.filter((r) => allowedSet.has(r.gradeName) || (!SCHOOL_GRADES.includes(r.gradeName) && !PU_PROGRAMS.includes(r.gradeName))));
+                                        }}
+                                        style={[styles.miniChip, rng.fromGrade === g && styles.miniChipActive]}
+                                      >
+                                        <Text style={[styles.miniChipText, rng.fromGrade === g && styles.miniChipTextActive]}>{g}</Text>
+                                      </Pressable>
+                                    ))}
+                                  </ScrollView>
+                                </View>
+                                <View style={styles.col}>
+                                  <Text style={styles.label}>To Grade *</Text>
+                                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
+                                    {maxG.map((g) => (
+                                      <Pressable
+                                        key={`eb-to-${bCode}-${g}`}
+                                        onPress={() => {
+                                          const fIdx = maxG.indexOf(rng.fromGrade);
+                                          const tIdx = maxG.indexOf(g);
+                                          const updated = { fromGrade: fIdx > tIdx ? g : rng.fromGrade, toGrade: g };
+                                          const nextRanges = { ...boardRanges, [bCode]: updated };
+                                          setBoardRanges(nextRanges);
+                                          const elig = getEligibleGradesForBoardConfigs(
+                                            boards.map((c) => ({ code: c, fromGrade: nextRanges[c]?.fromGrade, toGrade: nextRanges[c]?.toGrade })),
+                                            institutionType
+                                          );
+                                          const allowedSet = new Set([...elig.schoolGrades, ...elig.puProgrammes, ...elig.degreeProgrammes]);
+                                          setGradeRows((prev) => prev.filter((r) => allowedSet.has(r.gradeName) || (!SCHOOL_GRADES.includes(r.gradeName) && !PU_PROGRAMS.includes(r.gradeName))));
+                                        }}
+                                        style={[styles.miniChip, rng.toGrade === g && styles.miniChipActive]}
+                                      >
+                                        <Text style={[styles.miniChipText, rng.toGrade === g && styles.miniChipTextActive]}>{g}</Text>
+                                      </Pressable>
+                                    ))}
+                                  </ScrollView>
+                                </View>
+                              </View>
+                            )}
                           </View>
                         );
                       })}
@@ -941,43 +1243,56 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                 <View style={styles.sectionBox}>
                   <Text style={styles.sectionTitle}>Select Classes, Grades & College Programmes</Text>
 
-                  {(institutionType === 'SCHOOL' || institutionType === 'MULTI_LEVEL') && (
-                    <>
-                      <View style={[styles.chipRow, { marginBottom: 10 }]}>
-                        <Pressable
-                          onPress={() => selectGradeRange(SCHOOL_GRADES.slice(0, 13))}
-                          style={styles.quickPresetBtn}
-                        >
-                          <Text style={styles.quickPresetText}>Quick Select: Nursery – Grade 10</Text>
-                        </Pressable>
-                        <Pressable onPress={() => selectGradeRange(SCHOOL_GRADES)} style={styles.quickPresetBtn}>
-                          <Text style={styles.quickPresetText}>Quick Select: Nursery – Grade 12</Text>
-                        </Pressable>
-                        <Pressable
-                          onPress={() => selectGradeRange(SCHOOL_GRADES.slice(3, 13))}
-                          style={styles.quickPresetBtn}
-                        >
-                          <Text style={styles.quickPresetText}>Grade 1 – Grade 10</Text>
-                        </Pressable>
-                      </View>
-
-                      <Text style={styles.subLabel}>School Grades</Text>
-                      <View style={[styles.chipRow, { marginBottom: 12 }]}>
-                        {SCHOOL_GRADES.map((g) => {
-                          const active = gradeRows.some((r) => r.gradeName === g);
-                          return (
+                  {(institutionType === 'SCHOOL' || institutionType === 'MULTI_LEVEL') && (() => {
+                    const elig = getEligibleGradesForBoardConfigs(
+                      boards.map((c) => ({ code: c, fromGrade: boardRanges[c]?.fromGrade, toGrade: boardRanges[c]?.toGrade })),
+                      institutionType
+                    );
+                    const allowedSchool = elig.schoolGrades;
+                    return (
+                      <>
+                        <View style={[styles.chipRow, { marginBottom: 10 }]}>
+                          {allowedSchool.includes('Nursery') && allowedSchool.includes('Grade 10') && (
                             <Pressable
-                              key={g}
-                              onPress={() => toggleGrade(g, 'SCHOOL')}
-                              style={[styles.miniChip, active && styles.miniChipActive]}
+                              onPress={() => selectGradeRange(allowedSchool.filter((g) => g !== 'Grade 11' && g !== 'Grade 12'))}
+                              style={styles.quickPresetBtn}
                             >
-                              <Text style={[styles.miniChipText, active && styles.miniChipTextActive]}>{g}</Text>
+                              <Text style={styles.quickPresetText}>Quick Select: Nursery – Grade 10</Text>
                             </Pressable>
-                          );
-                        })}
-                      </View>
-                    </>
-                  )}
+                          )}
+                          {allowedSchool.length > 0 && (
+                            <Pressable onPress={() => selectGradeRange(allowedSchool)} style={styles.quickPresetBtn}>
+                              <Text style={styles.quickPresetText}>Quick Select: All Eligible Grades</Text>
+                            </Pressable>
+                          )}
+                          {allowedSchool.includes('Grade 1') && (
+                            <Pressable
+                              onPress={() => selectGradeRange(allowedSchool.filter((g) => !['Nursery', 'LKG', 'UKG', 'Grade 11', 'Grade 12'].includes(g)))}
+                              style={styles.quickPresetBtn}
+                            >
+                              <Text style={styles.quickPresetText}>Grade 1 – Grade 10</Text>
+                            </Pressable>
+                          )}
+                        </View>
+
+                        <Text style={styles.subLabel}>School Grades (Bounded by Selected Boards & Ranges)</Text>
+                        <View style={[styles.chipRow, { marginBottom: 12 }]}>
+                          {allowedSchool.map((g) => {
+                            const active = gradeRows.some((r) => r.gradeName === g);
+                            return (
+                              <Pressable
+                                key={g}
+                                onPress={() => toggleGrade(g, 'SCHOOL')}
+                                style={[styles.miniChip, active && styles.miniChipActive]}
+                              >
+                                <Text style={[styles.miniChipText, active && styles.miniChipTextActive]}>{g}</Text>
+                              </Pressable>
+                            );
+                          })}
+                        </View>
+                      </>
+                    );
+                  })()}
 
                   {(institutionType === 'PU_COLLEGE' || institutionType === 'MULTI_LEVEL') && (
                     <>
@@ -1039,17 +1354,21 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                     </>
                   )}
 
-                  <View style={[styles.row2, { alignItems: 'center' }]}>
-                    <TextInput
-                      style={[styles.input, webInputReset, { flex: 1 }]}
-                      placeholder="Add custom grade / stream (e.g., B.Sc Data Science)"
-                      value={customGrade}
-                      onChangeText={(t) => {
-                        setCustomGrade(t);
-                        if (customGradeHint) setCustomGradeHint('');
-                      }}
-                      onSubmitEditing={addCustomGrade}
-                    />
+                  <View style={[styles.row2, { alignItems: 'flex-end' }]}>
+                    <View style={{ flex: 1 }}>
+                      <Text style={styles.label}>Add Custom Grade / Stream</Text>
+                      <TextInput
+                        style={[styles.input, webInputReset]}
+                        placeholder="e.g. B.Sc Data Science"
+                        placeholderTextColor="#94A3B8"
+                        value={customGrade}
+                        onChangeText={(t) => {
+                          setCustomGrade(t);
+                          if (customGradeHint) setCustomGradeHint('');
+                        }}
+                        onSubmitEditing={addCustomGrade}
+                      />
+                    </View>
                     <Pressable onPress={addCustomGrade} style={styles.secondaryBtn}>
                       <Text style={styles.secondaryBtnText}>+ Add Grade/Course</Text>
                     </Pressable>
@@ -1192,54 +1511,53 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                         ))}
                       </View>
                     </View>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Term 1 Dates</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={term1Dates} onChangeText={setTerm1Dates} />
-                    </View>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Term 2 Dates</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={term2Dates} onChangeText={setTerm2Dates} />
-                    </View>
+                  </View>
+                  <Text style={[styles.label, { marginTop: 10 }]}>Academic Term Structure *</Text>
+                  <View style={styles.chipRow}>
+                    {([
+                      { key: '2_TERMS', label: '2 Terms' },
+                      { key: '3_TERMS', label: '3 Terms' },
+                    ] as const).map((opt) => (
+                      <Pressable
+                        key={opt.key}
+                        onPress={() => setTermStructure(opt.key)}
+                        style={[styles.pillBtn, termStructure === opt.key && styles.pillBtnActive]}
+                      >
+                        <Text style={[styles.pillBtnText, termStructure === opt.key && styles.pillBtnTextActive]}>{opt.label}</Text>
+                      </Pressable>
+                    ))}
                   </View>
 
-                  <Text style={[styles.label, { marginTop: 12 }]}>Bell Schedule / Period Timings (12-Hour IST)</Text>
-                  <View style={{ gap: 8 }}>
-                    {bellSchedule.map((p) => (
-                      <View key={p.id} style={styles.bellRow}>
-                        <TextInput
-                          style={[styles.input, webInputReset, { flex: 1 }]}
-                          value={p.label}
+                  {terms.slice(0, termStructure === '3_TERMS' ? 3 : 2).map((t, idx) => (
+                    <View key={t.label} style={styles.row2}>
+                      <View style={styles.col}>
+                        <DateInput
+                          label={`${t.label} Start Date`}
+                          required
+                          value={t.startDate}
                           onChangeText={(v) =>
-                            setBellSchedule((prev) => prev.map((x) => (x.id === p.id ? { ...x, label: v } : x)))
+                            setTerms((prev) => prev.map((item, i) => (i === idx ? { ...item, startDate: v } : item)))
                           }
-                          placeholder="Period Label"
-                          placeholderTextColor="#94A3B8"
                         />
-                        <TextInput
-                          style={[styles.input, webInputReset, { flex: 1 }]}
-                          value={p.time}
-                          onChangeText={(v) =>
-                            setBellSchedule((prev) => prev.map((x) => (x.id === p.id ? { ...x, time: v } : x)))
-                          }
-                          placeholder="09:00 AM - 09:45 AM"
-                          placeholderTextColor="#94A3B8"
-                        />
-                        <Pressable
-                          onPress={() => setBellSchedule((prev) => prev.filter((x) => x.id !== p.id))}
-                          style={styles.removeRowBtn}
-                        >
-                          <Text style={styles.removeRowText}>✕</Text>
-                        </Pressable>
                       </View>
-                    ))}
-                    <Pressable
-                      onPress={() =>
-                        setBellSchedule((prev) => [...prev, getNextBellPeriod(prev)])
-                      }
-                      style={styles.secondaryBtn}
-                    >
-                      <Text style={styles.secondaryBtnText}>+ Add Period Slot</Text>
-                    </Pressable>
+                      <View style={styles.col}>
+                        <DateInput
+                          label={`${t.label} End Date`}
+                          required
+                          value={t.endDate}
+                          onChangeText={(v) =>
+                            setTerms((prev) => prev.map((item, i) => (i === idx ? { ...item, endDate: v } : item)))
+                          }
+                        />
+                      </View>
+                    </View>
+                  ))}
+
+                  <View style={{ marginTop: 10 }}>
+                    <BellScheduleEditor
+                      periods={bellSchedule}
+                      onChange={(next) => setBellSchedule(next as any)}
+                    />
                   </View>
                 </View>
               </>

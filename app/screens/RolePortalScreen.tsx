@@ -18,6 +18,7 @@ import { LibraryWorkspace } from '../components/LibraryWorkspace';
 import { TransportWorkspace } from '../components/TransportWorkspace';
 import { HostelWorkspace } from '../components/HostelWorkspace';
 import { CommsPtmWorkspace } from '../components/CommsPtmWorkspace';
+import { DateInput } from '../components/DateInput';
 import { Sprint7Workspace } from '../components/Sprint7Workspace';
 import { TeacherPortalView } from '../components/TeacherPortalView';
 import { StudentDashboardScreen } from './StudentDashboardScreen';
@@ -236,24 +237,36 @@ export const RolePortalScreen: React.FC = () => {
 
                   <View style={styles.halfCard}>
                     <Text style={styles.cardTitle}>📝 Post Homework Assignment</Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="Assignment Title"
-                      value={hwTitle}
-                      onChangeText={setHwTitle}
-                    />
-                    <TextInput
-                      style={[styles.input, { marginTop: 8 }]}
-                      placeholder="Subject"
-                      value={hwSubject}
-                      onChangeText={setHwSubject}
-                    />
-                    <TextInput
-                      style={[styles.input, { marginTop: 8 }]}
-                      placeholder="Instructions..."
-                      value={hwDesc}
-                      onChangeText={setHwDesc}
-                    />
+                    <View style={{ marginBottom: 8 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Assignment Title <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="e.g. Algebra Practice Set 1"
+                        placeholderTextColor="#94A3B8"
+                        value={hwTitle}
+                        onChangeText={setHwTitle}
+                      />
+                    </View>
+                    <View style={{ marginBottom: 8 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Subject <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="e.g. Mathematics"
+                        placeholderTextColor="#94A3B8"
+                        value={hwSubject}
+                        onChangeText={setHwSubject}
+                      />
+                    </View>
+                    <View>
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Instructions</Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="e.g. Complete exercises 1 to 10 in notebook"
+                        placeholderTextColor="#94A3B8"
+                        value={hwDesc}
+                        onChangeText={setHwDesc}
+                      />
+                    </View>
                     <AnimatedButton
                       style={[styles.primaryBtn, { alignSelf: 'flex-start', marginTop: 10 }]}
                       onPress={async () => {
@@ -278,14 +291,18 @@ export const RolePortalScreen: React.FC = () => {
                 {/* Exam Marks Entry */}
                 <View style={styles.card}>
                   <Text style={styles.cardTitle}>📊 Quick Exam Marks Entry</Text>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-                    <TextInput
-                      style={[styles.input, { minWidth: 140 }]}
-                      placeholder="Marks (0-100)"
-                      keyboardType="numeric"
-                      value={markScore}
-                      onChangeText={setMarkScore}
-                    />
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, alignItems: 'flex-end' }}>
+                    <View style={{ minWidth: 140 }}>
+                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Marks (0–100) <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                      <TextInput
+                        style={styles.input}
+                        placeholder="e.g. 88"
+                        placeholderTextColor="#94A3B8"
+                        keyboardType="numeric"
+                        value={markScore}
+                        onChangeText={setMarkScore}
+                      />
+                    </View>
                     <AnimatedButton
                       style={styles.primaryBtn}
                       onPress={async () => {
@@ -382,13 +399,17 @@ export const RolePortalScreen: React.FC = () => {
                           </Text>
                         </View>
                       ) : !isParent ? (
-                        <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
-                          <TextInput
-                            style={[styles.input, { minWidth: 160 }]}
-                            placeholder="Enter answer/link..."
-                            value={homeworkInputs[a.id] || ''}
-                            onChangeText={(v) => setHomeworkInputs({ ...homeworkInputs, [a.id]: v })}
-                          />
+                        <View style={{ flexDirection: 'row', gap: 6, alignItems: 'flex-end' }}>
+                          <View style={{ minWidth: 160 }}>
+                            <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Answer / Link</Text>
+                            <TextInput
+                              style={styles.input}
+                              placeholder="e.g. https://drive.google.com/..."
+                              placeholderTextColor="#94A3B8"
+                              value={homeworkInputs[a.id] || ''}
+                              onChangeText={(v) => setHomeworkInputs({ ...homeworkInputs, [a.id]: v })}
+                            />
+                          </View>
                           <AnimatedButton
                             style={styles.primaryBtn}
                             onPress={async () => {
@@ -499,12 +520,14 @@ export const RolePortalScreen: React.FC = () => {
             <View style={styles.card}>
               <Text style={styles.cardTitle}>🗓️ Submit Leave Request</Text>
               <View style={styles.gridRow}>
-                <TextInput style={styles.input} placeholder="From (YYYY-MM-DD)" value={leaveFrom} onChangeText={setLeaveFrom} />
-                <TextInput style={styles.input} placeholder="To (YYYY-MM-DD)" value={leaveTo} onChangeText={setLeaveTo} />
+                <DateInput label="From Date" required value={leaveFrom} onChangeText={setLeaveFrom} containerStyle={{ flex: 1, minWidth: 160 }} />
+                <DateInput label="To Date" required value={leaveTo} onChangeText={setLeaveTo} containerStyle={{ flex: 1, minWidth: 160 }} />
               </View>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginTop: 8, marginBottom: 6 }}>Reason for Leave *</Text>
               <TextInput
-                style={[styles.input, { marginTop: 8 }]}
-                placeholder="Reason for leave..."
+                style={styles.input}
+                placeholder="Enter reason for leave..."
+                placeholderTextColor="#94A3B8"
                 value={leaveReason}
                 onChangeText={setLeaveReason}
               />

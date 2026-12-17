@@ -111,6 +111,10 @@ export const studentApi = {
     return apiClient.patch(`/notifications/${id}/read`);
   },
 
+  async markAllNotificationsRead() {
+    return apiClient.patch('/notifications/read-all');
+  },
+
   async getMessages() {
     return apiClient.get('/messages');
   },

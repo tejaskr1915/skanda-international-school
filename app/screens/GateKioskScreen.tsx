@@ -151,12 +151,16 @@ export const GateKioskScreen: React.FC = () => {
               <Text style={styles.itemSub}>
                 Scan or paste student Out-Pass, Early Pickup, or Visitor QR token to log Exit / Entry timestamps.
               </Text>
-              <TextInput
-                style={[styles.input, { marginTop: 12 }]}
-                placeholder="Paste QR Payload (e.g. SKD-GP:...)"
-                value={qrInput}
-                onChangeText={setQrInput}
-              />
+              <View style={{ marginTop: 12 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>QR Token / Pass Payload <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput
+                  style={styles.input}
+                  placeholder="e.g. SKD-GP:123456"
+                  placeholderTextColor="#94A3B8"
+                  value={qrInput}
+                  onChangeText={setQrInput}
+                />
+              </View>
               <AnimatedButton style={styles.primaryBtn} onPress={handleScanQr}>
                 <Text style={styles.primaryBtnText}>Verify & Log Gate Scan</Text>
               </AnimatedButton>
@@ -188,10 +192,22 @@ export const GateKioskScreen: React.FC = () => {
               <Text style={styles.cardTitle}>🪪 OTP-Verified Visitor Check-In</Text>
               {!pendingVisitorId ? (
                 <>
-                  <TextInput style={styles.input} placeholder="Visitor Full Name" value={visitorName} onChangeText={setVisitorName} />
-                  <TextInput style={styles.input} placeholder="Mobile Number" value={visitorPhone} onChangeText={setVisitorPhone} keyboardType="phone-pad" />
-                  <TextInput style={styles.input} placeholder="Purpose of Visit" value={purpose} onChangeText={setPurpose} />
-                  <TextInput style={styles.input} placeholder="Host Student Admission No (optional)" value={hostAdmissionNo} onChangeText={setHostAdmissionNo} />
+                  <View>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Visitor Full Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={styles.input} placeholder="e.g. Ramesh Verma" placeholderTextColor="#94A3B8" value={visitorName} onChangeText={setVisitorName} />
+                  </View>
+                  <View>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>10-Digit Mobile Number <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={styles.input} placeholder="e.g. 9845012345" placeholderTextColor="#94A3B8" value={visitorPhone} onChangeText={setVisitorPhone} keyboardType="phone-pad" />
+                  </View>
+                  <View>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Purpose of Visit <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={styles.input} placeholder="e.g. Parent-Teacher Meeting" placeholderTextColor="#94A3B8" value={purpose} onChangeText={setPurpose} />
+                  </View>
+                  <View>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Host Student Admission No (Optional)</Text>
+                    <TextInput style={styles.input} placeholder="e.g. SIS-2026-0001" placeholderTextColor="#94A3B8" value={hostAdmissionNo} onChangeText={setHostAdmissionNo} />
+                  </View>
                   <AnimatedButton style={styles.primaryBtn} onPress={handleRequestOtp}>
                     <Text style={styles.primaryBtnText}>Send Gate OTP</Text>
                   </AnimatedButton>
@@ -199,7 +215,10 @@ export const GateKioskScreen: React.FC = () => {
               ) : (
                 <>
                   <Text style={styles.itemSub}>Enter 6-digit OTP to verify visitor & issue gate pass:</Text>
-                  <TextInput style={[styles.input, { marginTop: 8 }]} placeholder="6-Digit OTP" value={otpInput} onChangeText={setOtpInput} keyboardType="numeric" />
+                  <View style={{ marginTop: 8 }}>
+                    <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>6-Digit OTP <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                    <TextInput style={styles.input} placeholder="e.g. 482910" placeholderTextColor="#94A3B8" value={otpInput} onChangeText={setOtpInput} keyboardType="numeric" />
+                  </View>
                   <View style={styles.rowActions}>
                     <AnimatedButton style={styles.primaryBtn} onPress={handleVerifyOtp}>
                       <Text style={styles.primaryBtnText}>Verify OTP & Check In</Text>
@@ -271,31 +290,47 @@ export const GateKioskScreen: React.FC = () => {
                 <Text style={{ fontSize: 18, fontWeight: '700', color: '#64748B' }}>✕</Text>
               </TouchableOpacity>
             </View>
-            <ScrollView contentContainerStyle={{ gap: 8 }}>
-              <TextInput
-                style={[styles.input, { outlineStyle: 'none' } as any]}
-                value={editingVisitor?.visitorName || ''}
-                onChangeText={(t) => setEditingVisitor((p: any) => (p ? { ...p, visitorName: t } : p))}
-                placeholder="Visitor Name *"
-              />
-              <TextInput
-                style={[styles.input, { outlineStyle: 'none' } as any]}
-                value={editingVisitor?.visitorPhone || ''}
-                onChangeText={(t) => setEditingVisitor((p: any) => (p ? { ...p, visitorPhone: t } : p))}
-                placeholder="Phone *"
-              />
-              <TextInput
-                style={[styles.input, { outlineStyle: 'none' } as any]}
-                value={editingVisitor?.purpose || ''}
-                onChangeText={(t) => setEditingVisitor((p: any) => (p ? { ...p, purpose: t } : p))}
-                placeholder="Purpose of Visit *"
-              />
-              <TextInput
-                style={[styles.input, { outlineStyle: 'none' } as any]}
-                value={editingVisitor?.hostStudentAdmissionNo || ''}
-                onChangeText={(t) => setEditingVisitor((p: any) => (p ? { ...p, hostStudentAdmissionNo: t } : p))}
-                placeholder="Person / Student Admission No."
-              />
+            <ScrollView contentContainerStyle={{ gap: 10 }}>
+              <View>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Visitor Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput
+                  style={[styles.input, { outlineStyle: 'none' } as any]}
+                  value={editingVisitor?.visitorName || ''}
+                  onChangeText={(t) => setEditingVisitor((p: any) => (p ? { ...p, visitorName: t } : p))}
+                  placeholder="e.g. Ramesh Verma"
+                  placeholderTextColor="#94A3B8"
+                />
+              </View>
+              <View>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Phone <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput
+                  style={[styles.input, { outlineStyle: 'none' } as any]}
+                  value={editingVisitor?.visitorPhone || ''}
+                  onChangeText={(t) => setEditingVisitor((p: any) => (p ? { ...p, visitorPhone: t } : p))}
+                  placeholder="e.g. 9845012345"
+                  placeholderTextColor="#94A3B8"
+                />
+              </View>
+              <View>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Purpose of Visit <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput
+                  style={[styles.input, { outlineStyle: 'none' } as any]}
+                  value={editingVisitor?.purpose || ''}
+                  onChangeText={(t) => setEditingVisitor((p: any) => (p ? { ...p, purpose: t } : p))}
+                  placeholder="e.g. Admission Enquiry"
+                  placeholderTextColor="#94A3B8"
+                />
+              </View>
+              <View>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Person / Student Admission No.</Text>
+                <TextInput
+                  style={[styles.input, { outlineStyle: 'none' } as any]}
+                  value={editingVisitor?.hostStudentAdmissionNo || ''}
+                  onChangeText={(t) => setEditingVisitor((p: any) => (p ? { ...p, hostStudentAdmissionNo: t } : p))}
+                  placeholder="e.g. SIS-2026-0001"
+                  placeholderTextColor="#94A3B8"
+                />
+              </View>
             </ScrollView>
             <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 8 }}>
               <TouchableOpacity style={styles.outlineBtn} onPress={() => setEditingVisitor(null)}>

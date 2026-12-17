@@ -238,21 +238,27 @@ export const ApplicantVerifyScreen: React.FC = () => {
                   </View>
                 ) : null}
 
-                <TextInput
-                  style={[styles.input, styles.otpInput, webNoOutline]}
-                  placeholder="6-digit OTP"
-                  keyboardType="numeric"
-                  maxLength={6}
-                  value={otp}
-                  onChangeText={(v) => {
-                    const cleaned = v.replace(/\D/g, '');
-                    setErrorMsg('');
-                    setOtp(cleaned);
-                    if (cleaned.length === 6 && !submittingRef.current && !loading) {
-                      handleConfirmOtp(false, cleaned);
-                    }
-                  }}
-                />
+                <View>
+                  <Text style={styles.label}>
+                    6-Digit OTP <Text style={styles.req}>*</Text>
+                  </Text>
+                  <TextInput
+                    style={[styles.input, styles.otpInput, webNoOutline]}
+                    placeholder="e.g. 482910"
+                    placeholderTextColor="#94A3B8"
+                    keyboardType="numeric"
+                    maxLength={6}
+                    value={otp}
+                    onChangeText={(v) => {
+                      const cleaned = v.replace(/\D/g, '');
+                      setErrorMsg('');
+                      setOtp(cleaned);
+                      if (cleaned.length === 6 && !submittingRef.current && !loading) {
+                        handleConfirmOtp(false, cleaned);
+                      }
+                    }}
+                  />
+                </View>
 
                 <View style={styles.resendRow}>
                   <TouchableOpacity onPress={() => setPhase('MOBILE')}>

@@ -13,6 +13,9 @@ import {
 } from 'react-native';
 
 interface PasswordInputProps extends Omit<TextInputProps, 'secureTextEntry'> {
+  label?: string;
+  required?: boolean;
+  error?: string | null;
   containerStyle?: StyleProp<ViewStyle>;
   inputStyle?: StyleProp<TextStyle>;
   iconColor?: string;
@@ -20,6 +23,9 @@ interface PasswordInputProps extends Omit<TextInputProps, 'secureTextEntry'> {
 }
 
 export const PasswordInput: React.FC<PasswordInputProps> = ({
+  label,
+  required = false,
+  error,
   containerStyle,
   inputStyle,
   iconColor = '#64748B',
@@ -34,13 +40,19 @@ export const PasswordInput: React.FC<PasswordInputProps> = ({
   const stroke = focused ? '#1D4ED8' : iconColor;
 
   return (
-    <View
-      style={[
-        styles.container,
-        focused && styles.containerFocused,
-        containerStyle
-      ]}
-    >
+    <View>
+      {label ? (
+        <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>
+          {label} {required ? <Text style={{ color: '#DC2626', fontWeight: '800' }}>*</Text> : null}
+        </Text>
+      ) : null}
+      <View
+        style={[
+          styles.container,
+          focused && styles.containerFocused,
+          containerStyle
+        ]}
+      >
       <TextInput
         {...rest}
         secureTextEntry={!visible}
@@ -92,6 +104,8 @@ export const PasswordInput: React.FC<PasswordInputProps> = ({
           <Text style={[styles.nativeToggleText, { color: stroke }]}>{visible ? 'Hide' : 'Show'}</Text>
         )}
       </TouchableOpacity>
+      </View>
+      {error ? <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#DC2626', marginTop: 4 }}>⚠️ {error}</Text> : null}
     </View>
   );
 };

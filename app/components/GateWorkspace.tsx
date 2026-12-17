@@ -10,6 +10,7 @@ import {
   TouchableOpacity,
   View
 } from 'react-native';
+import { DateInput } from './DateInput';
 import {
   checkoutGateVisitor,
   createGatePickup,
@@ -497,20 +498,19 @@ export const GateWorkspace: React.FC<GateWorkspaceProps> = ({
       {/* Tab 1: Visitor Log */}
       {activeSubTab === 'visitors' && (
         <View style={styles.card}>
-          <View style={styles.filterRow}>
-            <TextInput
-              style={[styles.input, { flex: 1, minWidth: 200 }, webNoOutline]}
-              value={searchText}
-              onChangeText={setSearchText}
-              placeholder="Search visitor name, phone, person to meet, vehicle..."
-              onSubmitEditing={fetchVisitors}
-            />
-            <TextInput
-              style={[styles.input, { width: 135 }, webNoOutline]}
-              value={dateFilter}
-              onChangeText={setDateFilter}
-              placeholder="YYYY-MM-DD"
-            />
+          <View style={[styles.filterRow, { alignItems: 'flex-end' }]}>
+            <View style={{ flex: 1, minWidth: 200 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Search Visitors</Text>
+              <TextInput
+                style={[styles.input, webNoOutline]}
+                value={searchText}
+                onChangeText={setSearchText}
+                placeholder="Name, phone, person to meet, vehicle..."
+                placeholderTextColor="#94A3B8"
+                onSubmitEditing={fetchVisitors}
+              />
+            </View>
+            <DateInput label="Filter Date" value={dateFilter} onChangeText={setDateFilter} containerStyle={{ width: 165 }} />
             <TouchableOpacity style={[styles.secondaryBtn, webNoOutline]} onPress={fetchVisitors}>
               <Text style={styles.secondaryBtnText}>Apply</Text>
             </TouchableOpacity>
@@ -847,13 +847,17 @@ export const GateWorkspace: React.FC<GateWorkspaceProps> = ({
                       </TouchableOpacity>
                       {vOtpSent && (
                         <>
-                          <TextInput
-                            style={[styles.input, { width: 120 }, webNoOutline]}
-                            value={vOtpInput}
-                            onChangeText={(t) => setVOtpInput(t.replace(/\D/g, '').slice(0, 6))}
-                            placeholder="6-digit OTP"
-                            keyboardType="numeric"
-                          />
+                          <View style={{ width: 130 }}>
+                            <Text style={styles.fieldLabel}>6-Digit OTP <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                            <TextInput
+                              style={[styles.input, webNoOutline]}
+                              value={vOtpInput}
+                              onChangeText={(t) => setVOtpInput(t.replace(/\D/g, '').slice(0, 6))}
+                              placeholder="e.g. 482910"
+                              placeholderTextColor="#94A3B8"
+                              keyboardType="numeric"
+                            />
+                          </View>
                           <TouchableOpacity
                             style={[styles.primaryBtn, webNoOutline]}
                             onPress={async () => {

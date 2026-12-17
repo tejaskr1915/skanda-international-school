@@ -158,15 +158,18 @@ export const DummyDataSeederModal: React.FC<Props> = ({ visible, onClose, onNoti
                 <Text style={styles.outlineBtnText}>Deselect All</Text>
               </TouchableOpacity>
             </View>
-            <View style={styles.bulkCountRow}>
-              <Text style={styles.bulkLabel}>Count for Selected:</Text>
-              <TextInput
-                style={styles.bulkInput}
-                keyboardType="numeric"
-                value={bulkCount}
-                onChangeText={setBulkCount}
-                placeholder="10"
-              />
+            <View style={[styles.bulkCountRow, { alignItems: 'flex-end' }]}>
+              <View>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Count for Selected</Text>
+                <TextInput
+                  style={styles.bulkInput}
+                  keyboardType="numeric"
+                  value={bulkCount}
+                  onChangeText={setBulkCount}
+                  placeholder="e.g. 10"
+                  placeholderTextColor="#94A3B8"
+                />
+              </View>
               <TouchableOpacity style={styles.applyBtn} onPress={handleApplyBulkCount}>
                 <Text style={styles.applyBtnText}>Apply to All</Text>
               </TouchableOpacity>
@@ -234,14 +237,16 @@ export const DummyDataSeederModal: React.FC<Props> = ({ visible, onClose, onNoti
                         )}
                       </View>
                     </TouchableOpacity>
-                    <View style={styles.rowRight}>
-                      <Text style={styles.rowsLabel}>Rows</Text>
+                    <View style={[styles.rowRight, { flexDirection: 'column', alignItems: 'flex-start', gap: 4 }]}>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155' }}>Rows</Text>
                       <TextInput
                         style={[styles.rowCountInput, !checked && styles.rowCountInputDisabled]}
                         editable={checked && !seeding}
                         keyboardType="numeric"
                         value={countMap[t.key] ?? String(t.defaultCount || 5)}
                         onChangeText={(val) => setCountMap((prev) => ({ ...prev, [t.key]: val }))}
+                        placeholder="e.g. 5"
+                        placeholderTextColor="#94A3B8"
                       />
                     </View>
                   </View>

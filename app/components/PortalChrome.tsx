@@ -42,6 +42,7 @@ import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { SchoolLogoBadge } from './SchoolLogoBadge';
+import { NotificationsPopover } from './NotificationsPopover';
 
 export interface SidebarItem {
   id: string;
@@ -111,31 +112,14 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
   const [searchQuery, setSearchQuery] = useState('');
   const [profileOpen, setProfileOpen] = useState(false);
   const [notifOpen, setNotifOpen] = useState(false);
-  const [notifications, setNotifications] = useState<any[]>([
-    {
-      id: 'n-def-1',
-      title: 'Academic Term 2026–2027 Active',
-      message: 'All attendance, timetable, and fee records are bound to the active academic session.',
-      createdAt: new Date().toISOString(),
-      isRead: false,
-      targetTab: 'Dashboard'
-    },
-    {
-      id: 'n-def-2',
-      title: 'Term 1 Assessment Schedule Published',
-      message: 'Mid-Year examinations begin 15 Dec 2026. Review schedule and hall ticket status.',
-      createdAt: new Date().toISOString(),
-      isRead: false,
-      targetTab: 'Exams'
-    }
-  ]);
+  const [notifications, setNotifications] = useState<any[]>([]);
 
   useEffect(() => {
     if (!portalUser) return;
     api
       .getNotifications()
       .then((res) => {
-        if (res?.notifications?.length > 0) setNotifications(res.notifications);
+        if (Array.isArray(res?.notifications)) setNotifications(res.notifications);
       })
       .catch(() => {});
   }, [portalUser?.id]);
@@ -146,6 +130,13 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
     setNotifications((prev) => prev.map((n) => (n.id === id ? { ...n, isRead: true } : n)));
     try {
       await api.markNotificationRead(id);
+    } catch {}
+  };
+
+  const handleMarkAllRead = async () => {
+    setNotifications((prev) => prev.map((n) => ({ ...n, isRead: true })));
+    try {
+      await api.markAllNotificationsRead();
     } catch {}
   };
 
@@ -362,51 +353,19 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
         </View>
       </Modal>
 
-      {/* NOTIFICATIONS MODAL (/notifications — Wireframe p. 55) */}
-      <Modal visible={notifOpen} transparent animationType="fade" onRequestClose={() => setNotifOpen(false)}>
-        <View style={styles.modalOverlay}>
-          <View style={styles.modalCard}>
-            <View style={styles.modalHeader}>
-              <Text style={styles.modalTitle}>🔔 Notifications</Text>
-              <TouchableOpacity onPress={() => setNotifOpen(false)}>
-                <Text style={{ fontSize: 18, fontWeight: '800', color: colors.textSecondary }}>✕</Text>
-              </TouchableOpacity>
-            </View>
-            <ScrollView style={{ maxHeight: 380 }}>
-              {notifications.map((n) => (
-                <View key={n.id} style={[styles.notifRow, !n.isRead && { backgroundColor: '#EFF6FF' }]}>
-                  <View style={{ flex: 1 }}>
-                    <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>{n.title}</Text>
-                    <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>{n.message}</Text>
-                    <Text style={{ fontSize: 10, color: '#94A3B8', marginTop: 4 }}>
-                      {new Date(n.createdAt).toLocaleString()}
-                    </Text>
-                  </View>
-                  <View style={{ gap: 6, alignItems: 'flex-end' }}>
-                    {!n.isRead ? (
-                      <TouchableOpacity style={styles.markReadBtn} onPress={() => handleMarkRead(n.id)}>
-                        <Text style={styles.markReadText}>Mark as read</Text>
-                      </TouchableOpacity>
-                    ) : (
-                      <Text style={{ fontSize: 10, fontWeight: '700', color: '#16A34A' }}>✓ Read</Text>
-                    )}
-                    {n.targetTab && (
-                      <TouchableOpacity
-                        onPress={() => {
-                          setNotifOpen(false);
-                          onSelectTab(n.targetTab);
-                        }}
-                      >
-                        <Text style={{ fontSize: 11, fontWeight: '700', color: colors.brandPrimary }}>Open ➜</Text>
-                      </TouchableOpacity>
-                    )}
-                  </View>
-                </View>
-              ))}
-            </ScrollView>
-          </View>
-        </View>
-      </Modal>
+      <NotificationsPopover
+        visible={notifOpen}
+        notifications={notifications}
+        onClose={() => setNotifOpen(false)}
+        onMarkRead={handleMarkRead}
+        onMarkAllRead={handleMarkAllRead}
+        onNavigateTab={(tabKey) => {
+          const match = navItems.find(
+            (n) => n.id.toLowerCase() === String(tabKey).toLowerCase() || n.label.toLowerCase() === String(tabKey).toLowerCase()
+          );
+          if (match) onSelectTab(match.id);
+        }}
+      />
     </View>
   );
 };

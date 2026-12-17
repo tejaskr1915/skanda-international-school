@@ -6,6 +6,7 @@ import {
   Pressable,
   ScrollView,
   StyleSheet,
+  Switch,
   Text,
   TextInput,
   TouchableOpacity,
@@ -13,10 +14,19 @@ import {
 } from 'react-native';
 import { api } from '../services/api';
 import { PasswordInput } from './PasswordInput';
-import { KarnatakaCityPicker } from './KarnatakaCityPicker';
-import { createPeriodRowId, getNextBellPeriod } from '../utils/bellSchedule';
+import { DateInput } from './DateInput';
+import { BellScheduleEditor } from './BellScheduleEditor';
 import { INDIA_STATES_AND_UTS, getCitiesForState } from '../constants/indiaStatesCities';
-import { getEligibleGradesForBoards, validateAcademicTerms, AcademicTermInput } from '../constants/branchRules';
+import {
+  BOARD_DEFINITIONS,
+  BoardConfigItem,
+  getBoardsForInstitutionType,
+  getEligibleGradesForBoardConfigs,
+  getGradesForBoardCode,
+  validateAcademicTerms,
+  validateConsecutiveAcademicYear,
+  AcademicTermInput
+} from '../constants/branchRules';
 
 type InstitutionType = 'SCHOOL' | 'PU_COLLEGE' | 'DEGREE_COLLEGE' | 'MULTI_LEVEL';
 type AdmissionStatusType = 'OPEN' | 'CLOSED';
@@ -53,17 +63,27 @@ const ACADEMIC_YEARS = [
   '2030-2031'
 ];
 
-const PREDEFINED_BOARDS: Array<{ code: string; name: string }> = [
-  { code: 'CBSE', name: 'CBSE' },
-  { code: 'KSE', name: 'KSE (Karnataka State Board / KSEAB)' },
-  { code: 'ICSE', name: 'ICSE' },
-  { code: 'IB', name: 'IB' },
-  { code: 'IGCSE', name: 'IGCSE' },
-  { code: 'PU_BOARD', name: 'PU Board (DPUE)' },
-  { code: 'VTU', name: 'VTU' },
-  { code: 'AUTONOMOUS', name: 'Autonomous' },
-  { code: 'UGC', name: 'UGC / University' }
+const FACILITY_OPTIONS = [
+  'Library',
+  'Computer Lab',
+  'Science Labs',
+  'School Transport',
+  'Hostel Accommodation',
+  'Sports Ground',
+  'Smart Classrooms',
+  'Medical Room',
+  'CCTV Security',
+  'Auditorium',
+  'Cafeteria'
 ];
+
+function sanitizeUserError(err: any, fallback: string): string {
+  const raw = String(err?.message || err || '').trim();
+  if (!raw || /prisma\.|invocation in|stack|node_modules|c:\\|\/src\//i.test(raw)) {
+    return fallback;
+  }
+  return raw;
+}
 
 const PRESET_SCHOOL_GRADES = [
   'Nursery', 'LKG', 'UKG',
@@ -131,9 +151,10 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
   const [maxUnlockedStep, setMaxUnlockedStep] = useState<1 | 2 | 3>(1);
   const [createdBranchId, setCreatedBranchId] = useState<string | null>(null);
 
-  // Step 1: Core Campus Identity, Contact, IST Timings, Boards & Classes
+  // Step 1: Core Campus Identity, Location, Contact & IST Timings (UC-BR-01)
   const [name, setName] = useState('');
   const [code, setCode] = useState('');
+  const [campusActive, setCampusActive] = useState(true);
   const [institutionType, setInstitutionType] = useState<InstitutionType>('SCHOOL');
   const [city, setCity] = useState('');
   const [stateName, setStateName] = useState('');
@@ -149,20 +170,20 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
   const [endTime, setEndTime] = useState('03:30 PM');
   const [activeAcademicYear, setActiveAcademicYear] = useState('2026-2027');
   const [showYearDropdown, setShowYearDropdown] = useState(false);
-  const [showCalendarPicker, setShowCalendarPicker] = useState(false);
-  const [sessionStartDate, setSessionStartDate] = useState('2026-06-01');
-  const [sessionEndDate, setSessionEndDate] = useState('2027-03-31');
   const [admissionStatus, setAdmissionStatus] = useState<AdmissionStatusType>('OPEN');
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
+  const [showDiscardConfirm, setShowDiscardConfirm] = useState(false);
 
+  // Step 2: Boards, Grade Ranges, Courses, Fees, Calendar & Bell Schedule (UC-BR-02)
   const [selectedBoards, setSelectedBoards] = useState<string[]>(['CBSE']);
-  const [boardLicences, setBoardLicences] = useState<Record<string, string>>({});
+  const [boardConfigs, setBoardConfigs] = useState<Record<string, { licenceNumber: string; fromGrade: string; toGrade: string }>>({
+    CBSE: { licenceNumber: '', fromGrade: 'Nursery', toGrade: 'Grade 12' }
+  });
   const [selectedGrades, setSelectedGrades] = useState<string[]>(['Grade 1', 'Grade 2', 'Grade 3']);
   const [customGradeInput, setCustomGradeInput] = useState('');
-
-  // Step 2: Grade-by-Grade Sections, Capacity, Fees, Calendar & Bell Schedule
-  const [bulkSections, setBulkSections] = useState('A, B, C');
-  const [bulkIntake, setBulkIntake] = useState('40');
-  const [bulkMedium, setBulkMedium] = useState('English');
+  const [bulkSections, setBulkSections] = useState('');
+  const [bulkIntake, setBulkIntake] = useState('');
+  const [bulkMedium, setBulkMedium] = useState('');
   const [bulkTuition, setBulkTuition] = useState('');
   const [bulkAdmission, setBulkAdmission] = useState('');
   const [bulkTransport, setBulkTransport] = useState('');
@@ -178,18 +199,24 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
   ]);
   const [bellSchedule, setBellSchedule] = useState<Array<{ id: string; period: string; time: string }>>(DEFAULT_BELL_SCHEDULE);
 
-  // Step 3: Operational Policies & Branch Admin Provisioning
+  // Step 3: Operational Policies, Communication, Facilities & Branch Admin (UC-BR-03)
   const [receiptPrefix, setReceiptPrefix] = useState('');
-  const [lateFeeRule, setLateFeeRule] = useState('50/day after 10th of due month');
+  const [lateFeeRule, setLateFeeRule] = useState('₹50/day after 10th of due month');
   const [installmentSchedule, setInstallmentSchedule] = useState('TERM_WISE');
   const [attendanceMode, setAttendanceMode] = useState('DAILY');
   const [gradingScale, setGradingScale] = useState('CBSE_CGPA');
+  const [examHallTicketRules, setExamHallTicketRules] = useState('Minimum 75% attendance & fee clearance required.');
   const [whatsappTag, setWhatsappTag] = useState('');
+  const [defaultEmailSignature, setDefaultEmailSignature] = useState('');
+  const [facilities, setFacilities] = useState<string[]>(['Library', 'Smart Classrooms']);
   const [adminFullName, setAdminFullName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPhone, setAdminPhone] = useState('');
   const [adminPassword, setAdminPassword] = useState('');
   const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
+  const [provisioningAdmin, setProvisioningAdmin] = useState(false);
+  const [provisionedAdminEmail, setProvisionedAdminEmail] = useState<string | null>(null);
+  const [adminInlineMsg, setAdminInlineMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
@@ -200,6 +227,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
     setCreatedBranchId(null);
     setName('');
     setCode('');
+    setCampusActive(true);
     setInstitutionType('SCHOOL');
     setCity('');
     setStateName('');
@@ -215,14 +243,16 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
     setEndTime('03:30 PM');
     setActiveAcademicYear('2026-2027');
     setShowYearDropdown(false);
-    setShowCalendarPicker(false);
-    setSessionStartDate('2026-06-01');
-    setSessionEndDate('2027-03-31');
     setAdmissionStatus('OPEN');
+    setFieldErrors({});
+    setShowDiscardConfirm(false);
     setSelectedBoards(['CBSE']);
-    setBoardLicences({});
+    setBoardConfigs({ CBSE: { licenceNumber: '', fromGrade: 'Nursery', toGrade: 'Grade 12' } });
     setSelectedGrades(['Grade 1', 'Grade 2', 'Grade 3']);
     setCustomGradeInput('');
+    setBulkSections('');
+    setBulkIntake('');
+    setBulkMedium('');
     setBulkTuition('');
     setBulkAdmission('');
     setBulkTransport('');
@@ -238,21 +268,52 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
     ]);
     setBellSchedule(DEFAULT_BELL_SCHEDULE);
     setReceiptPrefix('');
-    setLateFeeRule('50/day after 10th of due month');
+    setLateFeeRule('₹50/day after 10th of due month');
     setInstallmentSchedule('TERM_WISE');
     setAttendanceMode('DAILY');
     setGradingScale('CBSE_CGPA');
+    setExamHallTicketRules('Minimum 75% attendance & fee clearance required.');
     setWhatsappTag('');
+    setDefaultEmailSignature('');
+    setFacilities(['Library', 'Smart Classrooms']);
     setAdminFullName('');
     setAdminEmail('');
     setAdminPhone('');
     setAdminPassword('');
     setAdminConfirmPassword('');
+    setProvisioningAdmin(false);
+    setProvisionedAdminEmail(null);
+    setAdminInlineMsg(null);
     setErrorMsg(null);
   };
 
+  const hasUnsavedChanges = Boolean(
+    createdBranchId ||
+    name.trim() ||
+    code.trim() ||
+    stateName ||
+    city ||
+    pincode.trim() ||
+    address.trim() ||
+    phone.trim() ||
+    branchEmail.trim() ||
+    adminFullName.trim() ||
+    adminEmail.trim() ||
+    adminPhone.trim()
+  );
+
   const handleClose = () => {
-    if (submitting) return;
+    if (submitting || provisioningAdmin) return;
+    if (hasUnsavedChanges) {
+      setShowDiscardConfirm(true);
+      return;
+    }
+    resetForm();
+    onClose();
+  };
+
+  const confirmDiscardAndClose = () => {
+    setShowDiscardConfirm(false);
     resetForm();
     onClose();
   };
@@ -260,31 +321,98 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
   const handleCodeChange = (val: string) => {
     const cleaned = val.toUpperCase().replace(/\s+/g, '-').replace(/[^A-Z0-9-]/g, '');
     setCode(cleaned);
+    if (fieldErrors.code) setFieldErrors((p) => ({ ...p, code: '' }));
   };
 
-  const eligibleByBoard = useMemo(
-    () => getEligibleGradesForBoards(selectedBoards, institutionType),
-    [selectedBoards, institutionType]
+  const availableBoardsForType = useMemo(
+    () => getBoardsForInstitutionType(institutionType),
+    [institutionType]
   );
 
-  const toggleBoard = (boardCode: string) => {
-    setSelectedBoards((prev) => {
-      const next = prev.includes(boardCode) ? prev.filter((b) => b !== boardCode) : [...prev, boardCode];
-      const nextEligible = getEligibleGradesForBoards(next, institutionType);
-      const allowedSet = new Set([
-        ...nextEligible.schoolGrades,
-        ...nextEligible.puProgrammes,
-        ...nextEligible.degreeProgrammes
-      ]);
-      setSelectedGrades((currGrades) => currGrades.filter((g) => allowedSet.has(g) || !PRESET_SCHOOL_GRADES.includes(g)));
-      return next;
+  const activeBoardConfigsList: BoardConfigItem[] = useMemo(
+    () =>
+      selectedBoards.map((bCode) => {
+        const def = BOARD_DEFINITIONS.find((b) => b.code === bCode);
+        const cfg = boardConfigs[bCode];
+        const maxG = def?.maxGrades || [];
+        return {
+          code: bCode,
+          name: def?.name || bCode,
+          licenceNumber: String(cfg?.licenceNumber || '').trim(),
+          fromGrade: cfg?.fromGrade || maxG[0] || '',
+          toGrade: cfg?.toGrade || maxG[maxG.length - 1] || ''
+        };
+      }),
+    [selectedBoards, boardConfigs]
+  );
+
+  const eligibleByBoard = useMemo(
+    () => getEligibleGradesForBoardConfigs(activeBoardConfigsList, institutionType),
+    [activeBoardConfigsList, institutionType]
+  );
+
+  const pruneOutOfRangeGrades = (nextBoards: string[], nextConfigs: typeof boardConfigs, nextInstType: InstitutionType) => {
+    const list = nextBoards.map((bCode) => {
+      const def = BOARD_DEFINITIONS.find((b) => b.code === bCode);
+      const cfg = nextConfigs[bCode];
+      const maxG = def?.maxGrades || [];
+      return {
+        code: bCode,
+        fromGrade: cfg?.fromGrade || maxG[0] || '',
+        toGrade: cfg?.toGrade || maxG[maxG.length - 1] || ''
+      };
+    });
+    const nextEligible = getEligibleGradesForBoardConfigs(list, nextInstType);
+    const allowedSet = new Set([
+      ...nextEligible.schoolGrades,
+      ...nextEligible.puProgrammes,
+      ...nextEligible.degreeProgrammes
+    ]);
+    setSelectedGrades((curr) => {
+      const pruned = curr.filter((g) => allowedSet.has(g) || (!PRESET_SCHOOL_GRADES.includes(g) && !PRESET_PU_PROGRAMMES.includes(g)));
+      syncGradeConfigsFromSelection(pruned);
+      return pruned;
     });
   };
 
+  const toggleBoard = (boardCode: string) => {
+    const isRemoving = selectedBoards.includes(boardCode);
+    const nextBoards = isRemoving ? selectedBoards.filter((b) => b !== boardCode) : [...selectedBoards, boardCode];
+    const nextConfigs = { ...boardConfigs };
+    if (!isRemoving && !nextConfigs[boardCode]) {
+      const maxG = getGradesForBoardCode(boardCode);
+      nextConfigs[boardCode] = {
+        licenceNumber: '',
+        fromGrade: maxG[0] || '',
+        toGrade: maxG[maxG.length - 1] || ''
+      };
+    }
+    setSelectedBoards(nextBoards);
+    setBoardConfigs(nextConfigs);
+    pruneOutOfRangeGrades(nextBoards, nextConfigs, institutionType);
+  };
+
+  const updateBoardRange = (boardCode: string, key: 'fromGrade' | 'toGrade', value: string) => {
+    const maxG = getGradesForBoardCode(boardCode);
+    const curr = boardConfigs[boardCode] || { licenceNumber: '', fromGrade: maxG[0] || '', toGrade: maxG[maxG.length - 1] || '' };
+    const updated = { ...curr, [key]: value };
+    const fromIdx = maxG.indexOf(updated.fromGrade);
+    const toIdx = maxG.indexOf(updated.toGrade);
+    if (fromIdx !== -1 && toIdx !== -1 && fromIdx > toIdx) {
+      if (key === 'fromGrade') updated.toGrade = value;
+      else updated.fromGrade = value;
+    }
+    const nextConfigs = { ...boardConfigs, [boardCode]: updated };
+    setBoardConfigs(nextConfigs);
+    pruneOutOfRangeGrades(selectedBoards, nextConfigs, institutionType);
+  };
+
   const toggleGrade = (gradeName: string) => {
-    setSelectedGrades((prev) =>
-      prev.includes(gradeName) ? prev.filter((g) => g !== gradeName) : [...prev, gradeName]
-    );
+    setSelectedGrades((prev) => {
+      const next = prev.includes(gradeName) ? prev.filter((g) => g !== gradeName) : [...prev, gradeName];
+      syncGradeConfigsFromSelection(next);
+      return next;
+    });
   };
 
   const displayedPuProgrammes = useMemo(
@@ -313,14 +441,28 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
 
   const handleInstitutionTypeChange = (nextType: InstitutionType) => {
     setInstitutionType(nextType);
-    setSelectedGrades((prev) => prev.filter((g) => isGradeAllowedForType(g, nextType)));
+    const allowedBoards = getBoardsForInstitutionType(nextType).map((b) => b.code);
+    const nextBoards = selectedBoards.filter((b) => allowedBoards.includes(b));
+    const finalBoards = nextBoards.length > 0 ? nextBoards : [allowedBoards[0]];
+    const nextConfigs = { ...boardConfigs };
+    for (const b of finalBoards) {
+      if (!nextConfigs[b]) {
+        const maxG = getGradesForBoardCode(b);
+        nextConfigs[b] = { licenceNumber: '', fromGrade: maxG[0] || '', toGrade: maxG[maxG.length - 1] || '' };
+      }
+    }
+    setSelectedBoards(finalBoards);
+    setBoardConfigs(nextConfigs);
+    pruneOutOfRangeGrades(finalBoards, nextConfigs, nextType);
   };
 
   const handleAddCustomGrade = () => {
     const clean = customGradeInput.trim();
     if (!clean) return;
     if (!selectedGrades.some((g) => g.toLowerCase() === clean.toLowerCase())) {
-      setSelectedGrades((prev) => [...prev, clean]);
+      const next = [...selectedGrades, clean];
+      setSelectedGrades(next);
+      syncGradeConfigsFromSelection(next);
     }
     setCustomGradeInput('');
   };
@@ -335,8 +477,8 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
           gradeName: g,
           category: isCollege ? 'COLLEGE' : 'SCHOOL',
           sections: bulkSections.split(',').map((s) => s.trim()).filter(Boolean),
-          maxIntake: Number(bulkIntake) || 40,
-          medium: bulkMedium || 'English',
+          maxIntake: bulkIntake.trim() ? Number(bulkIntake) : '',
+          medium: bulkMedium.trim() || '',
           tuitionFee: bulkTuition !== '' ? Number(bulkTuition) : '',
           admissionFee: bulkAdmission !== '' ? Number(bulkAdmission) : '',
           transportFee: bulkTransport !== '' ? Number(bulkTransport) : '',
@@ -346,55 +488,60 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
     });
   };
 
-  const validateStep1 = (): string | null => {
-    if (name.trim().length < 3) return 'Branch Name must be at least 3 characters.';
-    if (!/^[A-Z0-9-]+$/.test(code.trim()) || code.trim().length < 2) {
-      return 'Branch Code must be at least 2 uppercase letters, numbers, or hyphens.';
+  const validateStep1Fields = (): Record<string, string> => {
+    const errs: Record<string, string> = {};
+    if (!name.trim()) errs.name = 'Branch Name is required.';
+    else if (name.trim().length < 2) errs.name = 'Branch Name must be at least 2 characters.';
+    if (!code.trim() || !/^[A-Z0-9-]+$/.test(code.trim()) || code.trim().length < 2) {
+      errs.code = 'Branch Code must be at least 2 uppercase letters, numbers, or hyphens (e.g. VID001).';
     }
-    if (city.trim().length < 2 || stateName.trim().length < 2) return 'City and State are required.';
-    if (!/^\d{6}$/.test(pincode.trim())) return 'Pincode must be a valid 6-digit number.';
-    if (address.trim().length < 5) return 'Full Campus Address is required.';
-    if (!/^\d{10}$/.test(phone.replace(/\D/g, ''))) return 'Official Phone must be a valid 10-digit number.';
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(branchEmail.trim())) return 'Please enter a valid Branch Email address.';
+    const yearErr = validateConsecutiveAcademicYear(activeAcademicYear);
+    if (yearErr) errs.activeAcademicYear = yearErr;
+    if (!stateName.trim()) errs.state = 'State / UT is required.';
+    if (!city.trim()) errs.city = 'City is required.';
+    if (address.trim().length > 500) errs.address = 'Address must be 500 characters or fewer.';
+    if (address.trim() && !pincode.trim()) errs.pincode = '6-digit Pincode is required when address is entered.';
+    else if (pincode.trim() && !/^\d{6}$/.test(pincode.trim())) errs.pincode = 'Pincode must be a valid 6-digit number.';
+    if (phone.trim() && !/^\d{10}$/.test(phone.replace(/\D/g, ''))) {
+      errs.phone = 'Official Phone must be a valid 10-digit number.';
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(branchEmail.trim())) {
+      errs.branchEmail = 'Please enter a valid Branch Email address.';
+    }
     const sMins = parseIstToMinutes(startTime);
     const eMins = parseIstToMinutes(endTime);
     if (sMins === null || eMins === null || eMins <= sMins) {
-      return 'End Time (IST) must be strictly later than Start Time (IST) (e.g. 08:30 AM to 03:30 PM).';
+      errs.timings = 'End Time (IST) must be strictly later than Start Time (IST).';
     }
-    if (selectedBoards.length === 0) return 'Select at least one Board / Affiliation.';
-    for (const bCode of selectedBoards) {
-      if (!String(boardLicences[bCode] || '').trim()) {
-        const boardMeta = PREDEFINED_BOARDS.find((b) => b.code === bCode);
-        return `Please enter the Licence / Affiliation Number for ${boardMeta?.name || bCode}.`;
-      }
-    }
-    if (selectedGrades.length === 0) return 'Select at least one Class, Grade, or College Programme.';
-    return null;
+    return errs;
   };
 
   const handleSaveStep1 = async () => {
     setErrorMsg(null);
-    const err = validateStep1();
-    if (err) {
-      setErrorMsg(err);
+    const errs = validateStep1Fields();
+    setFieldErrors(errs);
+    if (Object.keys(errs).length > 0) {
+      setErrorMsg(Object.values(errs)[0]);
       return;
     }
-
-    const boardsPayload = selectedBoards.map((bCode) => {
-      const meta = PREDEFINED_BOARDS.find((b) => b.code === bCode);
-      return {
-        code: bCode,
-        name: meta?.name || bCode,
-        licenceNumber: String(boardLicences[bCode] || '').trim()
-      };
-    });
 
     setSubmitting(true);
     try {
       const cleanCode = code.trim().toUpperCase();
+      const checkRes = await api.checkBranchCode(cleanCode, createdBranchId || undefined);
+      if (checkRes && checkRes.available === false) {
+        const msg = checkRes.message || `Branch Code "${cleanCode}" is already taken.`;
+        setFieldErrors((p) => ({ ...p, code: msg }));
+        setErrorMsg(msg);
+        setSubmitting(false);
+        return;
+      }
+
       const payload = {
         name: name.trim(),
         code: cleanCode,
+        campusActive,
+        isActive: campusActive,
         institutionType,
         city: city.trim(),
         state: stateName.trim(),
@@ -406,10 +553,8 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
         startTime: startTime.trim(),
         endTime: endTime.trim(),
         campusTimings: `${startTime.trim()} - ${endTime.trim()} IST`,
-        activeAcademicYear,
-        admissionStatus,
-        boards: boardsPayload,
-        selectedGrades
+        activeAcademicYear: activeAcademicYear.trim(),
+        admissionStatus
       };
 
       let branchId = createdBranchId;
@@ -417,28 +562,16 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
         const res = await api.createBranch(payload);
         const newBranchId = res?.branch?.id || res?.id;
         if (!res?.success || !newBranchId) {
-          setErrorMsg(res?.message || 'Failed to create branch.');
+          setErrorMsg(sanitizeUserError(res?.message, 'Failed to save Step 1.'));
           setSubmitting(false);
           return;
         }
         branchId = newBranchId;
         setCreatedBranchId(branchId);
       } else {
-        const res = await api.updateBranch(branchId, {
-          ...payload,
-          academicConfig: {
-            boards: boardsPayload,
-            selectedGrades,
-            workingDays,
-            termStructure,
-            terms: terms.slice(0, termStructure === '3_TERMS' ? 3 : 2),
-            termDates: { sessionStartDate, sessionEndDate },
-            bellSchedule,
-            gradeConfigs
-          }
-        });
+        const res = await api.updateBranch(branchId, payload);
         if (!res?.success) {
-          setErrorMsg(res?.message || 'Failed to update Step 1.');
+          setErrorMsg(sanitizeUserError(res?.message, 'Failed to update Step 1.'));
           setSubmitting(false);
           return;
         }
@@ -452,89 +585,154 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
       setMaxUnlockedStep((prev) => (prev < 2 ? 2 : prev));
       setStep(2);
     } catch (e: any) {
-      setErrorMsg(e?.message || 'Failed to save Step 1.');
+      setErrorMsg(sanitizeUserError(e, 'Failed to save Step 1.'));
     } finally {
       setSubmitting(false);
     }
   };
 
-  const handleSaveStep2 = async () => {
-    setErrorMsg(null);
-    if (!createdBranchId) return;
+  const validateStep2 = (): string | null => {
+    if (selectedBoards.length === 0) return 'Select at least one Board / Affiliation.';
+    for (const b of activeBoardConfigsList) {
+      if (!b.licenceNumber) {
+        return `Please enter the Licence / Affiliation Number for ${b.name}.`;
+      }
+      const maxG = getGradesForBoardCode(b.code);
+      if (maxG.length > 0) {
+        const fIdx = maxG.indexOf(b.fromGrade);
+        const tIdx = maxG.indexOf(b.toGrade);
+        if (fIdx === -1 || tIdx === -1 || fIdx > tIdx) {
+          return `Invalid From/To Grade range for ${b.name}. Ensure From Grade <= To Grade.`;
+        }
+      }
+    }
+    if (selectedGrades.length === 0) return 'Select at least one Class, Grade, or College Programme.';
+    if (gradeConfigs.length === 0) return 'Configure at least one Grade / Course row.';
     for (const gc of gradeConfigs) {
       const secs = Array.isArray(gc.sections)
         ? gc.sections
         : String(gc.sections || '').split(',').map((s: string) => s.trim()).filter(Boolean);
-      if (secs.length === 0) {
-        setErrorMsg(`Sections cannot be empty for ${gc.gradeName}.`);
-        return;
-      }
+      if (secs.length === 0) return `Sections cannot be empty for ${gc.gradeName}.`;
       if (!gc.maxIntake || !Number.isInteger(Number(gc.maxIntake)) || Number(gc.maxIntake) < 1 || Number(gc.maxIntake) > 500) {
-        setErrorMsg(`Max Intake for ${gc.gradeName} must be a whole number between 1 and 500.`);
-        return;
+        return `Max Intake for ${gc.gradeName} must be a whole number between 1 and 500.`;
       }
-      if (!String(gc.medium || '').trim()) {
-        setErrorMsg(`Medium of instruction is required for ${gc.gradeName}.`);
-        return;
-      }
+      if (!String(gc.medium || '').trim()) return `Medium of instruction is required for ${gc.gradeName}.`;
       if (gc.tuitionFee === '' || gc.tuitionFee === undefined || Number.isNaN(Number(gc.tuitionFee)) || Number(gc.tuitionFee) <= 0) {
-        setErrorMsg(`Tuition Fee (₹) for ${gc.gradeName} is required and must be greater than 0.`);
-        return;
+        return `Tuition Fee (₹) for ${gc.gradeName} is required and must be greater than 0.`;
       }
       if (gc.admissionFee === '' || gc.admissionFee === undefined || Number.isNaN(Number(gc.admissionFee)) || Number(gc.admissionFee) < 0) {
-        setErrorMsg(`Admission Fee (₹) for ${gc.gradeName} must be 0 or greater.`);
-        return;
+        return `Admission Fee (₹) for ${gc.gradeName} must be 0 or greater.`;
       }
     }
     const termErr = validateAcademicTerms(termStructure, terms);
-    if (termErr) {
-      setErrorMsg(termErr);
-      return;
-    }
+    if (termErr) return termErr;
     if (bellSchedule.some((b) => !b.period.trim() || !b.time.trim())) {
-      setErrorMsg('Every Bell Schedule row must have a Period Label and 12-hour IST timing.');
+      return 'Every Bell Schedule row must have a Period Label and 12-hour IST timing.';
+    }
+    return null;
+  };
+
+  const handleSaveStep2 = async () => {
+    setErrorMsg(null);
+    if (!createdBranchId) return;
+    const err = validateStep2();
+    if (err) {
+      setErrorMsg(err);
       return;
     }
-
-    const boardsPayload = selectedBoards.map((bCode) => {
-      const meta = PREDEFINED_BOARDS.find((b) => b.code === bCode);
-      return {
-        code: bCode,
-        name: meta?.name || bCode,
-        licenceNumber: String(boardLicences[bCode] || '').trim()
-      };
-    });
 
     setSubmitting(true);
     try {
       const res = await api.updateBranch(createdBranchId, {
         academicConfig: {
-          boards: boardsPayload,
+          boards: activeBoardConfigsList,
           selectedGrades,
           workingDays,
           termStructure,
           terms: terms.slice(0, termStructure === '3_TERMS' ? 3 : 2),
-          termDates: { sessionStartDate, sessionEndDate },
           bellSchedule,
           gradeConfigs
         }
       });
       if (!res?.success) {
-        setErrorMsg(res?.message || 'Failed to save Step 2.');
+        setErrorMsg(sanitizeUserError(res?.message, 'Failed to save Step 2.'));
         setSubmitting(false);
         return;
       }
       setMaxUnlockedStep(3);
       setStep(3);
     } catch (e: any) {
-      setErrorMsg(e?.message || 'Failed to save Step 2.');
+      setErrorMsg(sanitizeUserError(e, 'Failed to save Step 2.'));
     } finally {
       setSubmitting(false);
     }
   };
 
+  const validateAdminFields = (): string | null => {
+    if (adminFullName.trim().length < 2) return 'Branch Admin Full Name must be at least 2 characters.';
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail.trim())) return 'Please enter a valid Official Email for Branch Admin.';
+    if (!/^\d{10}$/.test(adminPhone.replace(/\D/g, ''))) return 'Branch Admin 10-Digit Phone must be exactly 10 digits.';
+    if (!adminPassword || adminPassword.length < 8) return 'Temporary Password must be at least 8 characters long.';
+    if (adminPassword !== adminConfirmPassword) return 'Temporary Password and Confirm Password do not match.';
+    return null;
+  };
+
+  const handleProvisionAdminNow = async () => {
+    setAdminInlineMsg(null);
+    setErrorMsg(null);
+    if (provisionedAdminEmail) return;
+    const adminErr = validateAdminFields();
+    if (adminErr) {
+      setAdminInlineMsg({ ok: false, text: adminErr });
+      return;
+    }
+    if (!createdBranchId) {
+      setAdminInlineMsg({ ok: false, text: 'Please save Step 1 before provisioning a Branch Admin.' });
+      return;
+    }
+
+    setProvisioningAdmin(true);
+    try {
+      const staffRes = await api.provisionStaff(
+        {
+          fullName: adminFullName.trim(),
+          email: adminEmail.trim().toLowerCase(),
+          phone: adminPhone.replace(/\D/g, ''),
+          password: adminPassword,
+          role: 'ADMIN',
+          branchId: createdBranchId
+        },
+        { branchId: createdBranchId }
+      );
+      if (!staffRes?.success) {
+        setAdminInlineMsg({ ok: false, text: sanitizeUserError(staffRes?.message, 'Failed to provision Branch Admin.') });
+        return;
+      }
+      const emailSaved = adminEmail.trim().toLowerCase();
+      setProvisionedAdminEmail(emailSaved);
+      setAdminInlineMsg({ ok: true, text: `Branch Admin provisioned: ${emailSaved}` });
+    } catch (e: any) {
+      setAdminInlineMsg({ ok: false, text: sanitizeUserError(e, 'Failed to provision Branch Admin.') });
+    } finally {
+      setProvisioningAdmin(false);
+    }
+  };
+
   const handleCompleteStep3 = async () => {
     setErrorMsg(null);
+    const s1Errs = validateStep1Fields();
+    if (Object.keys(s1Errs).length > 0) {
+      setFieldErrors(s1Errs);
+      setErrorMsg(Object.values(s1Errs)[0]);
+      setStep(1);
+      return;
+    }
+    const s2Err = validateStep2();
+    if (s2Err) {
+      setErrorMsg(s2Err);
+      setStep(2);
+      return;
+    }
     if (!createdBranchId) return;
     if (!receiptPrefix.trim() || !lateFeeRule.trim()) {
       setErrorMsg('Fee Receipt Prefix and Late Fee Rule are required.');
@@ -542,26 +740,12 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
     }
 
     const hasAnyAdminField =
-      adminFullName.trim() || adminEmail.trim() || adminPhone.trim() || adminPassword || adminConfirmPassword;
+      !provisionedAdminEmail &&
+      Boolean(adminFullName.trim() || adminEmail.trim() || adminPhone.trim() || adminPassword || adminConfirmPassword);
     if (hasAnyAdminField) {
-      if (adminFullName.trim().length < 2) {
-        setErrorMsg('Branch Admin Full Name must be at least 2 characters.');
-        return;
-      }
-      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail.trim())) {
-        setErrorMsg('Please enter a valid Official Email for Branch Admin.');
-        return;
-      }
-      if (!/^\d{10}$/.test(adminPhone.replace(/\D/g, ''))) {
-        setErrorMsg('Branch Admin 10-Digit Phone must be exactly 10 digits.');
-        return;
-      }
-      if (!adminPassword || adminPassword.length < 8) {
-        setErrorMsg('Password must be at least 8 characters long.');
-        return;
-      }
-      if (adminPassword !== adminConfirmPassword) {
-        setErrorMsg('Temporary Password and Confirm Password do not match.');
+      const adminErr = validateAdminFields();
+      if (adminErr) {
+        setErrorMsg(adminErr);
         return;
       }
     }
@@ -570,49 +754,45 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
     try {
       const res = await api.updateBranch(createdBranchId, {
         setupCompleted: true,
+        campusActive,
+        isActive: campusActive,
+        facilities,
+        examHallTicketRules: examHallTicketRules.trim(),
+        defaultEmailSignature: defaultEmailSignature.trim(),
+        whatsappBranchTag: whatsappTag.trim() || code.trim().toUpperCase(),
         operationalConfig: {
           receiptPrefix: receiptPrefix.trim(),
           lateFeeRule: lateFeeRule.trim(),
           installmentSchedule,
           attendanceMode,
           gradingScale,
-          whatsappBranchTag: whatsappTag.trim() || code.trim().toUpperCase()
-        }
+          examHallTicketRules: examHallTicketRules.trim(),
+          whatsappBranchTag: whatsappTag.trim() || code.trim().toUpperCase(),
+          emailTemplateDefaults: defaultEmailSignature.trim()
+        },
+        ...(hasAnyAdminField
+          ? {
+              branchAdmin: {
+                fullName: adminFullName.trim(),
+                email: adminEmail.trim().toLowerCase(),
+                phone: adminPhone.replace(/\D/g, ''),
+                password: adminPassword
+              }
+            }
+          : {})
       });
       if (!res?.success || !res?.branch) {
-        setErrorMsg(res?.message || 'Failed to complete branch setup.');
+        setErrorMsg(sanitizeUserError(res?.message, 'Failed to complete branch setup.'));
         setSubmitting(false);
         return;
       }
 
-      const savedBranch = res.branch;
-      const verifiedBranchId = savedBranch?.id || createdBranchId;
-
-      if (hasAnyAdminField) {
-        const staffRes = await api.provisionStaff(
-          {
-            fullName: adminFullName.trim(),
-            email: adminEmail.trim().toLowerCase(),
-            phone: adminPhone.replace(/\D/g, ''),
-            password: adminPassword,
-            role: 'ADMIN',
-            branchId: verifiedBranchId
-          },
-          { branchId: verifiedBranchId }
-        );
-        if (!staffRes?.success) {
-          setErrorMsg(staffRes?.message || 'Branch saved, but failed to provision Branch Admin.');
-          setSubmitting(false);
-          return;
-        }
-      }
-
-      const finalBranch = savedBranch;
+      const finalBranch = res.branch;
       resetForm();
       setSubmitting(false);
       onCreated(finalBranch);
     } catch (e: any) {
-      setErrorMsg(e?.message || 'Failed to complete setup.');
+      setErrorMsg(sanitizeUserError(e, 'Failed to complete setup.'));
       setSubmitting(false);
     }
   };
@@ -642,8 +822,8 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
           {/* Step Progress Bar */}
           <View style={styles.stepBar}>
             {[
-              { num: 1 as const, label: '1. Basic Details, Boards & Classes' },
-              { num: 2 as const, label: '2. Grades, Fees & Bell Schedule' },
+              { num: 1 as const, label: '1. Identity & Contact' },
+              { num: 2 as const, label: '2. Boards, Courses & Fees' },
               { num: 3 as const, label: '3. Operational & Portal Setup' }
             ].map((sItem) => {
               const active = step === sItem.num;
@@ -683,28 +863,46 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
             {step === 1 && (
               <>
                 <View style={styles.sectionBox}>
-                  <Text style={styles.sectionTitle}>Campus Identity & Classification</Text>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                    <Text style={styles.sectionTitle}>Campus Identity & Classification</Text>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <Text style={{ fontSize: 12.5, fontWeight: '700', color: campusActive ? '#15803D' : '#64748B' }}>
+                        Campus Active: {campusActive ? 'Active' : 'Inactive'}
+                      </Text>
+                      <Switch
+                        value={campusActive}
+                        onValueChange={setCampusActive}
+                        trackColor={{ false: '#CBD5E1', true: '#93C5FD' }}
+                        thumbColor={campusActive ? '#1D4ED8' : '#64748B'}
+                      />
+                    </View>
+                  </View>
                   <View style={styles.row2}>
                     <View style={styles.col}>
                       <Text style={styles.label}>Branch Name <Text style={styles.req}>*</Text></Text>
                       <TextInput
-                        style={[styles.input, webInputReset]}
+                        style={[styles.input, webInputReset, fieldErrors.name ? styles.inputErr : null]}
                         placeholder="e.g., Skanda Whitefield Campus"
                         placeholderTextColor="#94A3B8"
                         value={name}
-                        onChangeText={setName}
+                        onChangeText={(v) => {
+                          setName(v);
+                          if (fieldErrors.name) setFieldErrors((p) => ({ ...p, name: '' }));
+                        }}
                       />
+                      {fieldErrors.name ? <Text style={styles.fieldErrText}>{fieldErrors.name}</Text> : null}
                     </View>
                     <View style={styles.col}>
                       <Text style={styles.label}>Branch Code <Text style={styles.req}>*</Text></Text>
                       <TextInput
-                        style={[styles.input, webInputReset]}
-                        placeholder="e.g., SKD-WFD-01"
+                        style={[styles.input, webInputReset, fieldErrors.code ? styles.inputErr : null]}
+                        placeholder="e.g., VID001"
                         placeholderTextColor="#94A3B8"
                         value={code}
                         onChangeText={handleCodeChange}
                         autoCapitalize="characters"
                       />
+                      {fieldErrors.code ? <Text style={styles.fieldErrText}>{fieldErrors.code}</Text> : null}
                     </View>
                   </View>
 
@@ -732,7 +930,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                     <View style={styles.col}>
                       <Text style={styles.label}>State / UT <Text style={styles.req}>*</Text></Text>
                       <TouchableOpacity
-                        style={[styles.input, { justifyContent: 'center' }]}
+                        style={[styles.input, { justifyContent: 'center' }, fieldErrors.state ? styles.inputErr : null]}
                         onPress={() => {
                           setShowStateDropdown((v) => !v);
                           setShowCityDropdown(false);
@@ -742,6 +940,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                           {stateName || 'Select State / UT...'}
                         </Text>
                       </TouchableOpacity>
+                      {fieldErrors.state ? <Text style={styles.fieldErrText}>{fieldErrors.state}</Text> : null}
                       {showStateDropdown && (
                         <View style={styles.dropdownPanel}>
                           <TextInput
@@ -763,6 +962,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                                   setCity('');
                                   setCitySearch('');
                                   setShowStateDropdown(false);
+                                  if (fieldErrors.state) setFieldErrors((p) => ({ ...p, state: '' }));
                                 }}
                               >
                                 <Text style={styles.dropdownItemText}>
@@ -779,7 +979,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                       <Text style={styles.label}>City <Text style={styles.req}>*</Text></Text>
                       <TouchableOpacity
                         disabled={!stateName}
-                        style={[styles.input, { justifyContent: 'center', opacity: stateName ? 1 : 0.6 }]}
+                        style={[styles.input, { justifyContent: 'center', opacity: stateName ? 1 : 0.6 }, fieldErrors.city ? styles.inputErr : null]}
                         onPress={() => {
                           if (!stateName) return;
                           setShowCityDropdown((v) => !v);
@@ -790,6 +990,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                           {!stateName ? 'Select a state first' : city || 'Select City...'}
                         </Text>
                       </TouchableOpacity>
+                      {fieldErrors.city ? <Text style={styles.fieldErrText}>{fieldErrors.city}</Text> : null}
                       {showCityDropdown && stateName && (
                         <View style={styles.dropdownPanel}>
                           <TextInput
@@ -809,6 +1010,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                                   onPress={() => {
                                     setCity(cName === 'Other' ? '' : cName);
                                     setShowCityDropdown(false);
+                                    if (fieldErrors.city) setFieldErrors((p) => ({ ...p, city: '' }));
                                   }}
                                 >
                                   <Text style={styles.dropdownItemText}>{cName}</Text>
@@ -820,46 +1022,76 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                     </View>
 
                     <View style={styles.col}>
-                      <Text style={styles.label}>Pincode (6 digits) <Text style={styles.req}>*</Text></Text>
-                      <TextInput style={[styles.input, webInputReset]} placeholder="e.g., 560066" placeholderTextColor="#94A3B8" value={pincode} onChangeText={(v) => setPincode(v.replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" maxLength={6} />
+                      <Text style={styles.label}>Pincode (6 digits){address.trim() ? <Text style={styles.req}> *</Text> : null}</Text>
+                      <TextInput
+                        style={[styles.input, webInputReset, fieldErrors.pincode ? styles.inputErr : null]}
+                        placeholder="e.g., 560066"
+                        placeholderTextColor="#94A3B8"
+                        value={pincode}
+                        onChangeText={(v) => {
+                          setPincode(v.replace(/\D/g, '').slice(0, 6));
+                          if (fieldErrors.pincode) setFieldErrors((p) => ({ ...p, pincode: '' }));
+                        }}
+                        keyboardType="numeric"
+                        maxLength={6}
+                      />
+                      {fieldErrors.pincode ? <Text style={styles.fieldErrText}>{fieldErrors.pincode}</Text> : null}
                     </View>
                   </View>
 
-                  <Text style={styles.label}>Full Campus Address <Text style={styles.req}>*</Text></Text>
-                  <TextInput
-                    style={[styles.input, styles.textArea, webInputReset]}
-                    placeholder="Street, Landmark, Locality..."
-                    placeholderTextColor="#94A3B8"
-                    value={address}
-                    onChangeText={setAddress}
-                    multiline
-                    numberOfLines={2}
-                  />
+                  <View>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
+                      <Text style={styles.label}>Full Campus Address</Text>
+                      <Text style={{ fontSize: 11, color: '#64748B' }}>{address.length}/500</Text>
+                    </View>
+                    <TextInput
+                      style={[styles.input, styles.textArea, webInputReset, fieldErrors.address ? styles.inputErr : null]}
+                      placeholder="e.g., #42, ITPL Main Road, Whitefield, Bengaluru"
+                      placeholderTextColor="#94A3B8"
+                      value={address}
+                      onChangeText={(v) => {
+                        setAddress(v.slice(0, 500));
+                        if (fieldErrors.address) setFieldErrors((p) => ({ ...p, address: '' }));
+                      }}
+                      maxLength={500}
+                      multiline
+                      numberOfLines={2}
+                    />
+                    {fieldErrors.address ? <Text style={styles.fieldErrText}>{fieldErrors.address}</Text> : null}
+                  </View>
 
                   <View style={styles.row2}>
                     <View style={styles.col}>
-                      <Text style={styles.label}>Official Phone (10 digits) <Text style={styles.req}>*</Text></Text>
+                      <Text style={styles.label}>Official Phone (10 digits)</Text>
                       <TextInput
-                        style={[styles.input, webInputReset]}
+                        style={[styles.input, webInputReset, fieldErrors.phone ? styles.inputErr : null]}
                         placeholder="e.g., 9845012345"
                         placeholderTextColor="#94A3B8"
                         value={phone}
-                        onChangeText={(v) => setPhone(v.replace(/\D/g, '').slice(0, 10))}
+                        onChangeText={(v) => {
+                          setPhone(v.replace(/\D/g, '').slice(0, 10));
+                          if (fieldErrors.phone) setFieldErrors((p) => ({ ...p, phone: '' }));
+                        }}
                         keyboardType="phone-pad"
                         maxLength={10}
                       />
+                      {fieldErrors.phone ? <Text style={styles.fieldErrText}>{fieldErrors.phone}</Text> : null}
                     </View>
                     <View style={styles.col}>
                       <Text style={styles.label}>Branch Email <Text style={styles.req}>*</Text></Text>
                       <TextInput
-                        style={[styles.input, webInputReset]}
-                        placeholder="branch.campus@skanda.edu.in"
+                        style={[styles.input, webInputReset, fieldErrors.branchEmail ? styles.inputErr : null]}
+                        placeholder="e.g., branch.campus@skanda.edu.in"
                         placeholderTextColor="#94A3B8"
                         value={branchEmail}
-                        onChangeText={setBranchEmail}
+                        onChangeText={(v) => {
+                          setBranchEmail(v);
+                          if (fieldErrors.branchEmail) setFieldErrors((p) => ({ ...p, branchEmail: '' }));
+                        }}
                         keyboardType="email-address"
                         autoCapitalize="none"
                       />
+                      {fieldErrors.branchEmail ? <Text style={styles.fieldErrText}>{fieldErrors.branchEmail}</Text> : null}
                     </View>
                   </View>
                 </View>
@@ -870,11 +1102,14 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                     <View style={styles.col}>
                       <Text style={styles.label}>Start Time (IST) <Text style={styles.req}>*</Text></Text>
                       <TextInput
-                        style={[styles.input, webInputReset]}
-                        placeholder="08:30 AM"
+                        style={[styles.input, webInputReset, fieldErrors.timings ? styles.inputErr : null]}
+                        placeholder="e.g., 08:30 AM"
                         placeholderTextColor="#94A3B8"
                         value={startTime}
-                        onChangeText={setStartTime}
+                        onChangeText={(v) => {
+                          setStartTime(v);
+                          if (fieldErrors.timings) setFieldErrors((p) => ({ ...p, timings: '' }));
+                        }}
                       />
                       <View style={styles.chipRow}>
                         {START_TIME_IST_PRESETS.map((t) => (
@@ -887,11 +1122,14 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                     <View style={styles.col}>
                       <Text style={styles.label}>End Time (IST) <Text style={styles.req}>*</Text></Text>
                       <TextInput
-                        style={[styles.input, webInputReset]}
-                        placeholder="03:30 PM"
+                        style={[styles.input, webInputReset, fieldErrors.timings ? styles.inputErr : null]}
+                        placeholder="e.g., 03:30 PM"
                         placeholderTextColor="#94A3B8"
                         value={endTime}
-                        onChangeText={setEndTime}
+                        onChangeText={(v) => {
+                          setEndTime(v);
+                          if (fieldErrors.timings) setFieldErrors((p) => ({ ...p, timings: '' }));
+                        }}
                       />
                       <View style={styles.chipRow}>
                         {END_TIME_IST_PRESETS.map((t) => (
@@ -902,25 +1140,30 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                       </View>
                     </View>
                   </View>
+                  {fieldErrors.timings ? <Text style={styles.fieldErrText}>{fieldErrors.timings}</Text> : null}
 
                   <View style={[styles.row2, { marginTop: 8 }]}>
                     <View style={styles.col}>
                       <Text style={styles.label}>Active Academic Year <Text style={styles.req}>*</Text></Text>
                       <View style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                        <TouchableOpacity
-                          style={[styles.input, { flex: 1, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }]}
-                          onPress={() => setShowYearDropdown((v) => !v)}
-                        >
-                          <Text style={{ fontSize: 13, fontWeight: '700', color: '#0F172A' }}>{activeAcademicYear}</Text>
-                          <Text style={{ fontSize: 12, color: '#64748B' }}>▼</Text>
-                        </TouchableOpacity>
+                        <TextInput
+                          style={[styles.input, webInputReset, { flex: 1 }, fieldErrors.activeAcademicYear ? styles.inputErr : null]}
+                          value={activeAcademicYear}
+                          onChangeText={(v) => {
+                            setActiveAcademicYear(v);
+                            if (fieldErrors.activeAcademicYear) setFieldErrors((p) => ({ ...p, activeAcademicYear: '' }));
+                          }}
+                          placeholder="e.g., 2026-2027"
+                          placeholderTextColor="#94A3B8"
+                        />
                         <TouchableOpacity
                           style={styles.calendarBtn}
-                          onPress={() => setShowCalendarPicker((v) => !v)}
+                          onPress={() => setShowYearDropdown((v) => !v)}
                         >
-                          <Text style={{ fontSize: 14 }}>📅</Text>
+                          <Text style={{ fontSize: 12, fontWeight: '700', color: '#334155' }}>▼</Text>
                         </TouchableOpacity>
                       </View>
+                      {fieldErrors.activeAcademicYear ? <Text style={styles.fieldErrText}>{fieldErrors.activeAcademicYear}</Text> : null}
                       {showYearDropdown && (
                         <View style={styles.dropdownBox}>
                           {ACADEMIC_YEARS.map((y) => (
@@ -930,6 +1173,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                               onPress={() => {
                                 setActiveAcademicYear(y);
                                 setShowYearDropdown(false);
+                                if (fieldErrors.activeAcademicYear) setFieldErrors((p) => ({ ...p, activeAcademicYear: '' }));
                               }}
                             >
                               <Text style={{ fontSize: 13, fontWeight: activeAcademicYear === y ? '800' : '600', color: activeAcademicYear === y ? '#1D4ED8' : '#0F172A' }}>
@@ -937,12 +1181,6 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                               </Text>
                             </TouchableOpacity>
                           ))}
-                        </View>
-                      )}
-                      {showCalendarPicker && (
-                        <View style={[styles.row2, { marginTop: 6 }]}>
-                          <TextInput style={[styles.input, { flex: 1 }]} value={sessionStartDate} onChangeText={setSessionStartDate} placeholder="Start YYYY-MM-DD" placeholderTextColor="#94A3B8" />
-                          <TextInput style={[styles.input, { flex: 1 }]} value={sessionEndDate} onChangeText={setSessionEndDate} placeholder="End YYYY-MM-DD" placeholderTextColor="#94A3B8" />
                         </View>
                       )}
                     </View>
@@ -963,14 +1201,18 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                     </View>
                   </View>
                 </View>
+              </>
+            )}
 
+            {step === 2 && (
+              <>
                 <View style={styles.sectionBox}>
-                  <Text style={styles.sectionTitle}>Boards & Per-Board Licence Numbers <Text style={styles.req}>*</Text></Text>
+                  <Text style={styles.sectionTitle}>Boards, Licence Numbers & Approved Grade Ranges <Text style={styles.req}>*</Text></Text>
                   <Text style={{ fontSize: 12, color: '#64748B' }}>
-                    Select one or more predefined boards. Every selected board requires a Licence / Affiliation Number.
+                    Select predefined boards for {institutionType.replace('_', ' ')}. Each board requires a Licence / Affiliation Number and approved From–To Grade range.
                   </Text>
                   <View style={styles.chipRow}>
-                    {PREDEFINED_BOARDS.map((b) => {
+                    {availableBoardsForType.map((b) => {
                       const active = selectedBoards.includes(b.code);
                       return (
                         <Pressable key={b.code} onPress={() => toggleBoard(b.code)} style={[styles.pillChip, active && styles.pillChipActive]}>
@@ -983,19 +1225,65 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                   </View>
 
                   {selectedBoards.length > 0 && (
-                    <View style={{ gap: 8, marginTop: 6 }}>
+                    <View style={{ gap: 10, marginTop: 6 }}>
                       {selectedBoards.map((bCode) => {
-                        const meta = PREDEFINED_BOARDS.find((b) => b.code === bCode);
+                        const def = BOARD_DEFINITIONS.find((b) => b.code === bCode);
+                        const cfg = boardConfigs[bCode] || {
+                          licenceNumber: '',
+                          fromGrade: def?.maxGrades[0] || '',
+                          toGrade: def?.maxGrades[def.maxGrades.length - 1] || ''
+                        };
+                        const maxGrades = def?.maxGrades || [];
                         return (
                           <View key={bCode} style={styles.licenceRow}>
-                            <Text style={styles.label}>{meta?.name || bCode} Licence / Affiliation Number <Text style={styles.req}>*</Text></Text>
+                            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                              <Text style={styles.label}>{def?.name || bCode} Licence / Affiliation Number <Text style={styles.req}>*</Text></Text>
+                              {def?.rangeNote ? <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '600' }}>{def.rangeNote}</Text> : null}
+                            </View>
                             <TextInput
                               style={[styles.input, webInputReset]}
-                              placeholder={`Enter ${bCode} Licence / Affiliation No.`}
+                              placeholder={`e.g., ${bCode}-AFF-2026-001`}
                               placeholderTextColor="#94A3B8"
-                              value={boardLicences[bCode] || ''}
-                              onChangeText={(v) => setBoardLicences((prev) => ({ ...prev, [bCode]: v }))}
+                              value={cfg.licenceNumber}
+                              onChangeText={(v) =>
+                                setBoardConfigs((prev) => ({
+                                  ...prev,
+                                  [bCode]: { ...cfg, licenceNumber: v }
+                                }))
+                              }
                             />
+                            {def && def.category === 'SCHOOL' && maxGrades.length > 0 && (
+                              <View style={[styles.row2, { marginTop: 4 }]}>
+                                <View style={styles.col}>
+                                  <Text style={styles.label}>From Grade <Text style={styles.req}>*</Text></Text>
+                                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
+                                    {maxGrades.map((g) => (
+                                      <Pressable
+                                        key={`from-${bCode}-${g}`}
+                                        onPress={() => updateBoardRange(bCode, 'fromGrade', g)}
+                                        style={[styles.smallChip, cfg.fromGrade === g && styles.smallChipActive]}
+                                      >
+                                        <Text style={[styles.smallChipText, cfg.fromGrade === g && styles.smallChipTextActive]}>{g}</Text>
+                                      </Pressable>
+                                    ))}
+                                  </ScrollView>
+                                </View>
+                                <View style={styles.col}>
+                                  <Text style={styles.label}>To Grade <Text style={styles.req}>*</Text></Text>
+                                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
+                                    {maxGrades.map((g) => (
+                                      <Pressable
+                                        key={`to-${bCode}-${g}`}
+                                        onPress={() => updateBoardRange(bCode, 'toGrade', g)}
+                                        style={[styles.smallChip, cfg.toGrade === g && styles.smallChipActive]}
+                                      >
+                                        <Text style={[styles.smallChipText, cfg.toGrade === g && styles.smallChipTextActive]}>{g}</Text>
+                                      </Pressable>
+                                    ))}
+                                  </ScrollView>
+                                </View>
+                              </View>
+                            )}
                           </View>
                         );
                       })}
@@ -1015,43 +1303,43 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                   {(institutionType === 'SCHOOL' || institutionType === 'MULTI_LEVEL') && eligibleByBoard.schoolGrades.length > 0 && (
                     <>
                       <View style={styles.chipRow}>
-                        {eligibleByBoard.schoolGrades.includes('Nursery') && (
+                        {eligibleByBoard.schoolGrades.includes('Nursery') && eligibleByBoard.schoolGrades.includes('Grade 10') && (
                           <TouchableOpacity
                             style={styles.quickBtn}
-                            onPress={() =>
-                              setSelectedGrades((prev) =>
-                                Array.from(new Set([...prev, ...eligibleByBoard.schoolGrades.filter((g) => g !== 'Grade 11' && g !== 'Grade 12')]))
-                              )
-                            }
+                            onPress={() => {
+                              const next = Array.from(new Set([...selectedGrades, ...eligibleByBoard.schoolGrades.filter((g) => g !== 'Grade 11' && g !== 'Grade 12')]));
+                              setSelectedGrades(next);
+                              syncGradeConfigsFromSelection(next);
+                            }}
                           >
                             <Text style={styles.quickBtnText}>Quick: Nursery – Grade 10</Text>
                           </TouchableOpacity>
                         )}
-                        {eligibleByBoard.schoolGrades.includes('Grade 12') && (
-                          <TouchableOpacity
-                            style={styles.quickBtn}
-                            onPress={() =>
-                              setSelectedGrades((prev) =>
-                                Array.from(new Set([...prev, ...eligibleByBoard.schoolGrades]))
-                              )
-                            }
-                          >
-                            <Text style={styles.quickBtnText}>Quick: All Eligible Grades</Text>
-                          </TouchableOpacity>
-                        )}
                         <TouchableOpacity
                           style={styles.quickBtn}
-                          onPress={() =>
-                            setSelectedGrades((prev) =>
-                              Array.from(new Set([...prev, ...eligibleByBoard.schoolGrades.filter((g) => !['Nursery', 'LKG', 'UKG', 'Grade 11', 'Grade 12'].includes(g))]))
-                            )
-                          }
+                          onPress={() => {
+                            const next = Array.from(new Set([...selectedGrades, ...eligibleByBoard.schoolGrades]));
+                            setSelectedGrades(next);
+                            syncGradeConfigsFromSelection(next);
+                          }}
                         >
-                          <Text style={styles.quickBtnText}>Quick: Grade 1 – Grade 10</Text>
+                          <Text style={styles.quickBtnText}>Quick: All Eligible Grades</Text>
                         </TouchableOpacity>
+                        {eligibleByBoard.schoolGrades.includes('Grade 1') && (
+                          <TouchableOpacity
+                            style={styles.quickBtn}
+                            onPress={() => {
+                              const next = Array.from(new Set([...selectedGrades, ...eligibleByBoard.schoolGrades.filter((g) => !['Nursery', 'LKG', 'UKG', 'Grade 11', 'Grade 12'].includes(g))]));
+                              setSelectedGrades(next);
+                              syncGradeConfigsFromSelection(next);
+                            }}
+                          >
+                            <Text style={styles.quickBtnText}>Quick: Grade 1 – Grade 10</Text>
+                          </TouchableOpacity>
+                        )}
                       </View>
 
-                      <Text style={styles.subLabel}>School Grades (Filtered by Selected Boards)</Text>
+                      <Text style={styles.subLabel}>School Grades (Bounded by Selected Boards & Ranges)</Text>
                       <View style={styles.chipRow}>
                         {eligibleByBoard.schoolGrades.map((g) => {
                           const active = selectedGrades.includes(g);
@@ -1098,30 +1386,29 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                   )}
 
                   {institutionType !== 'SCHOOL' && (
-                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 4 }}>
-                      <TextInput
-                        style={[styles.input, { flex: 1 }, webInputReset]}
-                        placeholder={
-                          institutionType === 'PU_COLLEGE'
-                            ? 'Add custom PU stream (e.g., 1st PUC PCMB)'
-                            : 'Add custom degree programme (e.g., B.Sc Data Science)'
-                        }
-                        placeholderTextColor="#94A3B8"
-                        value={customGradeInput}
-                        onChangeText={setCustomGradeInput}
-                        onSubmitEditing={handleAddCustomGrade}
-                      />
+                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 4, alignItems: 'flex-end' }}>
+                      <View style={{ flex: 1 }}>
+                        <Text style={styles.label}>Add Custom Grade / Course</Text>
+                        <TextInput
+                          style={[styles.input, webInputReset]}
+                          placeholder={
+                            institutionType === 'PU_COLLEGE'
+                              ? 'e.g., 1st PUC PCMB'
+                              : 'e.g., B.Sc Data Science'
+                          }
+                          placeholderTextColor="#94A3B8"
+                          value={customGradeInput}
+                          onChangeText={setCustomGradeInput}
+                          onSubmitEditing={handleAddCustomGrade}
+                        />
+                      </View>
                       <TouchableOpacity style={styles.quickBtn} onPress={handleAddCustomGrade}>
                         <Text style={styles.quickBtnText}>+ Add Grade/Course</Text>
                       </TouchableOpacity>
                     </View>
                   )}
                 </View>
-              </>
-            )}
 
-            {step === 2 && (
-              <>
                 <View style={styles.sectionBox}>
                   <Text style={styles.sectionTitle}>Grade-by-Grade Sections, Capacity & Fee Structure</Text>
                   <View style={styles.row3}>
@@ -1260,6 +1547,15 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                         placeholder="e.g. 10000"
                         placeholderTextColor="#94A3B8"
                       />
+                      <TouchableOpacity
+                        style={styles.removeBtn}
+                        onPress={() => {
+                          setSelectedGrades((prev) => prev.filter((g) => g !== gc.gradeName));
+                          setGradeConfigs((prev) => prev.filter((_, i) => i !== idx));
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#DC2626' }}>✕</Text>
+                      </TouchableOpacity>
                     </View>
                   ))}
                 </View>
@@ -1295,70 +1591,32 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                   {terms.slice(0, termStructure === '3_TERMS' ? 3 : 2).map((t, idx) => (
                     <View key={t.label} style={styles.row2}>
                       <View style={styles.col}>
-                        <Text style={styles.label}>{t.label} Start Date * (YYYY-MM-DD)</Text>
-                        <TextInput
-                          style={[styles.input, webInputReset]}
+                        <DateInput
+                          label={`${t.label} Start Date`}
+                          required
                           value={t.startDate}
                           onChangeText={(v) =>
                             setTerms((prev) => prev.map((item, i) => (i === idx ? { ...item, startDate: v } : item)))
                           }
-                          placeholder="YYYY-MM-DD"
-                          placeholderTextColor="#94A3B8"
                         />
                       </View>
                       <View style={styles.col}>
-                        <Text style={styles.label}>{t.label} End Date * (YYYY-MM-DD)</Text>
-                        <TextInput
-                          style={[styles.input, webInputReset]}
+                        <DateInput
+                          label={`${t.label} End Date`}
+                          required
                           value={t.endDate}
                           onChangeText={(v) =>
                             setTerms((prev) => prev.map((item, i) => (i === idx ? { ...item, endDate: v } : item)))
                           }
-                          placeholder="YYYY-MM-DD"
-                          placeholderTextColor="#94A3B8"
                         />
                       </View>
                     </View>
                   ))}
 
-                  <Text style={styles.subLabel}>Bell Schedule / Period Timings (IST)</Text>
-                  {bellSchedule.map((b) => (
-                    <View key={b.id} style={{ flexDirection: 'row', gap: 8, alignItems: 'center' }}>
-                      <TextInput
-                        style={[styles.input, { flex: 1 }]}
-                        value={b.period}
-                        onChangeText={(v) => setBellSchedule((prev) => prev.map((p) => (p.id === b.id ? { ...p, period: v } : p)))}
-                        placeholder="Period Label"
-                        placeholderTextColor="#94A3B8"
-                      />
-                      <TextInput
-                        style={[styles.input, { flex: 1.3 }]}
-                        value={b.time}
-                        onChangeText={(v) => setBellSchedule((prev) => prev.map((p) => (p.id === b.id ? { ...p, time: v } : p)))}
-                        placeholder="09:00 AM - 09:45 AM"
-                        placeholderTextColor="#94A3B8"
-                      />
-                      {bellSchedule.length > 1 && (
-                        <TouchableOpacity
-                          style={styles.removeBtn}
-                          onPress={() => setBellSchedule((prev) => prev.filter((p) => p.id !== b.id))}
-                        >
-                          <Text style={{ color: '#DC2626', fontWeight: '800' }}>✕</Text>
-                        </TouchableOpacity>
-                      )}
-                    </View>
-                  ))}
-                  <TouchableOpacity
-                    style={[styles.quickBtn, { alignSelf: 'flex-start' }]}
-                    onPress={() =>
-                      setBellSchedule((prev) => {
-                        const next = getNextBellPeriod(prev);
-                        return [...prev, { id: next.id || createPeriodRowId(), period: next.label, time: next.time }];
-                      })
-                    }
-                  >
-                    <Text style={styles.quickBtnText}>+ Add Period</Text>
-                  </TouchableOpacity>
+                  <BellScheduleEditor
+                    periods={bellSchedule}
+                    onChange={(next) => setBellSchedule(next as any)}
+                  />
                 </View>
               </>
             )}
@@ -1366,43 +1624,67 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
             {step === 3 && (
               <>
                 <View style={styles.sectionBox}>
-                  <Text style={styles.sectionTitle}>Provision Branch Admin (Optional)</Text>
+                  <Text style={styles.sectionTitle}>Section A — Provision Branch Admin (Optional)</Text>
+                  <Text style={{ fontSize: 12, color: '#64748B' }}>
+                    Create a dedicated Branch Admin login scoped strictly to this campus, or leave blank to skip.
+                  </Text>
+                  {provisionedAdminEmail ? (
+                    <View style={{ backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 10 }}>
+                      <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#15803D' }}>
+                        ✓ Branch Admin provisioned: {provisionedAdminEmail}
+                      </Text>
+                    </View>
+                  ) : null}
+                  {adminInlineMsg && !adminInlineMsg.ok ? (
+                    <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 8, padding: 10 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>⚠️ {adminInlineMsg.text}</Text>
+                    </View>
+                  ) : null}
                   <View style={styles.row2}>
                     <View style={styles.col}>
                       <Text style={styles.label}>Admin Full Name</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={adminFullName} onChangeText={setAdminFullName} placeholder="e.g., Rajesh Kulkarni" placeholderTextColor="#94A3B8" />
+                      <TextInput editable={!provisionedAdminEmail} style={[styles.input, webInputReset]} value={adminFullName} onChangeText={setAdminFullName} placeholder="e.g., Rajesh Kulkarni" placeholderTextColor="#94A3B8" />
                     </View>
                     <View style={styles.col}>
                       <Text style={styles.label}>Official Email</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={adminEmail} onChangeText={setAdminEmail} placeholder="admin.campus@skanda.edu.in" placeholderTextColor="#94A3B8" autoCapitalize="none" />
+                      <TextInput editable={!provisionedAdminEmail} style={[styles.input, webInputReset]} value={adminEmail} onChangeText={setAdminEmail} placeholder="e.g., admin.campus@skanda.edu.in" placeholderTextColor="#94A3B8" autoCapitalize="none" />
                     </View>
                   </View>
                   <View style={styles.row3}>
                     <View style={styles.col}>
                       <Text style={styles.label}>10-Digit Phone</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={adminPhone} onChangeText={(v) => setAdminPhone(v.replace(/\D/g, '').slice(0, 10))} placeholder="10-digit mobile number" placeholderTextColor="#94A3B8" keyboardType="numeric" maxLength={10} />
+                      <TextInput editable={!provisionedAdminEmail} style={[styles.input, webInputReset]} value={adminPhone} onChangeText={(v) => setAdminPhone(v.replace(/\D/g, '').slice(0, 10))} placeholder="e.g., 9845012345" placeholderTextColor="#94A3B8" keyboardType="numeric" maxLength={10} />
                     </View>
                     <View style={styles.col}>
-                      <Text style={styles.label}>Temporary Password</Text>
-                      <PasswordInput value={adminPassword} onChangeText={setAdminPassword} placeholder="Min 6 characters" placeholderTextColor="#94A3B8" autoComplete="new-password" />
+                      <PasswordInput label="Temporary Password" editable={!provisionedAdminEmail} value={adminPassword} onChangeText={setAdminPassword} placeholder="Min 8 characters" placeholderTextColor="#94A3B8" autoComplete="new-password" />
                     </View>
                     <View style={styles.col}>
-                      <Text style={styles.label}>Confirm Password</Text>
-                      <PasswordInput value={adminConfirmPassword} onChangeText={setAdminConfirmPassword} placeholder="Re-enter password" placeholderTextColor="#94A3B8" autoComplete="new-password" />
+                      <PasswordInput label="Confirm Password" editable={!provisionedAdminEmail} value={adminConfirmPassword} onChangeText={setAdminConfirmPassword} placeholder="Re-enter password" placeholderTextColor="#94A3B8" autoComplete="new-password" />
                     </View>
                   </View>
+                  {!provisionedAdminEmail && (
+                    <TouchableOpacity
+                      disabled={provisioningAdmin}
+                      onPress={handleProvisionAdminNow}
+                      style={[styles.quickBtn, { alignSelf: 'flex-start', opacity: provisioningAdmin ? 0.6 : 1 }]}
+                    >
+                      <Text style={styles.quickBtnText}>
+                        {provisioningAdmin ? 'Creating Branch Admin...' : 'Create Branch Admin Account'}
+                      </Text>
+                    </TouchableOpacity>
+                  )}
                 </View>
 
                 <View style={styles.sectionBox}>
-                  <Text style={styles.sectionTitle}>Fee Receipts, Installments & Academic Policies</Text>
+                  <Text style={styles.sectionTitle}>Section B — Fee & Academic Policies</Text>
                   <View style={styles.row2}>
                     <View style={styles.col}>
                       <Text style={styles.label}>Fee Receipt Prefix <Text style={styles.req}>*</Text></Text>
-                      <TextInput style={[styles.input, webInputReset]} value={receiptPrefix} onChangeText={setReceiptPrefix} placeholder="e.g., SKD-2627-" placeholderTextColor="#94A3B8" />
+                      <TextInput style={[styles.input, webInputReset]} value={receiptPrefix} onChangeText={setReceiptPrefix} placeholder="e.g., VID001-2627-" placeholderTextColor="#94A3B8" />
                     </View>
                     <View style={styles.col}>
                       <Text style={styles.label}>Late Fee Rule <Text style={styles.req}>*</Text></Text>
-                      <TextInput style={[styles.input, webInputReset]} value={lateFeeRule} onChangeText={setLateFeeRule} placeholder="50/day after 10th of due month" placeholderTextColor="#94A3B8" />
+                      <TextInput style={[styles.input, webInputReset]} value={lateFeeRule} onChangeText={setLateFeeRule} placeholder="e.g., ₹50/day after 10th of due month" placeholderTextColor="#94A3B8" />
                     </View>
                   </View>
 
@@ -1438,8 +1720,58 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                     </View>
                   </View>
 
-                  <Text style={styles.label}>WhatsApp Tag</Text>
-                  <TextInput style={[styles.input, webInputReset]} value={whatsappTag} onChangeText={setWhatsappTag} placeholder="e.g., SKD-WFD-01" placeholderTextColor="#94A3B8" />
+                  <View>
+                    <Text style={styles.label}>Exam Hall Ticket Rules</Text>
+                    <TextInput
+                      style={[styles.input, styles.textArea, webInputReset]}
+                      value={examHallTicketRules}
+                      onChangeText={setExamHallTicketRules}
+                      placeholder="e.g., Minimum 75% attendance & full fee clearance required."
+                      placeholderTextColor="#94A3B8"
+                      multiline
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.sectionBox}>
+                  <Text style={styles.sectionTitle}>Section C — Communication Defaults</Text>
+                  <View>
+                    <Text style={styles.label}>WhatsApp Branch Tag</Text>
+                    <TextInput style={[styles.input, webInputReset]} value={whatsappTag} onChangeText={setWhatsappTag} placeholder="e.g., [Skanda Bengaluru]" placeholderTextColor="#94A3B8" />
+                  </View>
+                  <View>
+                    <Text style={styles.label}>Default Email Signature</Text>
+                    <TextInput
+                      style={[styles.input, styles.textArea, webInputReset]}
+                      value={defaultEmailSignature}
+                      onChangeText={setDefaultEmailSignature}
+                      placeholder="e.g., Regards, Admissions Office, Skanda International School"
+                      placeholderTextColor="#94A3B8"
+                      multiline
+                    />
+                  </View>
+                </View>
+
+                <View style={styles.sectionBox}>
+                  <Text style={styles.sectionTitle}>Section D — Campus Facilities</Text>
+                  <View style={styles.chipRow}>
+                    {FACILITY_OPTIONS.map((fac) => {
+                      const active = facilities.includes(fac);
+                      return (
+                        <Pressable
+                          key={fac}
+                          onPress={() =>
+                            setFacilities((prev) => (prev.includes(fac) ? prev.filter((x) => x !== fac) : [...prev, fac]))
+                          }
+                          style={[styles.pillChip, active && styles.pillChipActive]}
+                        >
+                          <Text style={[styles.pillChipText, active && styles.pillChipTextActive]}>
+                            {active ? `✓ ${fac}` : fac}
+                          </Text>
+                        </Pressable>
+                      );
+                    })}
+                  </View>
                 </View>
               </>
             )}
@@ -1467,13 +1799,34 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                 <ActivityIndicator color="#FFFFFF" size="small" />
               ) : (
                 <Text style={styles.primaryBtnText}>
-                  {step === 3 ? 'Save & Complete Setup' : 'Save & Next →'}
+                  {step === 3 ? 'Save All Changes' : step === 1 ? 'Next → Boards & Grades' : 'Save & Next →'}
                 </Text>
               )}
             </Pressable>
           </View>
         </View>
       </View>
+
+      <Modal visible={showDiscardConfirm} transparent animationType="fade" onRequestClose={() => setShowDiscardConfirm(false)}>
+        <View style={styles.backdrop}>
+          <View style={[styles.card, { maxWidth: 420, padding: 20 }]}>
+            <Text style={{ fontSize: 16, fontWeight: '800', color: '#0F172A', marginBottom: 6 }}>
+              Discard unsaved branch changes?
+            </Text>
+            <Text style={{ fontSize: 13, color: '#475569', marginBottom: 16 }}>
+              You have unsaved entries in this branch wizard. Closing now will discard them.
+            </Text>
+            <View style={{ flexDirection: 'row', justifyContent: 'flex-end', gap: 10 }}>
+              <Pressable onPress={() => setShowDiscardConfirm(false)} style={styles.cancelBtn}>
+                <Text style={styles.cancelBtnText}>Keep Editing</Text>
+              </Pressable>
+              <Pressable onPress={confirmDiscardAndClose} style={[styles.primaryBtn, { backgroundColor: '#DC2626' }]}>
+                <Text style={styles.primaryBtnText}>Discard & Close</Text>
+              </Pressable>
+            </View>
+          </View>
+        </View>
+      </Modal>
     </Modal>
   );
 }
@@ -1527,12 +1880,15 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#CBD5E1',
     borderRadius: 8,
+    minHeight: 42,
     paddingHorizontal: 11,
-    paddingVertical: 8,
+    paddingVertical: 9,
     fontSize: 13,
     color: '#0F172A',
     backgroundColor: '#FFFFFF'
   },
+  inputErr: { borderColor: '#DC2626', backgroundColor: '#FEF2F2' },
+  fieldErrText: { fontSize: 11.5, fontWeight: '700', color: '#DC2626', marginTop: 2 },
   textArea: { minHeight: 56, textAlignVertical: 'top' },
   typeGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 8 },
   typeCard: { flex: 1, minWidth: 150, borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 10, padding: 10, backgroundColor: '#FFFFFF' },

@@ -723,15 +723,18 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
                 <Text style={s.outlineBtnText}>Deselect All</Text>
               </TouchableOpacity>
             </View>
-            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-              <Text style={s.bulkLabel}>Set Count for All Selected:</Text>
-              <TextInput
-                style={s.bulkInput}
-                keyboardType="numeric"
-                value={bulkCount}
-                onChangeText={setBulkCount}
-                placeholder="10"
-              />
+            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+              <View>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Count for All Selected</Text>
+                <TextInput
+                  style={s.bulkInput}
+                  keyboardType="numeric"
+                  value={bulkCount}
+                  onChangeText={setBulkCount}
+                  placeholder="e.g. 10"
+                  placeholderTextColor="#94A3B8"
+                />
+              </View>
               <TouchableOpacity style={s.applyBtn} onPress={handleApplyBulkCount}>
                 <Text style={s.applyBtnText}>Apply to All</Text>
               </TouchableOpacity>
@@ -786,14 +789,16 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
                         </View>
                       </View>
                     </TouchableOpacity>
-                    <View style={s.rowRight}>
-                      <Text style={s.rowsLabel}>Rows</Text>
+                    <View style={[s.rowRight, { flexDirection: 'column', alignItems: 'flex-start', gap: 4 }]}>
+                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155' }}>Rows</Text>
                       <TextInput
                         style={[s.rowCountInput, !checked && s.rowCountInputDisabled]}
                         editable={checked && !seeding}
                         keyboardType="numeric"
                         value={countMap[t.key] ?? String(t.defaultCount || 5)}
                         onChangeText={(val) => setCountMap((prev) => ({ ...prev, [t.key]: val }))}
+                        placeholder="e.g. 5"
+                        placeholderTextColor="#94A3B8"
                       />
                     </View>
                   </View>
@@ -855,11 +860,15 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
             {!!resetError && (
               <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '700', marginBottom: 8 }}>⚠️ {resetError}</Text>
             )}
+            <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>
+              Confirmation Text <Text style={{ color: '#DC2626' }}>*</Text>
+            </Text>
             <TextInput
               style={[s.input, { marginBottom: 14, borderColor: '#FCA5A5' }]}
               value={resetConfirmText}
               onChangeText={setResetConfirmText}
-              placeholder="Type RESET to confirm"
+              placeholder="e.g. RESET"
+              placeholderTextColor="#94A3B8"
               autoCapitalize="characters"
             />
             <View style={{ flexDirection: 'row', gap: 10 }}>

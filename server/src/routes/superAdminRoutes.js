@@ -2,7 +2,11 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const prisma = require('../db');
-const { validateBoardToGradeEligibility, validateAcademicTermsBackend } = require('../utils/branchValidation');
+const {
+  validateBoardToGradeEligibility,
+  validateAcademicTermsBackend,
+  validateConsecutiveAcademicYearBackend
+} = require('../utils/branchValidation');
 const { portalAuthMiddleware, requireRole } = require('../middleware/rbac');
 
 router.use(portalAuthMiddleware);
@@ -87,18 +91,90 @@ function normalizeBoardsInput(boards) {
     .map((b) => {
       if (typeof b === 'string') {
         const clean = b.trim();
-        return clean ? { name: clean, code: clean.toUpperCase().replace(/[^A-Z0-9]/g, ''), licenceNumber: '' } : null;
+        return clean
+          ? { name: clean, code: clean.toUpperCase().replace(/[^A-Z0-9_]/g, ''), licenceNumber: '', fromGrade: '', toGrade: '' }
+          : null;
       }
       if (b && typeof b === 'object') {
         const name = String(b.name || b.label || b.code || '').trim();
         const code = String(b.code || name).trim();
         const licenceNumber = String(b.licenceNumber || b.licenseNumber || b.affiliationNo || '').trim();
-        return name ? { name, code, licenceNumber } : null;
+        const fromGrade = String(b.fromGrade || '').trim();
+        const toGrade = String(b.toGrade || '').trim();
+        return name ? { name, code, licenceNumber, fromGrade, toGrade } : null;
       }
       return null;
     })
     .filter(Boolean);
 }
+
+/**
+ * GET /api/super-admin/branches/check-code?code=...&excludeId=...
+ * Fast Step 1 duplicate Branch Code check.
+ */
+router.get('/branches/check-code', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    const cleanCode = String(req.query.code || '').replace(/\s+/g, '').toUpperCase();
+    const excludeId = String(req.query.excludeId || '').trim();
+    if (!cleanCode || !/^[A-Z0-9-]+$/.test(cleanCode)) {
+      return res.json({
+        success: true,
+        available: false,
+        code: cleanCode,
+        message: 'Branch Code must use uppercase letters, numbers, and hyphens only (e.g., VID001).'
+      });
+    }
+    const existing = await prisma.branch.findFirst({
+      where: {
+        code: cleanCode,
+        ...(excludeId ? { NOT: { id: excludeId } } : {})
+      },
+      select: { id: true, name: true, code: true }
+    });
+    if (existing) {
+      return res.json({
+        success: true,
+        available: false,
+        code: cleanCode,
+        message: `Branch Code "${cleanCode}" is already used by ${existing.name}.`
+      });
+    }
+    return res.json({ success: true, available: true, code: cleanCode });
+  } catch (err) {
+    console.error('GET /super-admin/branches/check-code error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to check Branch Code uniqueness.' });
+  }
+});
+
+/**
+ * GET /api/super-admin/branches/:id
+ * Returns 100% of persisted branch fields & relations for Edit Branch Workspace hydration.
+ */
+router.get('/branches/:id', async (req, res) => {
+  try {
+    res.setHeader('Cache-Control', 'no-store, no-cache, must-revalidate, private');
+    const branch = await prisma.branch.findUnique({
+      where: { id: req.params.id },
+      include: {
+        syllabi: true,
+        gradesOrCourses: true,
+        feeStructures: true,
+        academicYears: true,
+        _count: {
+          select: { users: true, students: true, applications: true, syllabi: true, gradesOrCourses: true }
+        }
+      }
+    });
+    if (!branch) {
+      return res.status(404).json({ success: false, message: 'Branch not found.' });
+    }
+    return res.json({ success: true, branch });
+  } catch (err) {
+    console.error('GET /super-admin/branches/:id error:', err);
+    return res.status(500).json({ success: false, message: 'Failed to load branch details.' });
+  }
+});
 
 /**
  * POST /api/super-admin/branches (Step 1 Core Branch Creation)
@@ -125,9 +201,18 @@ router.post('/branches', async (req, res) => {
       campusTimings,
       activeAcademicYear,
       admissionStatus,
+      isActive,
+      campusActive,
       boards,
       selectedGrades,
-      gradesOrCourses
+      gradesOrCourses,
+      facilities,
+      examHallTicketRules,
+      defaultEmailSignature,
+      whatsappBranchTag,
+      academicConfig,
+      operationalConfig,
+      branchAdmin
     } = req.body || {};
 
     const cleanCode = String(code || '').replace(/\s+/g, '').toUpperCase();
@@ -139,26 +224,30 @@ router.post('/branches', async (req, res) => {
     const cleanAddress = String(address || '').trim();
     const cleanPhone = String(officialPhone || phone || '').replace(/\D/g, '');
     const cleanEmail = String(branchEmail || email || admissionsEmail || '').trim().toLowerCase();
+    const resolvedIsActive = campusActive !== undefined ? Boolean(campusActive) : isActive !== undefined ? Boolean(isActive) : true;
 
-    if (cleanName.length < 3) {
-      return res.status(400).json({ success: false, message: 'Branch Name must be at least 3 characters.' });
+    if (!cleanName || cleanName.length < 2) {
+      return res.status(400).json({ success: false, message: 'Branch Name is required.' });
     }
     if (!cleanCode || !/^[A-Z0-9-]+$/.test(cleanCode)) {
       return res.status(400).json({
         success: false,
-        message: 'Branch Code must be uppercase alphanumeric with hyphens only (e.g., SKD-WFD-01).'
+        message: 'Branch Code must be uppercase alphanumeric with hyphens only (e.g., VID001).'
       });
     }
     if (!cleanCity || !cleanState) {
-      return res.status(400).json({ success: false, message: 'City and State are required.' });
+      return res.status(400).json({ success: false, message: 'State and City are required.' });
     }
-    if (!/^\d{6}$/.test(cleanPincode)) {
+    if (cleanAddress && cleanAddress.length > 500) {
+      return res.status(400).json({ success: false, message: 'Full Campus Address must be 500 characters or fewer.' });
+    }
+    if (cleanAddress && !cleanPincode) {
+      return res.status(400).json({ success: false, message: '6-digit Pincode is required when campus address is entered.' });
+    }
+    if (cleanPincode && !/^\d{6}$/.test(cleanPincode)) {
       return res.status(400).json({ success: false, message: 'Pincode must be a valid 6-digit number.' });
     }
-    if (!cleanAddress) {
-      return res.status(400).json({ success: false, message: 'Full Campus Address is required.' });
-    }
-    if (!/^\d{10}$/.test(cleanPhone)) {
+    if (cleanPhone && !/^\d{10}$/.test(cleanPhone)) {
       return res.status(400).json({ success: false, message: 'Official Phone must be a valid 10-digit number.' });
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
@@ -180,6 +269,10 @@ router.post('/branches', async (req, res) => {
         message: 'Active Academic Year and Admission Status are required.'
       });
     }
+    const yearErr = validateConsecutiveAcademicYearBackend(activeAcademicYear);
+    if (yearErr) {
+      return res.status(400).json({ success: false, message: yearErr });
+    }
     const cleanAdmissionStatus = String(admissionStatus).trim().toUpperCase();
     if (!['OPEN', 'CLOSED'].includes(cleanAdmissionStatus)) {
       return res.status(400).json({
@@ -188,37 +281,53 @@ router.post('/branches', async (req, res) => {
       });
     }
 
-    const normalizedBoards = normalizeBoardsInput(boards);
-    if (normalizedBoards.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Select at least one Board / Affiliation.'
-      });
-    }
-    const missingLicBoard = normalizedBoards.find((b) => !b.licenceNumber);
-    if (missingLicBoard) {
-      return res.status(400).json({
-        success: false,
-        message: `Licence / Affiliation Number is required for ${missingLicBoard.name}.`
-      });
+    const normalizedBoards = normalizeBoardsInput(boards || academicConfig?.boards);
+    if (normalizedBoards.length > 0) {
+      const missingLicBoard = normalizedBoards.find((b) => !b.licenceNumber);
+      if (missingLicBoard) {
+        return res.status(400).json({
+          success: false,
+          message: `Licence / Affiliation Number is required for ${missingLicBoard.name}.`
+        });
+      }
     }
 
     const rawGrades = Array.isArray(selectedGrades)
       ? selectedGrades
       : Array.isArray(gradesOrCourses)
       ? gradesOrCourses
+      : Array.isArray(academicConfig?.selectedGrades)
+      ? academicConfig.selectedGrades
       : [];
     const cleanGrades = Array.from(new Set(rawGrades.map((g) => String(g || '').trim()).filter(Boolean)));
-    if (cleanGrades.length === 0) {
-      return res.status(400).json({
-        success: false,
-        message: 'Select at least one Class, Grade, or College Programme.'
-      });
+
+    if (normalizedBoards.length > 0 && cleanGrades.length > 0) {
+      const boardGradeErr = validateBoardToGradeEligibility(normalizedBoards, cleanGrades);
+      if (boardGradeErr) {
+        return res.status(400).json({ success: false, message: boardGradeErr });
+      }
     }
 
-    const boardGradeErr = validateBoardToGradeEligibility(normalizedBoards, cleanGrades);
-    if (boardGradeErr) {
-      return res.status(400).json({ success: false, message: boardGradeErr });
+    if (branchAdmin && typeof branchAdmin === 'object' && (branchAdmin.email || branchAdmin.fullName || branchAdmin.phone || branchAdmin.password)) {
+      const admEmail = String(branchAdmin.email || '').trim().toLowerCase();
+      const admPhone = String(branchAdmin.phone || '').replace(/\D/g, '');
+      const admPass = String(branchAdmin.password || '');
+      if (!String(branchAdmin.fullName || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(admEmail) || !/^\d{10}$/.test(admPhone) || admPass.length < 8) {
+        return res.status(400).json({
+          success: false,
+          message: 'Branch Admin requires Full Name, valid Email, 10-digit Phone, and Password (min 8 chars).'
+        });
+      }
+      const dupUser = await prisma.user.findFirst({
+        where: { OR: [{ email: admEmail }, { mobile: admPhone }] },
+        select: { id: true }
+      });
+      if (dupUser) {
+        return res.status(409).json({
+          success: false,
+          message: 'A staff/admin account with this email or mobile already exists.'
+        });
+      }
     }
 
     const existing = await prisma.branch.findFirst({
@@ -265,9 +374,9 @@ router.post('/branches', async (req, res) => {
           affiliationNo: cleanAffiliation || normalizedBoards[0]?.licenceNumber || null,
           city: cleanCity,
           state: cleanState,
-          pincode: cleanPincode,
-          address: cleanAddress,
-          phone: cleanPhone,
+          pincode: cleanPincode || null,
+          address: cleanAddress || null,
+          phone: cleanPhone || null,
           email: cleanEmail,
           startTime: istStart,
           endTime: istEnd,
@@ -275,13 +384,25 @@ router.post('/branches', async (req, res) => {
           activeAcademicYear: cleanYear,
           admissionStatus: cleanAdmissionStatus,
           mediumOfInstruction: 'English',
+          isActive: resolvedIsActive,
           setupCompleted: false,
-          facilities: ['Library', 'Smart Classrooms'],
-          academicConfig: {
+          facilities: Array.isArray(facilities) ? facilities : ['Library', 'Smart Classrooms'],
+          examHallTicketRules: examHallTicketRules || operationalConfig?.examHallTicketRules || null,
+          defaultEmailSignature: defaultEmailSignature || operationalConfig?.emailTemplateDefaults || null,
+          whatsappBranchTag: whatsappBranchTag || operationalConfig?.whatsappBranchTag || cleanCode,
+          boardsJson: normalizedBoards,
+          termStructure: academicConfig?.termStructure || '2_TERMS',
+          termsJson: academicConfig?.terms || null,
+          bellScheduleJson: academicConfig?.bellSchedule || null,
+          academicConfig: academicConfig || {
             boards: normalizedBoards,
             selectedGrades: cleanGrades,
             workingDays: 'MON_SAT',
-            termDates: { term1Start: '2026-06-01', term1End: '2026-10-15', term2Start: '2026-11-01', term2End: '2027-03-31' },
+            termStructure: '2_TERMS',
+            terms: [
+              { label: 'Term 1', startDate: '2026-06-01', endDate: '2026-10-15' },
+              { label: 'Term 2', startDate: '2026-11-01', endDate: '2027-03-31' }
+            ],
             bellSchedule: [
               { period: 'Period 1', time: '09:00 AM - 09:45 AM' },
               { period: 'Period 2', time: '09:45 AM - 10:30 AM' },
@@ -291,7 +412,7 @@ router.post('/branches', async (req, res) => {
             ],
             gradeConfigs: defaultGradeConfigs
           },
-          operationalConfig: {
+          operationalConfig: operationalConfig || {
             receiptPrefix: `${cleanCode}-${yearShort}-`,
             installmentSchedule: 'TERM_WISE',
             lateFeeRule: '50/day after 10th of due month',
@@ -309,16 +430,18 @@ router.post('/branches', async (req, res) => {
         }
       });
 
-      await tx.branchSyllabus.createMany({
-        data: normalizedBoards.map((b) => ({
-          branchId: branch.id,
-          name: b.name,
-          code: b.code,
-          licenceNumber: b.licenceNumber,
-          institutionType: resolvedInstMode === 'COLLEGE' ? 'COLLEGE' : 'SCHOOL',
-          isEnabled: true
-        }))
-      });
+      if (normalizedBoards.length > 0) {
+        await tx.branchSyllabus.createMany({
+          data: normalizedBoards.map((b) => ({
+            branchId: branch.id,
+            name: b.name,
+            code: b.code,
+            licenceNumber: b.licenceNumber,
+            institutionType: resolvedInstMode === 'COLLEGE' ? 'COLLEGE' : 'SCHOOL',
+            isEnabled: true
+          }))
+        });
+      }
 
       for (const gc of defaultGradeConfigs) {
         await tx.branchGradeOrCourse.create({
@@ -335,6 +458,22 @@ router.post('/branches', async (req, res) => {
       await tx.academicYear.create({
         data: { branchId: branch.id, name: cleanYear, isCurrent: true }
       });
+
+      if (branchAdmin && branchAdmin.email && branchAdmin.password) {
+        const passHash = await bcrypt.hash(String(branchAdmin.password), 10);
+        await tx.user.create({
+          data: {
+            fullName: String(branchAdmin.fullName).trim(),
+            email: String(branchAdmin.email).trim().toLowerCase(),
+            mobile: String(branchAdmin.phone).replace(/\D/g, ''),
+            passwordHash: passHash,
+            role: 'ADMIN',
+            branchId: branch.id,
+            mustChangePassword: true,
+            isActive: true
+          }
+        });
+      }
 
       return branch;
     });
@@ -529,9 +668,14 @@ router.put('/branches/:id', async (req, res) => {
       mediumOfInstruction,
       facilities,
       isActive,
+      campusActive,
       setupCompleted,
+      examHallTicketRules,
+      defaultEmailSignature,
+      whatsappBranchTag,
       academicConfig,
-      operationalConfig
+      operationalConfig,
+      branchAdmin
     } = req.body || {};
 
     const existing = await prisma.branch.findUnique({ where: { id: branchId } });
@@ -552,14 +696,20 @@ router.put('/branches/:id', async (req, res) => {
     if (admissionStatus !== undefined && !['OPEN', 'CLOSED'].includes(String(admissionStatus).trim().toUpperCase())) {
       return res.status(400).json({ success: false, message: 'Admission Status must be OPEN or CLOSED.' });
     }
-    if (pincode !== undefined) {
+    if (activeAcademicYear !== undefined) {
+      const yearErr = validateConsecutiveAcademicYearBackend(activeAcademicYear);
+      if (yearErr) {
+        return res.status(400).json({ success: false, message: yearErr });
+      }
+    }
+    if (pincode !== undefined && String(pincode || '').trim() !== '') {
       const cleanPin = String(pincode || '').replace(/\D/g, '');
       if (!/^\d{6}$/.test(cleanPin)) {
         return res.status(400).json({ success: false, message: 'Pincode must be a valid 6-digit number.' });
       }
     }
     const resolvedPhoneInput = officialPhone !== undefined ? officialPhone : phone;
-    if (resolvedPhoneInput !== undefined) {
+    if (resolvedPhoneInput !== undefined && String(resolvedPhoneInput || '').trim() !== '') {
       const cleanPh = String(resolvedPhoneInput || '').replace(/\D/g, '');
       if (!/^\d{10}$/.test(cleanPh)) {
         return res.status(400).json({ success: false, message: 'Official Phone must be a valid 10-digit number.' });
@@ -682,8 +832,35 @@ router.put('/branches/:id', async (req, res) => {
           }
         : undefined;
 
-    const cleanOptional = (val) => (val !== undefined ? (String(val || '').trim() || null) : undefined);
+    if (branchAdmin && typeof branchAdmin === 'object' && (branchAdmin.email || branchAdmin.fullName || branchAdmin.phone || branchAdmin.password)) {
+      const admEmail = String(branchAdmin.email || '').trim().toLowerCase();
+      const admPhone = String(branchAdmin.phone || '').replace(/\D/g, '');
+      const admPass = String(branchAdmin.password || '');
+      if (!String(branchAdmin.fullName || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(admEmail) || !/^\d{10}$/.test(admPhone) || admPass.length < 8) {
+        return res.status(400).json({
+          success: false,
+          message: 'Branch Admin requires Full Name, valid Email, 10-digit Phone, and Password (min 8 chars).'
+        });
+      }
+      const dupUser = await prisma.user.findFirst({
+        where: { OR: [{ email: admEmail }, { mobile: admPhone }] },
+        select: { id: true }
+      });
+      if (dupUser) {
+        return res.status(409).json({
+          success: false,
+          message: 'A staff/admin account with this email or mobile already exists.'
+        });
+      }
+    }
 
+    const cleanOptional = (val) => (val !== undefined ? (String(val || '').trim() || null) : undefined);
+    const resolvedActiveFlag = campusActive !== undefined ? !!campusActive : isActive !== undefined ? !!isActive : undefined;
+    const resolvedHallTicketRules = examHallTicketRules !== undefined ? cleanOptional(examHallTicketRules) : operationalConfig?.examHallTicketRules !== undefined ? cleanOptional(operationalConfig.examHallTicketRules) : undefined;
+    const resolvedEmailSignature = defaultEmailSignature !== undefined ? cleanOptional(defaultEmailSignature) : operationalConfig?.emailTemplateDefaults !== undefined ? cleanOptional(operationalConfig.emailTemplateDefaults) : undefined;
+    const resolvedWhatsappTag = whatsappBranchTag !== undefined ? cleanOptional(whatsappBranchTag) : operationalConfig?.whatsappBranchTag !== undefined ? cleanOptional(operationalConfig.whatsappBranchTag) : undefined;
+
+    let provisionedAdmin = null;
     const updatedBranch = await prisma.$transaction(async (tx) => {
       const branch = await tx.branch.update({
         where: { id: branchId },
@@ -695,9 +872,9 @@ router.put('/branches/:id', async (req, res) => {
             : {}),
           ...(city !== undefined ? { city: String(city || '').trim() } : {}),
           ...(state !== undefined ? { state: cleanOptional(state) } : {}),
-          ...(pincode !== undefined ? { pincode: String(pincode).replace(/\D/g, '') } : {}),
+          ...(pincode !== undefined ? { pincode: String(pincode || '').replace(/\D/g, '') || null } : {}),
           ...(address !== undefined ? { address: cleanOptional(address) } : {}),
-          ...(resolvedPhoneInput !== undefined ? { phone: String(resolvedPhoneInput).replace(/\D/g, '') } : {}),
+          ...(resolvedPhoneInput !== undefined ? { phone: String(resolvedPhoneInput || '').replace(/\D/g, '') || null } : {}),
           ...(resolvedEmailInput !== undefined ? { email: String(resolvedEmailInput).trim().toLowerCase() } : {}),
           ...(affiliationNo !== undefined ? { affiliationNo: cleanOptional(affiliationNo) } : {}),
           ...(startTime !== undefined ? { startTime: resolvedStartTime } : {}),
@@ -707,8 +884,15 @@ router.put('/branches/:id', async (req, res) => {
           ...(admissionStatus !== undefined ? { admissionStatus } : {}),
           ...(mediumOfInstruction !== undefined ? { mediumOfInstruction: cleanOptional(mediumOfInstruction) } : {}),
           ...(facilities !== undefined ? { facilities } : {}),
-          ...(isActive !== undefined ? { isActive: !!isActive } : {}),
+          ...(resolvedActiveFlag !== undefined ? { isActive: resolvedActiveFlag } : {}),
           ...(setupCompleted !== undefined ? { setupCompleted: !!setupCompleted } : {}),
+          ...(resolvedHallTicketRules !== undefined ? { examHallTicketRules: resolvedHallTicketRules } : {}),
+          ...(resolvedEmailSignature !== undefined ? { defaultEmailSignature: resolvedEmailSignature } : {}),
+          ...(resolvedWhatsappTag !== undefined ? { whatsappBranchTag: resolvedWhatsappTag } : {}),
+          ...(normalizedBoardsForUpdate ? { boardsJson: normalizedBoardsForUpdate } : {}),
+          ...(academicConfig?.termStructure ? { termStructure: academicConfig.termStructure } : {}),
+          ...(academicConfig?.terms ? { termsJson: academicConfig.terms } : {}),
+          ...(academicConfig?.bellSchedule ? { bellScheduleJson: academicConfig.bellSchedule } : {}),
           ...(mergedAcademicConfig !== undefined ? { academicConfig: mergedAcademicConfig } : {}),
           ...(operationalConfig !== undefined ? { operationalConfig } : {})
         }
@@ -771,6 +955,23 @@ router.put('/branches/:id', async (req, res) => {
         }
       }
 
+      if (branchAdmin && branchAdmin.email && branchAdmin.password) {
+        const passHash = await bcrypt.hash(String(branchAdmin.password), 10);
+        provisionedAdmin = await tx.user.create({
+          data: {
+            fullName: String(branchAdmin.fullName).trim(),
+            email: String(branchAdmin.email).trim().toLowerCase(),
+            mobile: String(branchAdmin.phone).replace(/\D/g, ''),
+            passwordHash: passHash,
+            role: 'ADMIN',
+            branchId: branch.id,
+            mustChangePassword: true,
+            isActive: true
+          },
+          select: { id: true, fullName: true, email: true, mobile: true, role: true, branchId: true }
+        });
+      }
+
       return branch;
     });
 
@@ -784,7 +985,7 @@ router.put('/branches/:id', async (req, res) => {
       action: `Updated branch ${updatedBranch.name} (${updatedBranch.code})`,
       status: 'UPDATED'
     });
-    return res.json({ success: true, branch: updatedBranch });
+    return res.json({ success: true, branch: updatedBranch, provisionedAdmin });
   } catch (error) {
     console.error('Update branch error:', error);
     return res.status(500).json({ success: false, message: 'Failed to update branch.' });

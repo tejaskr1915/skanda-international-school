@@ -205,9 +205,18 @@ export const Sprint7Workspace: React.FC<Sprint7WorkspaceProps> = ({ mode, defaul
             <AnimatedHoverCard style={styles.card}>
               <Text style={styles.cardTitle}>Create Activity (Venue/Timetable Clash Checked)</Text>
               <View style={styles.formGrid}>
-                <TextInput style={styles.input} placeholder="Activity Name" value={actName} onChangeText={setActName} />
-                <TextInput style={styles.input} placeholder="Venue (e.g. STEM Arena)" value={actVenue} onChangeText={setActVenue} />
-                <TextInput style={styles.input} placeholder="Slot (e.g. SAT-10:00)" value={actSlot} onChangeText={setActSlot} />
+                <View style={{ flex: 1, minWidth: 160 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Activity Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <TextInput style={styles.input} placeholder="e.g. Robotics Club" placeholderTextColor="#94A3B8" value={actName} onChangeText={setActName} />
+                </View>
+                <View style={{ flex: 1, minWidth: 160 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Venue <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <TextInput style={styles.input} placeholder="e.g. STEM Arena" placeholderTextColor="#94A3B8" value={actVenue} onChangeText={setActVenue} />
+                </View>
+                <View style={{ flex: 1, minWidth: 140 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Time Slot</Text>
+                  <TextInput style={styles.input} placeholder="e.g. SAT-10:00" placeholderTextColor="#94A3B8" value={actSlot} onChangeText={setActSlot} />
+                </View>
               </View>
               <AnimatedButton
                 style={styles.primaryBtn}
@@ -283,8 +292,11 @@ export const Sprint7Workspace: React.FC<Sprint7WorkspaceProps> = ({ mode, defaul
           <Text style={styles.itemSub}>
             Preview class-to-next-class promotions, unpaid fees, open library books, and lock closed academic years as read-only.
           </Text>
-          <View style={[styles.formGrid, { marginTop: 10 }]}>
-            <TextInput style={styles.input} placeholder="Target Academic Year (e.g. 2027-2028)" value={toYearName} onChangeText={setToYearName} />
+          <View style={[styles.formGrid, { marginTop: 10, alignItems: 'flex-end' }]}>
+            <View style={{ flex: 1 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Target Academic Year <Text style={{ color: '#DC2626' }}>*</Text></Text>
+              <TextInput style={styles.input} placeholder="e.g. 2027-2028" placeholderTextColor="#94A3B8" value={toYearName} onChangeText={setToYearName} />
+            </View>
             <AnimatedButton
               style={styles.primaryBtn}
               onPress={async () => {
@@ -376,9 +388,15 @@ export const Sprint7Workspace: React.FC<Sprint7WorkspaceProps> = ({ mode, defaul
         <AnimatedHoverCard style={styles.card}>
           <Text style={styles.cardTitle}>Student Document Requests (Bonafide, TC, ID Card)</Text>
           {mode === 'member' && (
-            <View style={styles.formGrid}>
-              <TextInput style={styles.input} placeholder="Type (BONAFIDE / TC / ID_CARD)" value={docType} onChangeText={setDocType} />
-              <TextInput style={styles.input} placeholder="Reason" value={docReason} onChangeText={setDocReason} />
+            <View style={[styles.formGrid, { alignItems: 'flex-end' }]}>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Document Type <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} placeholder="e.g. BONAFIDE / TC / ID_CARD" placeholderTextColor="#94A3B8" value={docType} onChangeText={setDocType} />
+              </View>
+              <View style={{ flex: 1, minWidth: 180 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Reason <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} placeholder="e.g. Passport / Scholarship application" placeholderTextColor="#94A3B8" value={docReason} onChangeText={setDocReason} />
+              </View>
               <AnimatedButton
                 style={styles.primaryBtn}
                 onPress={async () => {
@@ -548,18 +566,39 @@ export const Sprint7Workspace: React.FC<Sprint7WorkspaceProps> = ({ mode, defaul
         <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
           <View style={{ width: '100%', maxWidth: 500, maxHeight: '85%', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
             <Text style={styles.cardTitle}>{editingAlumniId ? '✏️ Edit Alumni Profile' : '🎓 + Add Alumni Profile / Story'}</Text>
-            <ScrollView style={{ maxHeight: 400 }} contentContainerStyle={{ gap: 8, paddingVertical: 6 }}>
-              <TextInput style={styles.input} value={alName} onChangeText={setAlName} placeholder="Full Name *" />
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <TextInput style={[styles.input, { flex: 1 }]} value={alYear} onChangeText={setAlYear} placeholder="Graduation Year *" keyboardType="numeric" />
-                <TextInput style={[styles.input, { flex: 1 }]} value={alDept} onChangeText={setAlDept} placeholder="Course / Batch *" />
+            <ScrollView style={{ maxHeight: 400 }} contentContainerStyle={{ gap: 10, paddingVertical: 6 }}>
+              <View>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Full Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} value={alName} onChangeText={setAlName} placeholder="e.g. Ananya Rao" placeholderTextColor="#94A3B8" />
               </View>
-              <View style={{ flexDirection: 'row', gap: 8 }}>
-                <TextInput style={[styles.input, { flex: 1 }]} value={alCompany} onChangeText={setAlCompany} placeholder="Current Company *" />
-                <TextInput style={[styles.input, { flex: 1 }]} value={alRole} onChangeText={setAlRole} placeholder="Designation *" />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Graduation Year <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <TextInput style={styles.input} value={alYear} onChangeText={setAlYear} placeholder="e.g. 2022" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Course / Batch <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <TextInput style={styles.input} value={alDept} onChangeText={setAlDept} placeholder="e.g. B.Tech CSE" placeholderTextColor="#94A3B8" />
+                </View>
               </View>
-              <TextInput style={styles.input} value={alPhoto} onChangeText={setAlPhoto} placeholder="Profile Photo URL (optional)" />
-              <TextInput style={[styles.input, { minHeight: 68 }]} multiline value={alStory} onChangeText={setAlStory} placeholder="Achievement / Alumni Story..." />
+              <View style={{ flexDirection: 'row', gap: 10 }}>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Current Company <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <TextInput style={styles.input} value={alCompany} onChangeText={setAlCompany} placeholder="e.g. Google" placeholderTextColor="#94A3B8" />
+                </View>
+                <View style={{ flex: 1 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Designation <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <TextInput style={styles.input} value={alRole} onChangeText={setAlRole} placeholder="e.g. Software Engineer" placeholderTextColor="#94A3B8" />
+                </View>
+              </View>
+              <View>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Profile Photo URL (Optional)</Text>
+                <TextInput style={styles.input} value={alPhoto} onChangeText={setAlPhoto} placeholder="e.g. https://..." placeholderTextColor="#94A3B8" />
+              </View>
+              <View>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Achievement / Alumni Story</Text>
+                <TextInput style={[styles.input, { minHeight: 68 }]} multiline value={alStory} onChangeText={setAlStory} placeholder="e.g. Published research paper in AI..." placeholderTextColor="#94A3B8" />
+              </View>
               <TouchableOpacity
                 style={[styles.primaryBtn, { alignSelf: 'flex-start', backgroundColor: alPublish ? '#1D4ED8' : '#E2E8F0' }]}
                 onPress={() => setAlPublish((v) => !v)}
@@ -614,13 +653,28 @@ export const Sprint7Workspace: React.FC<Sprint7WorkspaceProps> = ({ mode, defaul
                 <Text style={{ fontSize: 16, fontWeight: '800', color: '#64748B' }}>✕</Text>
               </TouchableOpacity>
             </View>
-            <TextInput style={styles.input} value={drCompany} onChangeText={setDrCompany} placeholder="Company Name *" />
-            <TextInput style={styles.input} value={drRole} onChangeText={setDrRole} placeholder="Job Title *" />
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TextInput style={[styles.input, { flex: 1 }]} value={drPkg} onChangeText={setDrPkg} placeholder="Package LPA" keyboardType="numeric" />
-              <TextInput style={[styles.input, { flex: 1 }]} value={drCgpa} onChangeText={setDrCgpa} placeholder="Min CGPA" keyboardType="numeric" />
+            <View style={{ marginBottom: 8 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Company Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+              <TextInput style={styles.input} value={drCompany} onChangeText={setDrCompany} placeholder="e.g. Infosys" placeholderTextColor="#94A3B8" />
             </View>
-            <TextInput style={styles.input} value={drDate} onChangeText={setDrDate} placeholder="Drive Date (YYYY-MM-DD)" />
+            <View style={{ marginBottom: 8 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Job Title <Text style={{ color: '#DC2626' }}>*</Text></Text>
+              <TextInput style={styles.input} value={drRole} onChangeText={setDrRole} placeholder="e.g. Systems Engineer" placeholderTextColor="#94A3B8" />
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10, marginBottom: 8 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Package (LPA)</Text>
+                <TextInput style={styles.input} value={drPkg} onChangeText={setDrPkg} placeholder="e.g. 6.5" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Min CGPA</Text>
+                <TextInput style={styles.input} value={drCgpa} onChangeText={setDrCgpa} placeholder="e.g. 7.0" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+              </View>
+            </View>
+            <View style={{ marginBottom: 8 }}>
+              <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Drive Date (YYYY-MM-DD)</Text>
+              <TextInput style={styles.input} value={drDate} onChangeText={setDrDate} placeholder="e.g. 2026-09-15" placeholderTextColor="#94A3B8" />
+            </View>
             <View style={{ flexDirection: 'row', gap: 8, marginTop: 8 }}>
               <AnimatedButton
                 style={styles.primaryBtn}

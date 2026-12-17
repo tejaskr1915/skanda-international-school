@@ -13,6 +13,7 @@ import {
 import api from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
+import { DateInput } from './DateInput';
 import { PasswordInput } from './PasswordInput';
 
 const DEFAULT_CLASSES = ['Nursery', 'LKG', 'UKG', 'Grade 1', 'Grade 5', 'Grade 8', 'Grade 10', 'Grade 12', 'B.Tech CSE'];
@@ -237,10 +238,22 @@ export const TeacherStudyMaterialTab: React.FC<{
         <View style={s.modalOverlay}>
           <View style={s.modalCard}>
             <Text style={s.title}>✏️ Edit Study Material</Text>
-            <TextInput style={s.input} value={editing?.title || ''} onChangeText={(v) => setEditing({ ...editing, title: v })} placeholder="Title" />
-            <TextInput style={s.input} value={editing?.chapter || ''} onChangeText={(v) => setEditing({ ...editing, chapter: v })} placeholder="Chapter" />
-            <TextInput style={s.input} value={editing?.urlOrFile || ''} onChangeText={(v) => setEditing({ ...editing, urlOrFile: v })} placeholder="URL / File" />
-            <TextInput style={s.input} value={editing?.description || ''} onChangeText={(v) => setEditing({ ...editing, description: v })} placeholder="Description" />
+            <View>
+              <Text style={s.label}>Title <Text style={{ color: '#DC2626' }}>*</Text></Text>
+              <TextInput style={s.input} value={editing?.title || ''} onChangeText={(v) => setEditing({ ...editing, title: v })} placeholder="e.g. Chapter 4 Notes" placeholderTextColor="#94A3B8" />
+            </View>
+            <View>
+              <Text style={s.label}>Chapter / Topic</Text>
+              <TextInput style={s.input} value={editing?.chapter || ''} onChangeText={(v) => setEditing({ ...editing, chapter: v })} placeholder="e.g. Unit 4: Algebra" placeholderTextColor="#94A3B8" />
+            </View>
+            <View>
+              <Text style={s.label}>File URL / Link <Text style={{ color: '#DC2626' }}>*</Text></Text>
+              <TextInput style={s.input} value={editing?.urlOrFile || ''} onChangeText={(v) => setEditing({ ...editing, urlOrFile: v })} placeholder="e.g. https://.../notes.pdf" placeholderTextColor="#94A3B8" />
+            </View>
+            <View>
+              <Text style={s.label}>Description</Text>
+              <TextInput style={s.input} value={editing?.description || ''} onChangeText={(v) => setEditing({ ...editing, description: v })} placeholder="e.g. Key formulas and practice problems" placeholderTextColor="#94A3B8" />
+            </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <TouchableOpacity style={s.primaryBtn} onPress={handleSaveEdit}>
                 <Text style={s.primaryBtnText}>Save Changes</Text>
@@ -586,13 +599,17 @@ export const TeacherMarksTab: React.FC<{
                   <Text style={s.rowTitle}>{st.fullName}</Text>
                   <Text style={s.rowMeta}>Roll: {st.rollNumber} • Max: {maxMarks}</Text>
                 </View>
-                <TextInput
-                  style={[s.input, { width: 84, marginBottom: 0, textAlign: 'center' }]}
-                  value={val}
-                  onChangeText={(v) => setScores((p) => ({ ...p, [st.id]: v }))}
-                  keyboardType="numeric"
-                  placeholder="Marks"
-                />
+                <View style={{ width: 92 }}>
+                  <Text style={s.miniLabel}>Marks</Text>
+                  <TextInput
+                    style={[s.input, { marginBottom: 0, textAlign: 'center' }]}
+                    value={val}
+                    onChangeText={(v) => setScores((p) => ({ ...p, [st.id]: v }))}
+                    keyboardType="numeric"
+                    placeholder="e.g. 85"
+                    placeholderTextColor="#94A3B8"
+                  />
+                </View>
                 <View style={{ minWidth: 130, flexDirection: 'row', alignItems: 'center', gap: 8 }}>
                   <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>
                     {res.pass !== null ? `${res.pct}% (${res.grade})` : '—'}
@@ -829,14 +846,21 @@ export const TeacherMessagesTab: React.FC<{
           </View>
         )}
 
-        <TextInput style={s.input} value={subject} onChangeText={setSubject} placeholder="Message Subject *" />
-        <TextInput
-          style={[s.input, { height: 80, textAlignVertical: 'top' }]}
-          multiline
-          value={body}
-          onChangeText={setBody}
-          placeholder="Write your message to students / parents..."
-        />
+        <View>
+          <Text style={s.label}>Message Subject <Text style={{ color: '#DC2626' }}>*</Text></Text>
+          <TextInput style={s.input} value={subject} onChangeText={setSubject} placeholder="e.g. Homework Reminder" placeholderTextColor="#94A3B8" />
+        </View>
+        <View>
+          <Text style={s.label}>Message Body <Text style={{ color: '#DC2626' }}>*</Text></Text>
+          <TextInput
+            style={[s.input, { height: 80, textAlignVertical: 'top' }]}
+            multiline
+            value={body}
+            onChangeText={setBody}
+            placeholder="e.g. Please ensure students complete Chapter 4 exercises..."
+            placeholderTextColor="#94A3B8"
+          />
+        </View>
         <TouchableOpacity style={[s.primaryBtn, { alignSelf: 'flex-start' }]} onPress={handleSend}>
           <Text style={s.primaryBtnText}>Send Message</Text>
         </TouchableOpacity>
@@ -958,10 +982,16 @@ export const TeacherPtmTab: React.FC<{
           </ScrollView>
         )}
 
-        <View style={s.row2}>
-          <TextInput style={[s.input, { flex: 1, minWidth: 140 }]} value={ptmDate} onChangeText={setPtmDate} placeholder="YYYY-MM-DD" />
-          <TextInput style={[s.input, { width: 100 }]} value={ptmStart} onChangeText={setPtmStart} placeholder="10:00" />
-          <TextInput style={[s.input, { width: 100 }]} value={ptmEnd} onChangeText={setPtmEnd} placeholder="11:00" />
+        <View style={[s.row2, { alignItems: 'flex-end' }]}>
+          <DateInput label="PTM Date" required value={ptmDate} onChangeText={setPtmDate} containerStyle={{ flex: 1, minWidth: 155 }} />
+          <View style={{ width: 110 }}>
+            <Text style={s.miniLabel}>Start Time</Text>
+            <TextInput style={s.input} value={ptmStart} onChangeText={setPtmStart} placeholder="10:00 AM" placeholderTextColor="#94A3B8" />
+          </View>
+          <View style={{ width: 110 }}>
+            <Text style={s.miniLabel}>End Time</Text>
+            <TextInput style={s.input} value={ptmEnd} onChangeText={setPtmEnd} placeholder="11:00 AM" placeholderTextColor="#94A3B8" />
+          </View>
         </View>
 
         <View style={s.chipRow}>
@@ -972,7 +1002,10 @@ export const TeacherPtmTab: React.FC<{
           ))}
         </View>
 
-        <TextInput style={s.input} value={agenda} onChangeText={setAgenda} placeholder="Agenda / Remarks..." />
+        <View>
+          <Text style={s.label}>Agenda / Remarks</Text>
+          <TextInput style={s.input} value={agenda} onChangeText={setAgenda} placeholder="e.g. Term 1 progress discussion" placeholderTextColor="#94A3B8" />
+        </View>
         <TouchableOpacity style={[s.primaryBtn, { alignSelf: 'flex-start' }]} onPress={handlePublishPtm}>
           <Text style={s.primaryBtnText}>Publish & Notify PTM</Text>
         </TouchableOpacity>
@@ -1125,28 +1158,40 @@ export const TeacherLabsTab: React.FC<{ onNotify: (msg: string) => void }> = ({ 
               <Text style={s.rowMeta}>{j.submissionNotes}</Text>
               <Text style={s.rowMeta}>Status: {j.status} • Marks: {j.totalMarks || 0}/25</Text>
               {j.status !== 'GRADED_SIGNED' && (
-                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center', marginTop: 8 }}>
-                  <TextInput
-                    style={[s.input, { width: 78, marginBottom: 0 }]}
-                    value={obsMap[j.id] ?? '9'}
-                    onChangeText={(v) => setObsMap((p) => ({ ...p, [j.id]: v }))}
-                    keyboardType="numeric"
-                    placeholder="Obs"
-                  />
-                  <TextInput
-                    style={[s.input, { width: 78, marginBottom: 0 }]}
-                    value={recMap[j.id] ?? '8'}
-                    onChangeText={(v) => setRecMap((p) => ({ ...p, [j.id]: v }))}
-                    keyboardType="numeric"
-                    placeholder="Rec"
-                  />
-                  <TextInput
-                    style={[s.input, { width: 78, marginBottom: 0 }]}
-                    value={vivaMap[j.id] ?? '6'}
-                    onChangeText={(v) => setVivaMap((p) => ({ ...p, [j.id]: v }))}
-                    keyboardType="numeric"
-                    placeholder="Viva"
-                  />
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginTop: 8 }}>
+                  <View style={{ width: 82 }}>
+                    <Text style={s.miniLabel}>Obs</Text>
+                    <TextInput
+                      style={[s.input, { marginBottom: 0 }]}
+                      value={obsMap[j.id] ?? '9'}
+                      onChangeText={(v) => setObsMap((p) => ({ ...p, [j.id]: v }))}
+                      keyboardType="numeric"
+                      placeholder="e.g. 9"
+                      placeholderTextColor="#94A3B8"
+                    />
+                  </View>
+                  <View style={{ width: 82 }}>
+                    <Text style={s.miniLabel}>Rec</Text>
+                    <TextInput
+                      style={[s.input, { marginBottom: 0 }]}
+                      value={recMap[j.id] ?? '8'}
+                      onChangeText={(v) => setRecMap((p) => ({ ...p, [j.id]: v }))}
+                      keyboardType="numeric"
+                      placeholder="e.g. 8"
+                      placeholderTextColor="#94A3B8"
+                    />
+                  </View>
+                  <View style={{ width: 82 }}>
+                    <Text style={s.miniLabel}>Viva</Text>
+                    <TextInput
+                      style={[s.input, { marginBottom: 0 }]}
+                      value={vivaMap[j.id] ?? '6'}
+                      onChangeText={(v) => setVivaMap((p) => ({ ...p, [j.id]: v }))}
+                      keyboardType="numeric"
+                      placeholder="e.g. 6"
+                      placeholderTextColor="#94A3B8"
+                    />
+                  </View>
                   <TouchableOpacity
                     style={s.primaryBtn}
                     onPress={async () => {
@@ -1182,15 +1227,25 @@ export const TeacherLabsTab: React.FC<{ onNotify: (msg: string) => void }> = ({ 
                 </TouchableOpacity>
               ))}
             </ScrollView>
-            <TextInput style={s.input} value={expTitle} onChangeText={setExpTitle} placeholder="Experiment Title *" />
-            <TextInput
-              style={[s.input, { height: 74, textAlignVertical: 'top' }]}
-              multiline
-              value={expAim}
-              onChangeText={setExpAim}
-              placeholder="Aim, Apparatus, Safety Guidelines & Manual URL *"
-            />
-            <TextInput style={s.input} value={expMaxMarks} onChangeText={setExpMaxMarks} keyboardType="numeric" placeholder="Max Marks (25)" />
+            <View>
+              <Text style={s.label}>Experiment Title <Text style={{ color: '#DC2626' }}>*</Text></Text>
+              <TextInput style={s.input} value={expTitle} onChangeText={setExpTitle} placeholder="e.g. Ohm's Law Verification" placeholderTextColor="#94A3B8" />
+            </View>
+            <View>
+              <Text style={s.label}>Aim, Apparatus & Safety Guidelines <Text style={{ color: '#DC2626' }}>*</Text></Text>
+              <TextInput
+                style={[s.input, { height: 74, textAlignVertical: 'top' }]}
+                multiline
+                value={expAim}
+                onChangeText={setExpAim}
+                placeholder="e.g. Verify V=IR using ammeter and voltmeter..."
+                placeholderTextColor="#94A3B8"
+              />
+            </View>
+            <View>
+              <Text style={s.label}>Max Marks</Text>
+              <TextInput style={s.input} value={expMaxMarks} onChangeText={setExpMaxMarks} keyboardType="numeric" placeholder="e.g. 25" placeholderTextColor="#94A3B8" />
+            </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <TouchableOpacity style={s.primaryBtn} onPress={handleAddExperiment}>
                 <Text style={s.primaryBtnText}>Save Experiment</Text>
@@ -1232,13 +1287,17 @@ export const TeacherLibraryTab: React.FC<{ onNotify: (msg: string) => void }> = 
     <View style={{ gap: 14 }}>
       <View style={s.card}>
         <Text style={s.title}>📚 Campus Library Catalog</Text>
-        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
-          <TextInput
-            style={[s.input, { flex: 1, marginBottom: 0 }]}
-            value={search}
-            onChangeText={setSearch}
-            placeholder="Search by Title, Author, or ISBN..."
-          />
+        <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10, alignItems: 'flex-end' }}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.label}>Search Books</Text>
+            <TextInput
+              style={[s.input, { marginBottom: 0 }]}
+              value={search}
+              onChangeText={setSearch}
+              placeholder="e.g. Physics, HC Verma, or ISBN"
+              placeholderTextColor="#94A3B8"
+            />
+          </View>
           <TouchableOpacity style={s.primaryBtn} onPress={() => loadLibrary(search)}>
             <Text style={s.primaryBtnText}>Search</Text>
           </TouchableOpacity>
@@ -1381,8 +1440,8 @@ export const TeacherReportsTab: React.FC<{
               </TouchableOpacity>
             ))}
           </View>
-          <TextInput style={[s.input, { width: 130 }]} value={fromDate} onChangeText={setFromDate} placeholder="From YYYY-MM-DD" />
-          <TextInput style={[s.input, { width: 130 }]} value={toDate} onChangeText={setToDate} placeholder="To YYYY-MM-DD" />
+          <DateInput label="From Date" value={fromDate} onChangeText={setFromDate} containerStyle={{ width: 165 }} />
+          <DateInput label="To Date" value={toDate} onChangeText={setToDate} containerStyle={{ width: 165 }} />
         </View>
 
         <View style={s.row2}>

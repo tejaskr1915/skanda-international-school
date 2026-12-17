@@ -11,6 +11,7 @@ import {
 import api from '../services/api';
 import { borderRadius, spacing, shadows } from '../theme/theme';
 import { AnimatedHoverCard, AnimatedButton } from './AnimatedUI';
+import { DateInput } from './DateInput';
 
 interface TransportWorkspaceProps {
   mode: 'admin' | 'driver' | 'member';
@@ -340,14 +341,29 @@ export const TransportWorkspace: React.FC<TransportWorkspaceProps> = ({ mode, st
           <AnimatedHoverCard style={styles.card}>
             <Text style={styles.cardTitle}>Register Bus & Driver</Text>
             <View style={styles.formGrid}>
-              <TextInput style={styles.input} placeholder="Bus No (e.g. BUS-BLR-03)" value={busNumber} onChangeText={setBusNumber} />
-              <TextInput style={styles.input} placeholder="Reg No (KA-05-SK-2028)" value={registrationNo} onChangeText={setRegistrationNo} />
-              <TextInput style={styles.input} placeholder="Seat Capacity" value={capacity} onChangeText={setCapacity} keyboardType="numeric" />
-              <TextInput style={styles.input} placeholder="Driver Name" value={driverName} onChangeText={setDriverName} />
-              <TextInput style={styles.input} placeholder="Driver Phone" value={driverPhone} onChangeText={setDriverPhone} />
-              <TextInput style={styles.input} placeholder="Insurance Expiry (YYYY-MM-DD)" value={insuranceExpiry} onChangeText={setInsuranceExpiry} />
-              <TextInput style={styles.input} placeholder="Fitness Expiry (YYYY-MM-DD)" value={fitnessExpiry} onChangeText={setFitnessExpiry} />
-              <TextInput style={styles.input} placeholder="License Expiry (YYYY-MM-DD)" value={driverLicenseExpiry} onChangeText={setDriverLicenseExpiry} />
+              <View style={{ minWidth: 160, flex: 1 }}>
+                <Text style={styles.fieldLabel}>Bus Number *</Text>
+                <TextInput style={styles.input} placeholder="e.g. BUS-BLR-03" placeholderTextColor="#94A3B8" value={busNumber} onChangeText={setBusNumber} />
+              </View>
+              <View style={{ minWidth: 160, flex: 1 }}>
+                <Text style={styles.fieldLabel}>Registration No. *</Text>
+                <TextInput style={styles.input} placeholder="e.g. KA-05-SK-2028" placeholderTextColor="#94A3B8" value={registrationNo} onChangeText={setRegistrationNo} />
+              </View>
+              <View style={{ minWidth: 130, flex: 1 }}>
+                <Text style={styles.fieldLabel}>Seat Capacity *</Text>
+                <TextInput style={styles.input} placeholder="e.g. 40" placeholderTextColor="#94A3B8" value={capacity} onChangeText={(v) => setCapacity(v.replace(/\D/g, ''))} keyboardType="numeric" />
+              </View>
+              <View style={{ minWidth: 160, flex: 1 }}>
+                <Text style={styles.fieldLabel}>Driver Name *</Text>
+                <TextInput style={styles.input} placeholder="e.g. Ramesh Kumar" placeholderTextColor="#94A3B8" value={driverName} onChangeText={setDriverName} />
+              </View>
+              <View style={{ minWidth: 150, flex: 1 }}>
+                <Text style={styles.fieldLabel}>Driver 10-Digit Phone *</Text>
+                <TextInput style={styles.input} placeholder="e.g. 9845011223" placeholderTextColor="#94A3B8" value={driverPhone} onChangeText={(v) => setDriverPhone(v.replace(/\D/g, '').slice(0, 10))} keyboardType="numeric" maxLength={10} />
+              </View>
+              <DateInput label="Insurance Expiry" required value={insuranceExpiry} onChangeText={setInsuranceExpiry} containerStyle={{ minWidth: 160, flex: 1 }} />
+              <DateInput label="Fitness Expiry" required value={fitnessExpiry} onChangeText={setFitnessExpiry} containerStyle={{ minWidth: 160, flex: 1 }} />
+              <DateInput label="Driver License Expiry" required value={driverLicenseExpiry} onChangeText={setDriverLicenseExpiry} containerStyle={{ minWidth: 160, flex: 1 }} />
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <AnimatedButton style={styles.primaryBtn} onPress={handleAddVehicle}>
@@ -434,8 +450,14 @@ export const TransportWorkspace: React.FC<TransportWorkspaceProps> = ({ mode, st
           <AnimatedHoverCard style={styles.card}>
             <Text style={styles.cardTitle}>Create Transport Route</Text>
             <View style={styles.formGrid}>
-              <TextInput style={styles.input} placeholder="Route Code (e.g. RT-BLR-02)" value={routeCode} onChangeText={setRouteCode} />
-              <TextInput style={styles.input} placeholder="Route Name" value={routeName} onChangeText={setRouteName} />
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={styles.fieldLabel}>Route Code <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} placeholder="e.g. RT-BLR-02" placeholderTextColor="#94A3B8" value={routeCode} onChangeText={setRouteCode} />
+              </View>
+              <View style={{ flex: 1, minWidth: 180 }}>
+                <Text style={styles.fieldLabel}>Route Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} placeholder="e.g. Whitefield - Marathahalli" placeholderTextColor="#94A3B8" value={routeName} onChangeText={setRouteName} />
+              </View>
             </View>
             <Text style={styles.fieldLabel}>Assign Vehicle:</Text>
             <View style={styles.chipRow}>
@@ -482,10 +504,22 @@ export const TransportWorkspace: React.FC<TransportWorkspaceProps> = ({ mode, st
               ))}
             </View>
             <View style={styles.formGrid}>
-              <TextInput style={styles.input} placeholder="Stop Name" value={stopName} onChangeText={setStopName} />
-              <TextInput style={styles.input} placeholder="Latitude (e.g. 12.91)" value={stopLat} onChangeText={setStopLat} />
-              <TextInput style={styles.input} placeholder="Longitude (e.g. 77.58)" value={stopLng} onChangeText={setStopLng} />
-              <TextInput style={styles.input} placeholder="Scheduled Time (07:50)" value={stopTime} onChangeText={setStopTime} />
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={styles.fieldLabel}>Stop Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <TextInput style={styles.input} placeholder="e.g. Indiranagar Metro" placeholderTextColor="#94A3B8" value={stopName} onChangeText={setStopName} />
+              </View>
+              <View style={{ width: 130 }}>
+                <Text style={styles.fieldLabel}>Latitude</Text>
+                <TextInput style={styles.input} placeholder="e.g. 12.91" placeholderTextColor="#94A3B8" value={stopLat} onChangeText={setStopLat} />
+              </View>
+              <View style={{ width: 130 }}>
+                <Text style={styles.fieldLabel}>Longitude</Text>
+                <TextInput style={styles.input} placeholder="e.g. 77.58" placeholderTextColor="#94A3B8" value={stopLng} onChangeText={setStopLng} />
+              </View>
+              <View style={{ width: 140 }}>
+                <Text style={styles.fieldLabel}>Scheduled Time</Text>
+                <TextInput style={styles.input} placeholder="e.g. 07:50 AM" placeholderTextColor="#94A3B8" value={stopTime} onChangeText={setStopTime} />
+              </View>
             </View>
             <AnimatedButton style={styles.primaryBtn} onPress={handleAddStop}>
               <Text style={styles.primaryBtnText}>Add Stop to Route</Text>
@@ -535,12 +569,16 @@ export const TransportWorkspace: React.FC<TransportWorkspaceProps> = ({ mode, st
         <View style={styles.sectionStack}>
           <AnimatedHoverCard style={styles.card}>
             <Text style={styles.cardTitle}>Allocate Student Bus Seat (Strict Capacity Enforced)</Text>
-            <TextInput
-              style={styles.input}
-              placeholder="Student Email or Admission No (e.g. student2.blr@skanda.edu.in)"
-              value={allocStudentEmail}
-              onChangeText={setAllocStudentEmail}
-            />
+            <View style={{ marginBottom: 10 }}>
+              <Text style={styles.fieldLabel}>Student Email or Admission No <Text style={{ color: '#DC2626' }}>*</Text></Text>
+              <TextInput
+                style={styles.input}
+                placeholder="e.g. student2.blr@skanda.edu.in"
+                placeholderTextColor="#94A3B8"
+                value={allocStudentEmail}
+                onChangeText={setAllocStudentEmail}
+              />
+            </View>
             <Text style={styles.fieldLabel}>Select Route:</Text>
             <View style={styles.chipRow}>
               {routes.map((r) => (
@@ -1002,5 +1040,6 @@ const styles = StyleSheet.create({
   etaLive: { backgroundColor: '#DBEAFE' },
   etaPassedText: { color: '#64748B', fontSize: 12, fontWeight: '700' },
   etaLiveText: { color: '#1E40AF', fontSize: 12, fontWeight: '800' },
-  emptyText: { color: '#64748B', fontSize: 13, fontStyle: 'italic' }
+  emptyText: { color: '#64748B', fontSize: 13, fontStyle: 'italic' },
+  fieldLabel: { fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }
 });
