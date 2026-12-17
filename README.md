@@ -133,6 +133,13 @@ The CLI prompts interactively for:
 
 These credentials unlock `/setup-super-admin` (`http://localhost:8081/setup-super-admin`).
 
+> **Note:** `npm run setup:credentials` is a one-time setup guard. If credentials already exist in MySQL, re-running it will block with a warning instead of overwriting. To replace existing credentials, delete them first:
+> ```bash
+> cd server
+> npm run setup:credentials:delete
+> npm run setup:credentials
+> ```
+
 ---
 
 ## 6. Running the Application (Development)

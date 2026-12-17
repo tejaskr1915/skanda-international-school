@@ -63,8 +63,8 @@ export const adminApi = {
     return apiClient.get('/branch-admin/config');
   },
 
-  async provisionStaff(payload: any) {
-    return apiClient.post('/branch-admin/users', payload);
+  async provisionStaff(payload: any, options?: { branchId?: string | null }) {
+    return apiClient.post('/branch-admin/users', payload, options);
   },
 
   async createTeacher(payload: any) {

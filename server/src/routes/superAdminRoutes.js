@@ -2,6 +2,7 @@ const express = require('express');
 const router = express.Router();
 const bcrypt = require('bcryptjs');
 const prisma = require('../db');
+const { validateBoardToGradeEligibility, validateAcademicTermsBackend } = require('../utils/branchValidation');
 const { portalAuthMiddleware, requireRole } = require('../middleware/rbac');
 
 router.use(portalAuthMiddleware);
@@ -215,6 +216,11 @@ router.post('/branches', async (req, res) => {
       });
     }
 
+    const boardGradeErr = validateBoardToGradeEligibility(normalizedBoards, cleanGrades);
+    if (boardGradeErr) {
+      return res.status(400).json({ success: false, message: boardGradeErr });
+    }
+
     const existing = await prisma.branch.findFirst({
       where: {
         OR: [{ code: cleanCode }, { name: cleanName }]
@@ -239,17 +245,21 @@ router.post('/branches', async (req, res) => {
       sections: ['A', 'B', 'C'],
       maxIntake: 40,
       medium: 'English',
-      tuitionFee: 65000,
-      admissionFee: 15000,
-      transportFee: 18000,
-      libraryFee: 4000
+      tuitionFee: '',
+      admissionFee: '',
+      transportFee: '',
+      libraryFee: ''
     }));
 
     const created = await prisma.$transaction(async (tx) => {
+      const existingBranchCount = await tx.branch.count();
+      const isMain = existingBranchCount === 0;
       const branch = await tx.branch.create({
         data: {
           code: cleanCode,
           name: cleanName,
+          isMainBranch: isMain,
+          branchType: isMain ? 'MAIN' : 'SUB',
           institutionType: String(institutionType).toUpperCase(),
           institutionMode: resolvedInstMode,
           affiliationNo: cleanAffiliation || normalizedBoards[0]?.licenceNumber || null,
@@ -572,6 +582,54 @@ router.put('/branches/:id', async (req, res) => {
       );
       if (duplicate) {
         return res.status(409).json({ success: false, message: 'Another branch with this name or code already exists.' });
+      }
+    }
+
+    if (academicConfig && typeof academicConfig === 'object') {
+      const boardGradeErr = validateBoardToGradeEligibility(academicConfig.boards, academicConfig.selectedGrades);
+      if (boardGradeErr) {
+        return res.status(400).json({ success: false, message: boardGradeErr });
+      }
+      if (academicConfig.termStructure || Array.isArray(academicConfig.terms)) {
+        const termErr = validateAcademicTermsBackend(academicConfig.termStructure, academicConfig.terms);
+        if (termErr) {
+          return res.status(400).json({ success: false, message: termErr });
+        }
+      }
+      if (Array.isArray(academicConfig.gradeConfigs)) {
+        for (const gc of academicConfig.gradeConfigs) {
+          const gradeName = String(gc.gradeName || gc.name || '').trim();
+          if (!gradeName) continue;
+          const intakeNum = Number(gc.maxIntake);
+          if (!Number.isInteger(intakeNum) || intakeNum < 1 || intakeNum > 500) {
+            return res.status(400).json({
+              success: false,
+              message: `Max Intake for ${gradeName} must be a whole number between 1 and 500.`
+            });
+          }
+          const enrolledCount = await prisma.studentProfile.count({
+            where: { branchId, classOrCourse: gradeName }
+          });
+          if (intakeNum < enrolledCount) {
+            return res.status(400).json({
+              success: false,
+              message: `Cannot reduce intake for ${gradeName} to ${intakeNum} because ${enrolledCount} students are already enrolled.`
+            });
+          }
+          const tuition = Number(gc.tuitionFee);
+          const admission = Number(gc.admissionFee);
+          const transport = gc.transportFee === '' || gc.transportFee === undefined || gc.transportFee === null ? 0 : Number(gc.transportFee);
+          const library = gc.libraryFee === '' || gc.libraryFee === undefined || gc.libraryFee === null ? 0 : Number(gc.libraryFee);
+          if (gc.tuitionFee === '' || gc.tuitionFee === undefined || Number.isNaN(tuition) || tuition <= 0) {
+            return res.status(400).json({ success: false, message: `Tuition Fee (₹) for ${gradeName} must be greater than 0.` });
+          }
+          if (gc.admissionFee === '' || gc.admissionFee === undefined || Number.isNaN(admission) || admission < 0) {
+            return res.status(400).json({ success: false, message: `Admission Fee (₹) for ${gradeName} must be 0 or greater.` });
+          }
+          if (Number.isNaN(transport) || transport < 0 || Number.isNaN(library) || library < 0) {
+            return res.status(400).json({ success: false, message: `Transport and Library fees for ${gradeName} must be non-negative numbers.` });
+          }
+        }
       }
     }
 

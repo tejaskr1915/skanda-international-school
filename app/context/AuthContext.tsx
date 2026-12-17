@@ -53,6 +53,32 @@ export interface ApplicationData {
   updatedAt?: string;
   createdAt?: string;
   applicantUser?: ApplicantUser;
+  branchId?: string | null;
+  preferredBranchId?: string | null;
+  stateUt?: string | null;
+  regionalLanguage?: string | null;
+  programmeCode?: string | null;
+  boardOrUniversity?: string | null;
+  streamOrSpecialization?: string | null;
+  subjectCombination?: string | null;
+  coreSubjectsJson?: any;
+  secondLanguage?: string | null;
+  additionalSubject?: string | null;
+  customSubjectText?: string | null;
+  mediumOfInstruction?: string | null;
+  admissionType?: string | null;
+  lateralEntryDetailsJson?: any;
+  specialEducationalSupport?: string | null;
+  aadhaarNumber?: string | null;
+  course?: string | null;
+  attendanceMode?: string | null;
+  hostelRequired?: boolean;
+  transportRequired?: boolean;
+  competitiveExams?: any;
+  previousInstitution?: string | null;
+  previousBoardOrUniversity?: string | null;
+  previousClassOrCourse?: string | null;
+  previousAcademicYear?: string | null;
 }
 
 export interface PortalUser {
@@ -82,6 +108,7 @@ interface AuthContextType {
   isAuthHydrated: boolean;
   isFirstLoginSkipped: boolean;
   skipFirstLoginPasswordChange: (userId?: string) => Promise<void>;
+  markFirstLoginPasswordResolved: (updatedUser?: Partial<PortalUser>) => void;
   currentRoute: string;
   navigateTo: (route: string, options?: { replace?: boolean }) => void;
   setAuthSession: (token: string, user: ApplicantUser, application: ApplicationData) => void;
@@ -286,6 +313,11 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
     }
   };
 
+  const markFirstLoginPasswordResolved = (updatedUser?: Partial<PortalUser>) => {
+    setIsFirstLoginSkipped(true);
+    setPortalUser((prev) => (prev ? { ...prev, ...(updatedUser || {}), mustChangePassword: false } : prev));
+  };
+
   const portalLogin = async (email: string, password: string, roleTab?: string): Promise<PortalUser> => {
     const res = await api.portalLogin(email, password, roleTab);
     await saveToken(res.token);
@@ -401,6 +433,7 @@ export const AuthProvider: React.FC<{ children: React.ReactNode }> = ({ children
         isAuthHydrated: !isLoading,
         isFirstLoginSkipped,
         skipFirstLoginPasswordChange,
+        markFirstLoginPasswordResolved,
         currentRoute,
         navigateTo,
         setAuthSession,

@@ -86,7 +86,13 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
   const appNo = liveStudent?.admissionNo || application?.applicationNo || 'Not Assigned';
   const displayClass = liveStudent?.classOrCourse || application?.classOrCourse || 'Not Assigned';
   const displaySection = liveStudent?.section ? ` • Sec ${liveStudent.section}` : '';
-  const displayBoard = liveStudent?.boardOrDept || application?.board?.replace('_', ' / ') || 'Not Assigned';
+  const displayBoard = liveStudent?.boardOrUniversity || liveStudent?.boardOrDept || application?.boardOrUniversity || application?.board?.replace('_', ' / ') || 'Not Assigned';
+  const displayProgramme = liveStudent?.programmeCode || application?.programmeCode || '';
+  const displayStateUt = liveStudent?.stateUt || application?.stateUt || '';
+  const displayRegionalLang = liveStudent?.regionalLanguage || application?.regionalLanguage || '';
+  const displayStreamSpec = liveStudent?.subjectCombination || liveStudent?.streamOrSpecialization || application?.subjectCombination || application?.streamOrSpecialization || '';
+  const displaySecondLang = liveStudent?.secondLanguage || application?.secondLanguage || application?.selectedSubjects?.secondLanguage || '';
+  const displayAdditionalSub = liveStudent?.additionalSubject || application?.additionalSubject || '';
   const displayInstType = liveStudent?.institutionType || application?.institutionType || '—';
   const displayAcademicYear = liveStudent?.academicYear || application?.academicYear || '2026-2027';
   const displayMode = liveStudent?.attendanceMode || application?.mode || 'DAILY';
@@ -94,8 +100,12 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
   const rawPhone = String(liveStudent?.mobile || liveStudent?.parentMobile || user?.mobile || portalUser?.mobile || '').replace(/\D/g, '').slice(-10);
   const displayPhone = rawPhone ? `+91 ${rawPhone}` : 'Not provided';
   const displayEmail = liveStudent?.email || user?.email || portalUser?.email || 'Not provided';
-  const displaySubjects: string[] = Array.isArray(liveStudent?.subjects) && liveStudent.subjects.length > 0
+  const displaySubjects: string[] = Array.isArray(liveStudent?.coreSubjectsJson) && liveStudent.coreSubjectsJson.length > 0
+    ? liveStudent.coreSubjectsJson
+    : Array.isArray(liveStudent?.subjects) && liveStudent.subjects.length > 0
     ? liveStudent.subjects
+    : Array.isArray(application?.coreSubjectsJson) && application.coreSubjectsJson.length > 0
+    ? application.coreSubjectsJson
     : Array.isArray(application?.selectedSubjects?.subjects)
     ? application.selectedSubjects.subjects
     : [];
@@ -326,22 +336,54 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
               )}
 
               {/* Card 2: Selected Subjects */}
-              {(activeTab === 'Dashboard') && (
+              {(activeTab === 'Dashboard' || activeTab === 'Profile') && (
                 <View style={styles.summaryCard}>
                   <View style={styles.summaryCardHeader}>
-                    <Text style={styles.summaryCardTitle}>📚 Enrolled Subjects</Text>
+                    <Text style={styles.summaryCardTitle}>📚 Enrolled Subjects & Academic Profile</Text>
                   </View>
                   <View style={styles.summaryCardBody}>
-                    <Text style={styles.summaryRow}>
-                      <Text style={styles.summaryLabel}>Subjects: </Text>
-                      {displaySubjects.length > 0 ? displaySubjects.join(', ') : 'No subjects configured for this class yet'}
-                    </Text>
-                    {application?.selectedSubjects?.secondLanguage ? (
+                    {displayProgramme ? (
                       <Text style={styles.summaryRow}>
-                        <Text style={styles.summaryLabel}>Language Choice: </Text>
-                        {application.selectedSubjects.secondLanguage}
+                        <Text style={styles.summaryLabel}>Programme: </Text>
+                        {displayProgramme}{displayStreamSpec ? ` • ${displayStreamSpec}` : ''}
                       </Text>
                     ) : null}
+                    {displayStateUt ? (
+                      <Text style={styles.summaryRow}>
+                        <Text style={styles.summaryLabel}>State & Regional Language: </Text>
+                        {displayStateUt}{displayRegionalLang ? ` (${displayRegionalLang})` : ''}
+                      </Text>
+                    ) : null}
+                    <Text style={styles.summaryRow}>
+                      <Text style={styles.summaryLabel}>Core Compulsory Subjects: </Text>
+                      {displaySubjects.length > 0 ? displaySubjects.join(', ') : 'No subjects configured for this class yet'}
+                    </Text>
+                    {displaySecondLang ? (
+                      <Text style={styles.summaryRow}>
+                        <Text style={styles.summaryLabel}>Second Language: </Text>
+                        {displaySecondLang}
+                      </Text>
+                    ) : null}
+                    {displayAdditionalSub ? (
+                      <Text style={styles.summaryRow}>
+                        <Text style={styles.summaryLabel}>Additional Subject: </Text>
+                        {displayAdditionalSub}
+                      </Text>
+                    ) : null}
+                    <View style={{ flexDirection: 'row', gap: 10, marginTop: 8, flexWrap: 'wrap' }}>
+                      <TouchableOpacity
+                        style={{ backgroundColor: '#EFF6FF', borderColor: '#1D4ED8', borderWidth: 1, borderRadius: 8, paddingHorizontal: 12, paddingVertical: 7 }}
+                        onPress={() => {
+                          const url = api.getCatalogueSyllabusPdfUrl({
+                            programmeCode: displayProgramme || 'PRIMARY',
+                            branchId: liveStudent?.branchId || portalUser?.branchId || undefined,
+                          });
+                          if (Platform.OS === 'web' && typeof window !== 'undefined') window.open(url, '_blank');
+                        }}
+                      >
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8' }}>📄 Download Syllabus PDF</Text>
+                      </TouchableOpacity>
+                    </View>
                   </View>
                 </View>
               )}

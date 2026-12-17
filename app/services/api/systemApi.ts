@@ -12,10 +12,18 @@ export const systemApi = {
 
   async verifySetupKey(username: string, password: string) {
     const data = await apiClient.post('/system/verify-setup-key', { username, password }, { skipAuth: true });
-    if (data?.setupToken) {
+    if (data?.verified === true && data?.setupToken) {
       await setSetupToken(data.setupToken);
     }
     return data;
+  },
+
+  async verifySession(setupToken?: string) {
+    const token = setupToken || (await getSetupToken()) || '';
+    return apiClient.get('/system/verify-session', {
+      skipAuth: true,
+      headers: setupHeaders(token)
+    });
   },
 
   async getSystemSuperAdmin(setupToken?: string) {
@@ -76,6 +84,7 @@ export const systemApi = {
           headers: setupHeaders(setupToken)
         })
       : await apiClient.post('/system/reset-database');
+    await setSetupToken(null);
     await clearToken();
     return res;
   }

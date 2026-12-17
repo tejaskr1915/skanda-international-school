@@ -12,7 +12,7 @@ import {
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
-import { getSetupToken, setSetupToken } from '../services/tokenManager';
+import { clearToken, getSetupToken, setActiveBranchId, setSetupToken } from '../services/tokenManager';
 import { SchoolLogoBadge } from '../components/SchoolLogoBadge';
 import { PasswordInput } from '../components/PasswordInput';
 import { borderRadius, shadows } from '../theme/theme';
@@ -37,6 +37,7 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
   const [setupPass, setSetupPass] = useState('');
   const [unlockLoading, setUnlockLoading] = useState(false);
   const [unlockError, setUnlockError] = useState('');
+  const [unlockNotice, setUnlockNotice] = useState('');
 
   // Global Console Toast
   const [toast, setToast] = useState<{ type: 'ok' | 'err'; text: string } | null>(null);
@@ -101,9 +102,9 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
       try {
         const storedTok = await getSetupToken();
         if (!storedTok) return;
-        const res = await api.getSystemSuperAdmin(storedTok);
+        const res = await api.verifySession(storedTok);
         if (!mounted) return;
-        if (res?.success) {
+        if (res?.verified === true) {
           setSetupTokenState(storedTok);
           const exists = Boolean(res.hasSuperAdmin);
           setHasSuperAdmin(exists);
@@ -120,9 +121,16 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
           }
           setIsEditingSuperAdmin(false);
           setUnlocked(true);
+        } else {
+          await setSetupToken(null);
+          setUnlocked(false);
         }
       } catch {
         await setSetupToken(null);
+        if (mounted) {
+          setSetupTokenState('');
+          setUnlocked(false);
+        }
       } finally {
         if (mounted) setHydratingSetup(false);
       }
@@ -140,6 +148,7 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
 
   const handleUnlock = async () => {
     setUnlockError('');
+    setUnlockNotice('');
     if (!setupUser.trim() || !setupPass) {
       setUnlockError('Setup Username and Setup Password are required.');
       return;
@@ -147,7 +156,7 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
     setUnlockLoading(true);
     try {
       const res = await api.verifySetupKey(setupUser.trim(), setupPass);
-      if (res?.unlocked && res?.setupToken) {
+      if (res?.verified === true && Boolean(res?.setupToken)) {
         await setSetupToken(res.setupToken);
         setSetupTokenState(res.setupToken);
         setHasSuperAdmin(Boolean(res.hasSuperAdmin));
@@ -173,9 +182,15 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
         setSeedSummary(null);
         setToast(null);
         setUnlocked(true);
+      } else {
+        await setSetupToken(null);
+        setUnlocked(false);
+        setUnlockError(res?.message || 'Invalid Setup Username or Setup Password.');
       }
     } catch (e: any) {
-      setUnlockError(e.message || 'Invalid setup credentials');
+      await setSetupToken(null);
+      setUnlocked(false);
+      setUnlockError(e?.message || 'Invalid Setup Username or Setup Password.');
     } finally {
       setUnlockLoading(false);
     }
@@ -208,15 +223,15 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
     }
 
     if (!hasSuperAdmin) {
-      if (!password || password.length < 6) {
-        errs.password = 'Password must be at least 6 characters.';
+      if (!password || password.length < 8) {
+        errs.password = 'Password must be at least 8 characters long.';
       }
       if (!confirmPassword || password !== confirmPassword) {
         errs.confirmPassword = 'Password and Confirm Password do not match.';
       }
     } else if (password.length > 0) {
-      if (password.length < 6) {
-        errs.password = 'New password must be at least 6 characters.';
+      if (password.length < 8) {
+        errs.password = 'Password must be at least 8 characters long.';
       }
       if (password !== confirmPassword) {
         errs.confirmPassword = 'New Password and Confirm New Password do not match.';
@@ -346,23 +361,44 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
     setResetError('');
     try {
       await api.resetDatabase(setupToken);
+      await setSetupToken(null);
+      await setActiveBranchId(null);
+      await clearToken();
       if (Platform.OS === 'web' && typeof window !== 'undefined' && window.localStorage) {
-        window.localStorage.removeItem('skanda_token');
-        window.localStorage.removeItem('skanda_portal_token');
-        window.localStorage.removeItem('skanda_active_branch_id');
-        window.localStorage.removeItem('skanda_preselected_branch_id');
+        [
+          'skanda_setup_token',
+          'skanda_jwt_token',
+          'skanda_jwt_updated_at',
+          'skanda_active_branch_id',
+          'skanda_token',
+          'skanda_portal_token',
+          'skanda_preselected_branch_id',
+          'skanda_user',
+          'skanda_portal_user',
+          'skanda_auth_user'
+        ].forEach((k) => window.localStorage.removeItem(k));
       }
       portalLogout();
       setResetModalOpen(false);
+      setResetConfirmText('');
+      setUnlocked(false);
+      setSetupTokenState('');
+      setSetupUser('');
+      setSetupPass('');
       setHasSuperAdmin(false);
+      setSavedProfile({ fullName: '', email: '', phone: '' });
       setFullName('');
       setEmail('');
       setPhone('');
       setPassword('');
       setConfirmPassword('');
+      setTables([]);
       setSeedSummary(null);
-      setToast({ type: 'ok', text: '✅ All database tables wiped. You can now create a fresh Super Admin account.' });
-      await fetchTables(setupToken, true);
+      setToast(null);
+      setUnlockError('');
+      setUnlockNotice(
+        'Database reset complete. All data and setup credentials were deleted. Run npm run setup:credentials in server/ to initialize new credentials.'
+      );
     } catch (e: any) {
       setResetError(e.message || 'Failed to reset database.');
     } finally {
@@ -394,6 +430,12 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
           <View style={s.stepBadge}>
             <Text style={s.stepBadgeText}>Step 1 — Master Credentials Authentication</Text>
           </View>
+
+          {!!unlockNotice && (
+            <View style={s.okBox}>
+              <Text style={s.okText}>{unlockNotice}</Text>
+            </View>
+          )}
 
           {!!unlockError && (
             <View style={s.errBox}>

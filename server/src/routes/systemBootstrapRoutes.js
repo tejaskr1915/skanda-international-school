@@ -28,7 +28,8 @@ function formatSuperAdmin(u) {
 
 /**
  * Shared Middleware: Allows either a logged-in SUPER_ADMIN Bearer token
- * OR a valid x-setup-token / Bearer <setupToken> with scope === 'SYSTEM_SETUP'.
+ * OR a valid x-setup-token / Bearer <setupToken> with scope === 'SYSTEM_CONSOLE'
+ * backed by an active SystemSetupCredential row in MySQL.
  */
 async function requireSuperAdminOrSetupToken(req, res, next) {
   try {
@@ -36,7 +37,6 @@ async function requireSuperAdminOrSetupToken(req, res, next) {
     const bearer = authHeader.startsWith('Bearer ') ? authHeader.slice(7).trim() : '';
     const xSetupToken = String(req.headers['x-setup-token'] || '').trim();
 
-    // 1. Check x-setup-token first if provided, or bearer if it's a setup token
     const candidateTokens = [xSetupToken, bearer].filter(Boolean);
     if (candidateTokens.length === 0) {
       return res.status(401).json({ success: false, message: 'Authorization or setup token required.' });
@@ -50,8 +50,18 @@ async function requireSuperAdminOrSetupToken(req, res, next) {
         continue;
       }
 
-      if (decoded?.scope === 'SYSTEM_SETUP') {
-        req.setupAuth = { type: 'SETUP_TOKEN', scope: decoded.scope };
+      if (decoded?.scope === 'SYSTEM_CONSOLE' && decoded?.credentialId) {
+        const cred = await prisma.systemSetupCredential.findUnique({
+          where: { id: decoded.credentialId },
+          select: { id: true, username: true, isActive: true }
+        });
+        if (!cred || !cred.isActive) {
+          return res.status(401).json({
+            success: false,
+            message: 'Setup Console session is no longer valid. Please authenticate again.'
+          });
+        }
+        req.setupAuth = { type: 'SETUP_TOKEN', scope: decoded.scope, credentialId: cred.id, username: cred.username };
         return next();
       }
 
@@ -68,7 +78,7 @@ async function requireSuperAdminOrSetupToken(req, res, next) {
       }
     }
 
-    return res.status(403).json({ success: false, message: 'Forbidden: Valid Super Admin or System Setup token required.' });
+    return res.status(401).json({ success: false, message: 'Invalid or expired System Console token.' });
   } catch (error) {
     return res.status(401).json({ success: false, message: 'Invalid or expired authorization token.' });
   }
@@ -94,39 +104,43 @@ router.get('/bootstrap-status', async (req, res) => {
 router.post('/verify-setup-key', async (req, res) => {
   try {
     const { username, password } = req.body || {};
-    const cleanUser = String(username || '').trim();
-    const rawPass = String(password || '');
+    const trimmedUsername = String(username || '').trim();
 
-    if (!cleanUser || !rawPass) {
+    if (!trimmedUsername || typeof password !== 'string' || !password) {
       return res.status(400).json({ success: false, message: 'Setup Username and Setup Password are required.' });
     }
 
-    const activeCount = await prisma.systemSetupCredential.count({ where: { isActive: true } });
-    if (activeCount === 0) {
+    const totalCount = await prisma.systemSetupCredential.count();
+    if (totalCount === 0) {
       return res.status(503).json({
         success: false,
-        message: 'Setup Console credentials are not initialized yet. Run `npm run setup:credentials` inside server/ to create them.'
+        message: 'Setup Console credentials are not initialized. Run npm run setup:credentials inside server/ first.'
       });
     }
 
-    const credential = await prisma.systemSetupCredential.findUnique({
-      where: { username: cleanUser }
+    const cred = await prisma.systemSetupCredential.findFirst({
+      where: { username: trimmedUsername, isActive: true }
     });
 
-    if (!credential || !credential.isActive) {
-      return res.status(401).json({ success: false, message: 'Invalid setup credentials.' });
+    if (!cred || !cred.passwordHash) {
+      return res.status(401).json({ success: false, message: 'Invalid Setup Username or Setup Password.' });
     }
 
-    const valid = await bcrypt.compare(rawPass, credential.passwordHash);
-    if (!valid) {
-      return res.status(401).json({ success: false, message: 'Invalid setup credentials.' });
+    const isMatch = await bcrypt.compare(password, cred.passwordHash);
+    if (!isMatch) {
+      return res.status(401).json({ success: false, message: 'Invalid Setup Username or Setup Password.' });
     }
 
-    const setupToken = jwt.sign({ scope: 'SYSTEM_SETUP', setupUser: credential.username }, JWT_SECRET, { expiresIn: '2h' });
+    const setupToken = jwt.sign(
+      { scope: 'SYSTEM_CONSOLE', credentialId: cred.id, username: cred.username },
+      JWT_SECRET,
+      { expiresIn: '30m' }
+    );
     const existing = await getSuperAdminRecord();
 
     return res.json({
       success: true,
+      verified: true,
       unlocked: true,
       setupToken,
       hasSuperAdmin: Boolean(existing),
@@ -134,7 +148,26 @@ router.post('/verify-setup-key', async (req, res) => {
     });
   } catch (error) {
     console.error('verify-setup-key error:', error);
-    return res.status(500).json({ success: false, message: 'Failed to verify setup key.' });
+    return res.status(500).json({ success: false, message: 'Failed to verify setup credentials.' });
+  }
+});
+
+/**
+ * GET /api/system/verify-session (Protected by requireSuperAdminOrSetupToken)
+ * Validates stored x-setup-token against SystemSetupCredential in MySQL on page refresh.
+ */
+router.get('/verify-session', requireSuperAdminOrSetupToken, async (req, res) => {
+  try {
+    const existing = await getSuperAdminRecord();
+    return res.json({
+      success: true,
+      verified: true,
+      hasSuperAdmin: Boolean(existing),
+      superAdmin: formatSuperAdmin(existing)
+    });
+  } catch (error) {
+    console.error('verify-session error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to verify System Console session.' });
   }
 });
 
@@ -152,10 +185,10 @@ router.post('/create-super-admin', requireSuperAdminOrSetupToken, async (req, re
     }
 
     const { fullName, email, phone, password } = req.body || {};
-    if (!fullName || !email || !phone || !password || String(password).length < 6) {
+    if (!fullName || !email || !phone || !password || String(password).length < 8) {
       return res.status(400).json({
         success: false,
-        message: 'Full Name, Official Email, 10-Digit Phone, and Password (min 6 chars) are required.'
+        message: 'Password must be at least 8 characters long.'
       });
     }
 
@@ -224,8 +257,8 @@ router.put('/super-admin', requireSuperAdminOrSetupToken, async (req, res) => {
     };
 
     if (password && String(password).trim().length > 0) {
-      if (String(password).length < 6) {
-        return res.status(400).json({ success: false, message: 'New password must be at least 6 characters.' });
+      if (String(password).length < 8) {
+        return res.status(400).json({ success: false, message: 'Password must be at least 8 characters long.' });
       }
       updateData.passwordHash = await bcrypt.hash(String(password), 10);
     }
@@ -289,34 +322,38 @@ router.post('/seed-dummy-data', requireSuperAdminOrSetupToken, async (req, res) 
  */
 router.post('/reset-database', requireSuperAdminOrSetupToken, async (req, res) => {
   try {
-    const tablesRes = await prisma.$queryRawUnsafe('SHOW TABLES');
+    const tablesRes = await prisma.$queryRawUnsafe(
+      `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME != '_prisma_migrations'`
+    );
     const tableNames = tablesRes
-      .map((row) => Object.values(row)[0])
-      .filter((t) => t && t !== '_prisma_migrations' && t !== 'system_setup_credentials');
+      .map((row) => row.TABLE_NAME || row.table_name || Object.values(row)[0])
+      .filter((t) => t && t !== '_prisma_migrations');
 
-    await prisma.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 0;');
+    await prisma.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 0');
     try {
-      for (const table of tableNames) {
-        await prisma.$executeRawUnsafe(`TRUNCATE TABLE \`${table}\`;`);
+      for (const tableName of tableNames) {
+        await prisma.$executeRawUnsafe(`DELETE FROM \`${tableName}\``);
       }
     } finally {
-      await prisma.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 1;');
+      await prisma.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 1');
     }
 
     if (Array.isArray(superAdminRoutes.auditEventBuffer)) {
       superAdminRoutes.auditEventBuffer.length = 0;
     }
 
-    const actor = req.portalUser?.email || 'System Console';
-    console.log(`[SYSTEM RESET] Database wiped (${tableNames.length} tables truncated) by ${actor}`);
+    const actor = req.portalUser?.email || req.setupAuth?.username || 'System Console';
+    console.log(`[SYSTEM RESET] Database wiped (${tableNames.length} tables cleared including system_setup_credentials) by ${actor}`);
     return res.json({
       success: true,
+      reset: true,
       tablesCleared: tableNames.length,
-      redirectTo: '/setup-super-admin'
+      redirectTo: '/setup-super-admin',
+      message: 'All database data and setup console credentials have been permanently deleted.'
     });
   } catch (error) {
     console.error('reset-database error:', error);
-    return res.status(500).json({ success: false, message: 'Failed to reset database: ' + error.message });
+    return res.status(500).json({ success: false, message: 'Failed to reset database.' });
   }
 });
 

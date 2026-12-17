@@ -219,8 +219,7 @@ export const VerifyOtpResetScreen: React.FC = () => {
 };
 
 export const FirstLoginResetScreen: React.FC = () => {
-  const { portalUser, navigateTo, skipFirstLoginPasswordChange } = useAuth();
-  const [tempPassword, setTempPassword] = useState('');
+  const { portalUser, navigateTo, skipFirstLoginPasswordChange, markFirstLoginPasswordResolved } = useAuth();
   const [newPassword, setNewPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
   const [loading, setLoading] = useState(false);
@@ -248,8 +247,8 @@ export const FirstLoginResetScreen: React.FC = () => {
 
   const handleSave = async () => {
     setError('');
-    if (!tempPassword || newPassword.length < 8) {
-      setError('Enter your temporary password and a new password (min 8 chars).');
+    if (!newPassword || newPassword.length < 8) {
+      setError('Password must be at least 8 characters long.');
       return;
     }
     if (newPassword !== confirmPassword) {
@@ -258,10 +257,25 @@ export const FirstLoginResetScreen: React.FC = () => {
     }
     setLoading(true);
     try {
-      await api.firstLoginResetPassword(tempPassword, newPassword);
+      const res = await api.firstLoginResetPassword(newPassword);
+      markFirstLoginPasswordResolved(res?.user);
       routeToRoleDashboard();
     } catch (err: any) {
       setError(err.message || 'Failed to update password.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleContinueCurrent = async () => {
+    setError('');
+    setLoading(true);
+    try {
+      const res = await api.keepCurrentPassword();
+      markFirstLoginPasswordResolved(res?.user);
+      routeToRoleDashboard();
+    } catch (err: any) {
+      setError(err.message || 'Failed to update password preference.');
     } finally {
       setLoading(false);
     }
@@ -276,7 +290,7 @@ export const FirstLoginResetScreen: React.FC = () => {
     <ScrollView style={styles.page} contentContainerStyle={styles.centerWrap}>
       <View style={styles.card}>
         <Text style={styles.title}>First Login: Change Password</Text>
-        <Text style={styles.sub}>For account security, please replace your temporary password before continuing.</Text>
+        <Text style={styles.sub}>For account security, set a new password or choose whether to keep your current password.</Text>
 
         {Boolean(error) && (
           <View style={styles.errorBox}>
@@ -284,28 +298,22 @@ export const FirstLoginResetScreen: React.FC = () => {
           </View>
         )}
 
-        <Text style={styles.label}>Temporary Password</Text>
-        <PasswordInput
-          containerStyle={{ marginBottom: 10 }}
-          value={tempPassword}
-          onChangeText={setTempPassword}
-          placeholder="Enter temporary password"
-        />
-
-        <Text style={styles.label}>New Password</Text>
+        <Text style={styles.label}>New Password *</Text>
         <PasswordInput
           containerStyle={{ marginBottom: 10 }}
           value={newPassword}
           onChangeText={setNewPassword}
           placeholder="Minimum 8 characters"
+          placeholderTextColor="#94A3B8"
         />
 
-        <Text style={styles.label}>Confirm Password</Text>
+        <Text style={styles.label}>Confirm Password *</Text>
         <PasswordInput
           containerStyle={{ marginBottom: 12 }}
           value={confirmPassword}
           onChangeText={setConfirmPassword}
           placeholder="Re-enter new password"
+          placeholderTextColor="#94A3B8"
         />
 
         <TouchableOpacity style={styles.primaryBtn} onPress={handleSave} disabled={loading}>
@@ -314,6 +322,15 @@ export const FirstLoginResetScreen: React.FC = () => {
           ) : (
             <Text style={styles.primaryBtnText}>Save & Continue ➜ Dashboard</Text>
           )}
+        </TouchableOpacity>
+
+        <TouchableOpacity
+          testID="continue-current-password-btn"
+          style={[styles.skipBtn, { borderColor: '#1D4ED8', backgroundColor: '#EFF6FF' }]}
+          onPress={handleContinueCurrent}
+          disabled={loading}
+        >
+          <Text style={[styles.skipBtnText, { color: '#1D4ED8' }]}>Continue with Current Password</Text>
         </TouchableOpacity>
 
         <TouchableOpacity

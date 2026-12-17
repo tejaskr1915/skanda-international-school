@@ -93,8 +93,29 @@ model Application {
   previousEducation      Json?
   facilities             Json?
   documents              Json?
-  convertedStudentId     String?           @db.Char(36)
-  submittedAt            DateTime?
+  convertedStudentId          String?           @db.Char(36)
+  admissionType               String?           @default("FRESH") @db.VarChar(32)
+  stateUt                     String?           @db.VarChar(120)
+  regionalLanguage            String?           @db.VarChar(120)
+  programmeCode               String?           @db.VarChar(64)
+  boardOrUniversity           String?           @db.VarChar(200)
+  streamOrSpecialization      String?           @db.VarChar(200)
+  subjectCombination          String?           @db.VarChar(100)
+  coreSubjectsJson            Json?
+  secondLanguage              String?           @db.VarChar(120)
+  additionalSubject           String?           @db.VarChar(150)
+  customSubjectText           String?           @db.VarChar(200)
+  mediumOfInstruction         String?           @db.VarChar(64)
+  preferredBranchId           String?           @db.Char(36)
+  previousInstitution         String?           @db.VarChar(255)
+  previousBoardOrUniversity   String?           @db.VarChar(200)
+  previousClassOrCourse       String?           @db.VarChar(120)
+  previousAcademicYear        String?           @db.VarChar(32)
+  lateralEntryDetailsJson     Json?
+  specialEducationalSupport   String?           @db.Text
+  draftStep                   Int               @default(1)
+  isDraft                     Boolean           @default(true)
+  submittedAt                 DateTime?
   updatedAt              DateTime          @updatedAt
   createdAt              DateTime          @default(now())
 
@@ -141,6 +162,8 @@ model Branch {
   maxFacultyBookLimit Int      @default(5)
   libraryFinePerDay   Int      @default(10)
   setupCompleted      Boolean  @default(false)
+  isMainBranch        Boolean  @default(false)
+  branchType          String   @default("SUB") @db.VarChar(16) // MAIN | SUB
   isActive            Boolean  @default(true)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -155,9 +178,11 @@ model Branch {
   applications    Application[]
   cmsContents       CmsContent[]
   libraryBooks      LibraryBook[]
-  transportVehicles TransportVehicle[]
-  transportRoutes   TransportRoute[]
-  hostelBlocks      HostelBlock[]
+  transportVehicles         TransportVehicle[]
+  transportRoutes           TransportRoute[]
+  hostelBlocks              HostelBlock[]
+  curriculumSubjectMappings CurriculumSubjectMapping[]
+  academicOfferings         BranchAcademicOffering[]
 
   @@map("branches")
 }
@@ -291,8 +316,25 @@ model StudentProfile {
   transportOpted Boolean  @default(false)
   libraryOpted   Boolean  @default(true)
   labDuesCleared  Boolean  @default(true)
-  promotionStatus String?  @db.VarChar(32)
-  createdAt       DateTime @default(now())
+  promotionStatus           String?  @db.VarChar(32)
+  admissionType             String?  @default("FRESH") @db.VarChar(32)
+  stateUt                   String?  @db.VarChar(120)
+  regionalLanguage          String?  @db.VarChar(120)
+  programmeCode             String?  @db.VarChar(64)
+  boardOrUniversity         String?  @db.VarChar(200)
+  streamOrSpecialization    String?  @db.VarChar(200)
+  subjectCombination        String?  @db.VarChar(100)
+  coreSubjectsJson          Json?
+  secondLanguage            String?  @db.VarChar(120)
+  additionalSubject         String?  @db.VarChar(150)
+  customSubjectText         String?  @db.VarChar(200)
+  mediumOfInstruction       String?  @db.VarChar(64)
+  previousInstitution       String?  @db.VarChar(255)
+  previousBoardOrUniversity String?  @db.VarChar(200)
+  previousClassOrCourse     String?  @db.VarChar(120)
+  previousAcademicYear      String?  @db.VarChar(32)
+  lateralEntryDetailsJson   Json?
+  createdAt                 DateTime @default(now())
 
   user           User                @relation(fields: [userId], references: [id], onDelete: Cascade)
   branch         Branch              @relation(fields: [branchId], references: [id], onDelete: Cascade)
@@ -1274,4 +1316,166 @@ model SystemSetupCredential {
   updatedAt    DateTime @updatedAt
 
   @@map("system_setup_credentials")
+}
+
+// ============================================================================
+// ALL-INDIA ACADEMIC CATALOGUE & BRANCH OFFERINGS
+// ============================================================================
+
+model StateUT {
+  id                      String           @id @default(uuid()) @db.Char(36)
+  name                    String           @unique @db.VarChar(120)
+  type                    String           @default("STATE") @db.VarChar(16) // STATE | UT
+  defaultStateBoardName   String           @db.VarChar(200)
+  defaultRegionalLanguage String           @db.VarChar(120)
+  additionalLanguagesJson Json?
+  isActive                Boolean          @default(true)
+
+  boards                  EducationBoard[]
+
+  @@map("catalogue_states_uts")
+}
+
+model EducationBoard {
+  id           String                     @id @default(uuid()) @db.Char(36)
+  code         String                     @unique @db.VarChar(64)
+  name         String                     @db.VarChar(200)
+  category     String                     @default("SCHOOL_BOARD") @db.VarChar(32) // SCHOOL_BOARD | UNIVERSITY | AUTONOMOUS
+  stateUtId    String?                    @db.Char(36)
+  isStateBoard Boolean                    @default(false)
+  isActive     Boolean                    @default(true)
+
+  stateUt      StateUT?                   @relation(fields: [stateUtId], references: [id], onDelete: SetNull)
+  mappings     CurriculumSubjectMapping[]
+  offerings    BranchAcademicOffering[]
+
+  @@index([category])
+  @@index([stateUtId])
+  @@map("catalogue_education_boards")
+}
+
+model AcademicProgramme {
+  id                     String                     @id @default(uuid()) @db.Char(36)
+  code                   String                     @unique @db.VarChar(64) // PRE_PRIMARY, PRIMARY, SECONDARY, SENIOR_SECONDARY_PU, UG, PG
+  name                   String                     @db.VarChar(150)
+  subtitle               String?                    @db.VarChar(255)
+  displayOrder           Int                        @default(0)
+  requiresSecondLanguage Boolean                    @default(false)
+  supportsStreams        Boolean                    @default(false)
+  supportsSpecializations Boolean                   @default(false)
+  isActive               Boolean                    @default(true)
+
+  courses                CourseClass[]
+  streams                StreamSpecialization[]
+  mappings               CurriculumSubjectMapping[]
+  offerings              BranchAcademicOffering[]
+
+  @@map("catalogue_academic_programmes")
+}
+
+model CourseClass {
+  id                String                     @id @default(uuid()) @db.Char(36)
+  programmeId       String                     @db.Char(36)
+  code              String                     @db.VarChar(64)
+  name              String                     @db.VarChar(150)
+  levelType         String                     @default("CLASS") @db.VarChar(16) // CLASS | DEGREE
+  classFocusSummary String?                    @db.Text
+  displayOrder      Int                        @default(0)
+  isCustom          Boolean                    @default(false)
+  isActive          Boolean                    @default(true)
+
+  programme         AcademicProgramme          @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  streams           StreamSpecialization[]
+  mappings          CurriculumSubjectMapping[]
+  offerings         BranchAcademicOffering[]
+
+  @@unique([programmeId, code])
+  @@index([programmeId])
+  @@map("catalogue_courses_classes")
+}
+
+model StreamSpecialization {
+  id               String                     @id @default(uuid()) @db.Char(36)
+  courseClassId    String?                    @db.Char(36)
+  programmeId      String                     @db.Char(36)
+  kind             String                     @default("SPECIALIZATION") @db.VarChar(32) // STREAM | COMBINATION | SPECIALIZATION
+  name             String                     @db.VarChar(200)
+  code             String?                    @db.VarChar(64)
+  parentStreamName String?                    @db.VarChar(100)
+  isCustom         Boolean                    @default(false)
+  isActive         Boolean                    @default(true)
+
+  courseClass      CourseClass?               @relation(fields: [courseClassId], references: [id], onDelete: Cascade)
+  programme        AcademicProgramme          @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  mappings         CurriculumSubjectMapping[]
+  offerings        BranchAcademicOffering[]
+
+  @@index([programmeId])
+  @@index([courseClassId])
+  @@map("catalogue_streams_specializations")
+}
+
+model SubjectMaster {
+  id         String                     @id @default(uuid()) @db.Char(36)
+  name       String                     @unique @db.VarChar(200)
+  code       String?                    @db.VarChar(64)
+  category   String                     @default("CORE") @db.VarChar(32) // CORE | SECOND_LANGUAGE | THIRD_LANGUAGE | ELECTIVE | ADDITIONAL | UG_PG_ADDON
+  isLanguage Boolean                    @default(false)
+  isCustom   Boolean                    @default(false)
+  isActive   Boolean                    @default(true)
+
+  mappings   CurriculumSubjectMapping[]
+
+  @@map("catalogue_subjects_master")
+}
+
+model CurriculumSubjectMapping {
+  id                     String                @id @default(uuid()) @db.Char(36)
+  branchId               String?               @db.Char(36)
+  boardId                String?               @db.Char(36)
+  programmeId            String                @db.Char(36)
+  courseClassId          String?               @db.Char(36)
+  streamSpecializationId String?               @db.Char(36)
+  subjectId              String                @db.Char(36)
+  roleType               String                @default("CORE") @db.VarChar(32) // CORE | SECOND_LANGUAGE | ADDITIONAL | COMBINATION_POOL
+  isEnabled              Boolean               @default(true)
+  displayOrder           Int                   @default(0)
+
+  branch                 Branch?               @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  board                  EducationBoard?       @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  programme              AcademicProgramme     @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  courseClass            CourseClass?          @relation(fields: [courseClassId], references: [id], onDelete: Cascade)
+  streamSpecialization   StreamSpecialization? @relation(fields: [streamSpecializationId], references: [id], onDelete: Cascade)
+  subject                SubjectMaster         @relation(fields: [subjectId], references: [id], onDelete: Cascade)
+
+  @@index([branchId, programmeId])
+  @@index([programmeId, courseClassId])
+  @@index([streamSpecializationId])
+  @@map("catalogue_curriculum_mappings")
+}
+
+model BranchAcademicOffering {
+  id                           String                @id @default(uuid()) @db.Char(36)
+  branchId                     String                @db.Char(36)
+  programmeId                  String                @db.Char(36)
+  boardId                      String?               @db.Char(36)
+  courseClassId                String?               @db.Char(36)
+  streamSpecializationId       String?               @db.Char(36)
+  isEnabled                    Boolean               @default(true)
+  lateralEntryEnabled          Boolean               @default(false)
+  lateralEntryYearsJson        Json?
+  lateralEntryQualificationsJson Json?
+  syllabusPdfUrl               String?               @db.VarChar(500)
+  textbookListUrl              String?               @db.VarChar(500)
+  textbookListJson             Json?
+
+  branch                       Branch                @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  programme                    AcademicProgramme     @relation(fields: [programmeId], references: [id], onDelete: Cascade)
+  board                        EducationBoard?       @relation(fields: [boardId], references: [id], onDelete: Cascade)
+  courseClass                  CourseClass?          @relation(fields: [courseClassId], references: [id], onDelete: Cascade)
+  streamSpecialization         StreamSpecialization? @relation(fields: [streamSpecializationId], references: [id], onDelete: Cascade)
+
+  @@index([branchId, programmeId])
+  @@index([courseClassId])
+  @@map("branch_academic_offerings")
 }

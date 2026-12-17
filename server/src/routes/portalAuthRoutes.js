@@ -261,22 +261,50 @@ router.post('/verify-otp-reset', async (req, res) => {
  */
 router.post('/first-login-reset', portalAuthMiddleware, async (req, res) => {
   try {
-    const { temporaryPassword, newPassword } = req.body || {};
-    if (!temporaryPassword || !newPassword || newPassword.length < 8) {
-      return res.status(400).json({ success: false, message: 'Temporary password and new password (min 8 chars) are required.' });
+    const { temporaryPassword, newPassword, confirmPassword } = req.body || {};
+    if (!newPassword || String(newPassword).length < 8) {
+      return res.status(400).json({ success: false, message: 'Password must be at least 8 characters long.' });
     }
-    const isMatch = await bcrypt.compare(temporaryPassword, req.portalUser.passwordHash);
-    if (!isMatch) {
-      return res.status(401).json({ success: false, message: 'Current / temporary password is incorrect.' });
+    if (confirmPassword !== undefined && newPassword !== confirmPassword) {
+      return res.status(400).json({ success: false, message: 'New password and confirmation do not match.' });
     }
-    const passwordHash = await bcrypt.hash(newPassword, 10);
-    await prisma.user.update({
+    if (!req.portalUser.mustChangePassword) {
+      if (!temporaryPassword) {
+        return res.status(400).json({ success: false, message: 'Current password is required.' });
+      }
+      const isMatch = await bcrypt.compare(temporaryPassword, req.portalUser.passwordHash);
+      if (!isMatch) {
+        return res.status(401).json({ success: false, message: 'Current password is incorrect.' });
+      }
+    }
+    const passwordHash = await bcrypt.hash(String(newPassword), 10);
+    const updatedUser = await prisma.user.update({
       where: { id: req.portalUser.id },
-      data: { passwordHash, mustChangePassword: false }
+      data: { passwordHash, mustChangePassword: false },
+      include: { branch: true }
     });
-    return res.json({ success: true, message: 'Password updated successfully.' });
+    const payload = await buildPortalUserPayload(updatedUser);
+    return res.json({ success: true, message: 'Password updated successfully.', user: payload });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to update password.' });
+  }
+});
+
+/**
+ * POST /api/portal-auth/keep-current-password
+ * Permanently clears mustChangePassword for the authenticated user.
+ */
+router.post('/keep-current-password', portalAuthMiddleware, async (req, res) => {
+  try {
+    const updatedUser = await prisma.user.update({
+      where: { id: req.portalUser.id },
+      data: { mustChangePassword: false },
+      include: { branch: true }
+    });
+    const payload = await buildPortalUserPayload(updatedUser);
+    return res.json({ success: true, message: 'Current password retained.', user: payload });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to update password preference.' });
   }
 });
 

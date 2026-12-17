@@ -16,6 +16,7 @@ import { teacherApi } from './teacherApi';
 import { studentApi } from './studentApi';
 import { systemApi } from './systemApi';
 import { gateApi } from './gateApi';
+import { catalogueApi } from './catalogueApi';
 
 export * from './authApi';
 export * from './publicApi';
@@ -26,6 +27,7 @@ export * from './teacherApi';
 export * from './studentApi';
 export * from './systemApi';
 export * from './gateApi';
+export * from './catalogueApi';
 export * from '../tokenManager';
 export * from '../tabSync';
 export { apiClient } from '../apiClient';
@@ -72,7 +74,8 @@ export const api = {
   ...teacherApi,
   ...studentApi,
   ...systemApi,
-  ...gateApi
+  ...gateApi,
+  ...catalogueApi
 };
 
 export default api;

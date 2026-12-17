@@ -30,6 +30,7 @@ const academicsExtendedRoutes = require('./routes/academicsExtendedRoutes');
 const financeDocRoutes = require('./routes/financeDocRoutes');
 const placementRoutes = require('./routes/placementRoutes');
 const gateRoutes = require('./routes/gateRoutes');
+const catalogueRoutes = require('./routes/catalogueRoutes');
 const { notificationsRouter, messagesRouter } = require('./routes/notificationsAndMessagesRoutes');
 const prisma = require('./db');
 const { portalAuthMiddleware, requireRole } = require('./middleware/rbac');
@@ -120,6 +121,7 @@ app.use('/api/hostel', hostelRoutes);
 app.use('/api/kiosk', kioskRoutes);
 app.use('/api/admin/gate', gateRoutes);
 app.use('/api/branch-admin/gate', gateRoutes);
+app.use('/api/catalogue', catalogueRoutes);
 app.use('/api/no-dues', noDuesRoutes);
 app.use('/api/comms', commsRoutes);
 app.post('/api/webhooks/whatsapp', whatsappRoutes.webhookHandler);
@@ -221,9 +223,27 @@ app.use('/api', (req, res) => {
 // Error handler
 app.use((err, req, res, next) => {
   console.error('Unhandled server error:', err);
-  res.status(err.status || 500).json({
+  if (err?.code === 'P2002') {
+    return res.status(409).json({
+      success: false,
+      message: 'An account or record with this unique value already exists.'
+    });
+  }
+  if (err?.code === 'P2003') {
+    return res.status(400).json({
+      success: false,
+      message: 'Invalid branch or relational reference. Please verify the selected record exists.'
+    });
+  }
+  const rawMessage = String(err?.message || '');
+  const looksLikePrismaOrPathLeak =
+    rawMessage.includes('prisma.') ||
+    rawMessage.includes('invocation in') ||
+    /[A-Za-z]:\\/.test(rawMessage) ||
+    rawMessage.includes('node_modules');
+  res.status(err?.status || 500).json({
     success: false,
-    message: err.message || 'Internal server error occurred.'
+    message: looksLikePrismaOrPathLeak || !rawMessage ? 'Internal server error occurred.' : rawMessage
   });
 });
 

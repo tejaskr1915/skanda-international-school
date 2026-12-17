@@ -7,7 +7,9 @@
     "start": "node src/server.js",
     "dev": "nodemon src/server.js",
     "seed": "node prisma/seed.js",
+    "seed:catalogue": "node prisma/seedCatalogue.js",
     "setup:credentials": "node scripts/createSetupCredentials.js",
+    "setup:credentials:delete": "node scripts/createSetupCredentials.js --delete",
     "setup:super-admin": "node scripts/createSetupCredentials.js",
     "test": "jest --runInBand --detectOpenHandles --forceExit"
   },

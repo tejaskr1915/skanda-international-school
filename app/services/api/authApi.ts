@@ -57,8 +57,15 @@ export const authApi = {
     return authApi.verifyLoginOtp(identifier, otp, newPassword);
   },
 
-  async firstLoginResetPassword(temporaryPassword: string, newPassword: string) {
-    return apiClient.post('/portal-auth/first-login-reset', { temporaryPassword, newPassword });
+  async firstLoginResetPassword(newPassword: string, temporaryPassword?: string) {
+    return apiClient.post('/portal-auth/first-login-reset', {
+      newPassword,
+      ...(temporaryPassword ? { temporaryPassword } : {})
+    });
+  },
+
+  async keepCurrentPassword() {
+    return apiClient.post('/portal-auth/keep-current-password');
   },
 
   async getCurrentUser() {

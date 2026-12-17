@@ -208,6 +208,23 @@ router.post('/applications/:id/convert', requireModulePermission('admissions', '
         ? parentDetails.email.toLowerCase()
         : `parent.${app.applicationNo.toLowerCase().replace(/[^a-z0-9]/g, '')}.${uniqueSuffix}@skanda.edu.in`;
 
+async function assertClassIntakeCapacity(tx, branchId, className) {
+  const gradeCfg = await tx.branchGradeOrCourse.findFirst({
+    where: { branchId, name: className }
+  });
+  if (!gradeCfg || !gradeCfg.seatCapacity || gradeCfg.seatCapacity <= 0) return;
+  const enrolledCount = await tx.studentProfile.count({
+    where: { branchId, classOrCourse: className }
+  });
+  if (enrolledCount >= gradeCfg.seatCapacity) {
+    const capErr = new Error(
+      `Intake capacity reached for ${className} (${enrolledCount}/${gradeCfg.seatCapacity} seats filled). Update intake in Branch Configuration to enroll more students.`
+    );
+    capErr.statusCode = 400;
+    throw capErr;
+  }
+}
+
     const result = await prisma.$transaction(async (tx) => {
       const lockedApp = await tx.application.findUnique({ where: { id: app.id } });
       if (!lockedApp || lockedApp.convertedStudentId || lockedApp.status === 'ENROLLED') {
@@ -215,6 +232,7 @@ router.post('/applications/:id/convert', requireModulePermission('admissions', '
         dupErr.statusCode = 409;
         throw dupErr;
       }
+      await assertClassIntakeCapacity(tx, branchId, app.classOrCourse || 'Grade 6');
 
       // 1. Provision Student User + Profile
       const studentUser = await tx.user.create({
@@ -246,7 +264,31 @@ router.post('/applications/:id/convert', requireModulePermission('admissions', '
           classOrCourse: app.classOrCourse || 'Grade 6',
           section: req.body?.section || 'A',
           institutionType: app.institutionType || 'SCHOOL',
-          boardOrDept: app.specializationOrStream || app.board || 'CBSE',
+          boardOrDept: app.boardOrUniversity || app.specializationOrStream || app.board || 'CBSE',
+          dob: studentDetails.dob || null,
+          gender: studentDetails.gender || null,
+          aadhaarNumber: app.aadhaarNumber || studentDetails.aadhaarNumber || null,
+          bloodGroup: studentDetails.bloodGroup || null,
+          address: studentDetails.address || null,
+          fatherName: parentDetails.fatherName || null,
+          motherName: parentDetails.motherName || null,
+          admissionType: app.admissionType || 'FRESH',
+          stateUt: app.stateUt || null,
+          regionalLanguage: app.regionalLanguage || null,
+          programmeCode: app.programmeCode || null,
+          boardOrUniversity: app.boardOrUniversity || app.board || null,
+          streamOrSpecialization: app.streamOrSpecialization || app.specializationOrStream || null,
+          subjectCombination: app.subjectCombination || null,
+          coreSubjectsJson: app.coreSubjectsJson || app.selectedSubjects || null,
+          secondLanguage: app.secondLanguage || null,
+          additionalSubject: app.additionalSubject || null,
+          customSubjectText: app.customSubjectText || null,
+          mediumOfInstruction: app.mediumOfInstruction || null,
+          previousInstitution: app.previousInstitution || null,
+          previousBoardOrUniversity: app.previousBoardOrUniversity || null,
+          previousClassOrCourse: app.previousClassOrCourse || null,
+          previousAcademicYear: app.previousAcademicYear || null,
+          lateralEntryDetailsJson: app.lateralEntryDetailsJson || null,
           hostelOpted: !!facilities?.hostel?.opted,
           transportOpted: !!facilities?.transport?.opted,
           libraryOpted: facilities?.library !== false
@@ -1202,8 +1244,7 @@ async function updateStaffOrTeacherHandler(req, res) {
 
 async function createStaffOrTeacherHandler(req, res) {
   try {
-    const branchId = await resolveBranchId(req);
-    if (!branchId) return res.status(400).json({ success: false, message: 'Active branch is required.' });
+    const callerRole = String(req.portalUser?.role || req.user?.role || '').trim().toUpperCase();
     const {
       fullName,
       email,
@@ -1221,6 +1262,33 @@ async function createStaffOrTeacherHandler(req, res) {
       assignedSection,
       permissions
     } = req.body || {};
+
+    const targetRole = String(role || 'TEACHER').trim().toUpperCase();
+    const candidateBranchId =
+      callerRole === 'SUPER_ADMIN'
+        ? String(req.body?.branchId || req.headers['x-branch-id'] || req.query?.branchId || '').trim() || null
+        : req.portalUser?.branchId || req.user?.branchId || null;
+
+    let resolvedBranchId = null;
+    if (!(targetRole === 'SUPER_ADMIN' && !candidateBranchId)) {
+      if (!candidateBranchId) {
+        return res.status(400).json({
+          success: false,
+          message: 'Selected branch was not found. Please save the branch before provisioning an admin.'
+        });
+      }
+      const matchedBranch = await prisma.branch.findFirst({
+        where: { OR: [{ id: candidateBranchId }, { code: candidateBranchId }] },
+        select: { id: true }
+      });
+      if (!matchedBranch) {
+        return res.status(400).json({
+          success: false,
+          message: 'Selected branch was not found. Please save the branch before provisioning an admin.'
+        });
+      }
+      resolvedBranchId = matchedBranch.id;
+    }
 
     const cleanName = String(fullName || '').trim();
     const cleanEmail = String(email || '').trim().toLowerCase();
@@ -1255,12 +1323,12 @@ async function createStaffOrTeacherHandler(req, res) {
 
     const created = await prisma.user.create({
       data: {
-        branchId,
+        branchId: resolvedBranchId,
         fullName: cleanName,
         email: cleanEmail,
         mobile: cleanMobile,
         passwordHash,
-        role: String(role || 'TEACHER'),
+        role: targetRole,
         department: department ? String(department).trim() : (Array.isArray(subjects) && subjects.length > 0 ? subjects.join(', ') : null),
         permissions: metaPerms,
         mustChangePassword: true,
@@ -1268,11 +1336,25 @@ async function createStaffOrTeacherHandler(req, res) {
       }
     });
     const { passwordHash: _, ...safeUser } = created;
-    await logBranchAudit(branchId, req, 'STAFF', `Provisioned ${created.role} ${created.fullName} (${created.email})`);
+    if (resolvedBranchId) {
+      await logBranchAudit(resolvedBranchId, req, 'STAFF', `Provisioned ${created.role} ${created.fullName} (${created.email})`);
+    }
     return res.status(201).json({ success: true, user: safeUser });
   } catch (error) {
     console.error('Create staff/teacher error:', error);
-    return res.status(500).json({ success: false, message: error?.message || 'Failed to create staff account.' });
+    if (error?.code === 'P2002') {
+      return res.status(409).json({
+        success: false,
+        message: 'An account with this email or mobile number already exists.'
+      });
+    }
+    if (error?.code === 'P2003') {
+      return res.status(400).json({
+        success: false,
+        message: 'Invalid branch reference. Please verify the selected branch exists.'
+      });
+    }
+    return res.status(500).json({ success: false, message: 'Failed to create staff account.' });
   }
 }
 
@@ -1707,18 +1789,20 @@ router.post('/students', requireModulePermission('students', 'create'), async (r
         message: "Father's/Guardian's Name, Mother's Name, 10-digit Parent Mobile, and valid Parent Email are required."
       });
     }
-    if (!studentPassword || String(studentPassword).length < 6 || !parentPassword || String(parentPassword).length < 6) {
+    if (!studentPassword || String(studentPassword).length < 8 || !parentPassword || String(parentPassword).length < 8) {
       return res.status(400).json({
         success: false,
-        message: 'Both Student Login Password and Parent Login Password (min 6 chars) are required.'
+        message: 'Both Student Login Password and Parent Login Password must be at least 8 characters long.'
       });
     }
+
+    const cleanClass = String(classOrCourse).trim();
+    await assertClassIntakeCapacity(prisma, branchId, cleanClass);
 
     const pEmail = String(parentEmail).trim().toLowerCase();
     const studentHash = await bcrypt.hash(String(studentPassword), 10);
     const parentHash = await bcrypt.hash(String(parentPassword), 10);
     const rollNumber = String(rawRollNumber).trim();
-    const cleanClass = String(classOrCourse).trim();
     const cleanSection = String(section).trim();
 
     let admissionNo = rawAdmissionNo && String(rawAdmissionNo).trim() ? String(rawAdmissionNo).trim().toUpperCase() : '';
@@ -1772,7 +1856,7 @@ router.post('/students', requireModulePermission('students', 'create'), async (r
           classOrCourse: String(classOrCourse).trim(),
           section: String(section).trim(),
           institutionType: String(classOrCourse).includes('B.') || String(classOrCourse).includes('BCA') || String(classOrCourse).includes('BBA') ? 'COLLEGE' : 'SCHOOL',
-          boardOrDept: board || 'CBSE',
+          boardOrDept: req.body?.boardOrUniversity || board || 'CBSE',
           dob: String(dob).trim(),
           gender: String(gender).trim(),
           aadhaarNumber: cleanAadhaar,
@@ -1780,6 +1864,19 @@ router.post('/students', requireModulePermission('students', 'create'), async (r
           address: String(address).trim(),
           fatherName: resolvedFather,
           motherName: resolvedMother,
+          admissionType: req.body?.admissionType || 'FRESH',
+          stateUt: req.body?.stateUt || null,
+          regionalLanguage: req.body?.regionalLanguage || null,
+          programmeCode: req.body?.programmeCode || null,
+          boardOrUniversity: req.body?.boardOrUniversity || board || null,
+          streamOrSpecialization: req.body?.streamOrSpecialization || null,
+          subjectCombination: req.body?.subjectCombination || null,
+          coreSubjectsJson: req.body?.coreSubjectsJson || null,
+          secondLanguage: req.body?.secondLanguage || null,
+          additionalSubject: req.body?.additionalSubject || null,
+          customSubjectText: req.body?.customSubjectText || null,
+          mediumOfInstruction: req.body?.mediumOfInstruction || null,
+          lateralEntryDetailsJson: req.body?.lateralEntryDetailsJson || null,
           transportOpted: !!transportOpted,
           hostelOpted: !!hostelOpted
         }

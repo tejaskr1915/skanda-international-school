@@ -641,7 +641,7 @@ export const SuperAdminScreen: React.FC<{
                         })}
                       </View>
                       <AnimatedButton style={styles.newBranchBtn} onPress={() => setNewBranchModal(true)}>
-                        <Text style={styles.newBranchBtnText}>+ Create New Branch</Text>
+                        <Text style={styles.newBranchBtnText}>+ Create Branch</Text>
                       </AnimatedButton>
                     </>
                   )}
@@ -682,7 +682,7 @@ export const SuperAdminScreen: React.FC<{
                       style={[styles.newBranchBtn, { marginTop: 8, paddingHorizontal: 22, paddingVertical: 11 }]}
                       onPress={() => setNewBranchModal(true)}
                     >
-                      <Text style={styles.newBranchBtnText}>+ Create New</Text>
+                      <Text style={styles.newBranchBtnText}>+ Create Branch</Text>
                     </AnimatedButton>
                   </View>
                 </View>
@@ -700,12 +700,32 @@ export const SuperAdminScreen: React.FC<{
                     }}
                     activeOpacity={0.85}
                   >
-                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6, flexWrap: 'wrap' }}>
                       <Text style={{ fontSize: 15, fontWeight: '900', color: '#0F172A', flex: 1 }}>
                         {b.name} ({b.code})
                       </Text>
-                      <View style={{ backgroundColor: '#DBEAFE', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
-                        <Text style={{ fontSize: 10, fontWeight: '800', color: '#1D4ED8' }}>{b.institutionMode}</Text>
+                      <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                        <View
+                          style={{
+                            backgroundColor: b.isMainBranch || b.branchType === 'MAIN' ? '#1D4ED8' : '#E2E8F0',
+                            paddingHorizontal: 8,
+                            paddingVertical: 3,
+                            borderRadius: 6
+                          }}
+                        >
+                          <Text
+                            style={{
+                              fontSize: 10,
+                              fontWeight: '800',
+                              color: b.isMainBranch || b.branchType === 'MAIN' ? '#FFFFFF' : '#334155'
+                            }}
+                          >
+                            {b.isMainBranch || b.branchType === 'MAIN' ? 'MAIN BRANCH' : 'SUB BRANCH'}
+                          </Text>
+                        </View>
+                        <View style={{ backgroundColor: '#DBEAFE', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
+                          <Text style={{ fontSize: 10, fontWeight: '800', color: '#1D4ED8' }}>{b.institutionMode}</Text>
+                        </View>
                       </View>
                     </View>
                     <Text style={styles.cardMeta}>
@@ -998,6 +1018,7 @@ export const SuperAdminScreen: React.FC<{
       {/* Step 1: Create New Campus Branch Modal -> opens Edit Branch Workspace */}
       <SuperAdminWizardModal
         visible={newBranchModal}
+        isFirstBranch={branches.length === 0}
         onClose={() => setNewBranchModal(false)}
         onCreated={async (branch) => {
           setNewBranchModal(false);

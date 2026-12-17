@@ -90,6 +90,26 @@ async function main() {
   console.log('==========================================================\n');
 
   try {
+    if (process.argv.includes('--delete')) {
+      const answer = await askQuestion('Are you sure you want to delete all System Console credentials? (y/N): ');
+      if (String(answer || '').trim().toLowerCase() !== 'y' && String(answer || '').trim().toLowerCase() !== 'yes') {
+        console.log('Cancelled. Existing credentials were not modified.\n');
+        return;
+      }
+      const deleted = await prisma.systemSetupCredential.deleteMany({});
+      console.log(`\n✅ Deleted ${deleted.count} System Console credential record(s) from MySQL.\n`);
+      return;
+    }
+
+    const existingCount = await prisma.systemSetupCredential.count();
+    if (existingCount > 0) {
+      console.error('Setup credentials are already created.');
+      console.error('To create new credentials, first delete the existing credentials by running:');
+      console.error('  npm run setup:credentials:delete');
+      console.error('Then run `npm run setup:credentials` again.\n');
+      process.exit(1);
+    }
+
     const rawUsername = await askQuestion('Setup Username (min 3 chars): ');
     const username = String(rawUsername || '').trim();
     if (username.length < 3) {
@@ -109,7 +129,7 @@ async function main() {
       process.exit(1);
     }
 
-    const passwordHash = await bcrypt.hash(password, 10);
+    const passwordHash = await bcrypt.hash(password, 12);
 
     await prisma.systemSetupCredential.upsert({
       where: { username },

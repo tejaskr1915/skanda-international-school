@@ -15,12 +15,15 @@ import { api } from '../services/api';
 import { PasswordInput } from './PasswordInput';
 import { KarnatakaCityPicker } from './KarnatakaCityPicker';
 import { createPeriodRowId, getNextBellPeriod } from '../utils/bellSchedule';
+import { INDIA_STATES_AND_UTS, getCitiesForState } from '../constants/indiaStatesCities';
+import { getEligibleGradesForBoards, validateAcademicTerms, AcademicTermInput } from '../constants/branchRules';
 
 type InstitutionType = 'SCHOOL' | 'PU_COLLEGE' | 'DEGREE_COLLEGE' | 'MULTI_LEVEL';
 type AdmissionStatusType = 'OPEN' | 'CLOSED';
 
 interface Props {
   visible: boolean;
+  isFirstBranch?: boolean;
   onClose: () => void;
   onCreated: (branch: any) => void;
 }
@@ -111,7 +114,7 @@ function parseIstToMinutes(raw: string): number | null {
 
 const webInputReset = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {};
 
-export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
+export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose, onCreated }: Props) {
   const wizardScrollRef = useRef<ScrollView>(null);
   const [step, setStep] = useState<1 | 2 | 3>(1);
 
@@ -133,7 +136,11 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
   const [code, setCode] = useState('');
   const [institutionType, setInstitutionType] = useState<InstitutionType>('SCHOOL');
   const [city, setCity] = useState('');
-  const [stateName, setStateName] = useState('Karnataka');
+  const [stateName, setStateName] = useState('');
+  const [stateSearch, setStateSearch] = useState('');
+  const [showStateDropdown, setShowStateDropdown] = useState(false);
+  const [citySearch, setCitySearch] = useState('');
+  const [showCityDropdown, setShowCityDropdown] = useState(false);
   const [pincode, setPincode] = useState('');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
@@ -156,14 +163,19 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
   const [bulkSections, setBulkSections] = useState('A, B, C');
   const [bulkIntake, setBulkIntake] = useState('40');
   const [bulkMedium, setBulkMedium] = useState('English');
-  const [bulkTuition, setBulkTuition] = useState('65000');
-  const [bulkAdmission, setBulkAdmission] = useState('15000');
-  const [bulkTransport, setBulkTransport] = useState('18000');
-  const [bulkLibrary, setBulkLibrary] = useState('4000');
+  const [bulkTuition, setBulkTuition] = useState('');
+  const [bulkAdmission, setBulkAdmission] = useState('');
+  const [bulkTransport, setBulkTransport] = useState('');
+  const [bulkLibrary, setBulkLibrary] = useState('');
+  const [bulkFeeError, setBulkFeeError] = useState<string | null>(null);
   const [gradeConfigs, setGradeConfigs] = useState<any[]>([]);
   const [workingDays, setWorkingDays] = useState<'MON_FRI' | 'MON_SAT'>('MON_SAT');
-  const [term1Dates, setTerm1Dates] = useState('Jun 2026 - Oct 2026');
-  const [term2Dates, setTerm2Dates] = useState('Nov 2026 - Mar 2027');
+  const [termStructure, setTermStructure] = useState<'2_TERMS' | '3_TERMS'>('2_TERMS');
+  const [terms, setTerms] = useState<AcademicTermInput[]>([
+    { label: 'Term 1', startDate: '2026-06-01', endDate: '2026-10-15' },
+    { label: 'Term 2', startDate: '2026-11-01', endDate: '2027-03-31' },
+    { label: 'Term 3', startDate: '', endDate: '' }
+  ]);
   const [bellSchedule, setBellSchedule] = useState<Array<{ id: string; period: string; time: string }>>(DEFAULT_BELL_SCHEDULE);
 
   // Step 3: Operational Policies & Branch Admin Provisioning
@@ -190,7 +202,11 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
     setCode('');
     setInstitutionType('SCHOOL');
     setCity('');
-    setStateName('Karnataka');
+    setStateName('');
+    setStateSearch('');
+    setShowStateDropdown(false);
+    setCitySearch('');
+    setShowCityDropdown(false);
     setPincode('');
     setAddress('');
     setPhone('');
@@ -207,10 +223,19 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
     setBoardLicences({});
     setSelectedGrades(['Grade 1', 'Grade 2', 'Grade 3']);
     setCustomGradeInput('');
+    setBulkTuition('');
+    setBulkAdmission('');
+    setBulkTransport('');
+    setBulkLibrary('');
+    setBulkFeeError(null);
     setGradeConfigs([]);
     setWorkingDays('MON_SAT');
-    setTerm1Dates('Jun 2026 - Oct 2026');
-    setTerm2Dates('Nov 2026 - Mar 2027');
+    setTermStructure('2_TERMS');
+    setTerms([
+      { label: 'Term 1', startDate: '2026-06-01', endDate: '2026-10-15' },
+      { label: 'Term 2', startDate: '2026-11-01', endDate: '2027-03-31' },
+      { label: 'Term 3', startDate: '', endDate: '' }
+    ]);
     setBellSchedule(DEFAULT_BELL_SCHEDULE);
     setReceiptPrefix('');
     setLateFeeRule('50/day after 10th of due month');
@@ -237,10 +262,23 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
     setCode(cleaned);
   };
 
+  const eligibleByBoard = useMemo(
+    () => getEligibleGradesForBoards(selectedBoards, institutionType),
+    [selectedBoards, institutionType]
+  );
+
   const toggleBoard = (boardCode: string) => {
-    setSelectedBoards((prev) =>
-      prev.includes(boardCode) ? prev.filter((b) => b !== boardCode) : [...prev, boardCode]
-    );
+    setSelectedBoards((prev) => {
+      const next = prev.includes(boardCode) ? prev.filter((b) => b !== boardCode) : [...prev, boardCode];
+      const nextEligible = getEligibleGradesForBoards(next, institutionType);
+      const allowedSet = new Set([
+        ...nextEligible.schoolGrades,
+        ...nextEligible.puProgrammes,
+        ...nextEligible.degreeProgrammes
+      ]);
+      setSelectedGrades((currGrades) => currGrades.filter((g) => allowedSet.has(g) || !PRESET_SCHOOL_GRADES.includes(g)));
+      return next;
+    });
   };
 
   const toggleGrade = (gradeName: string) => {
@@ -299,10 +337,10 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
           sections: bulkSections.split(',').map((s) => s.trim()).filter(Boolean),
           maxIntake: Number(bulkIntake) || 40,
           medium: bulkMedium || 'English',
-          tuitionFee: Number(bulkTuition) || 65000,
-          admissionFee: Number(bulkAdmission) || 15000,
-          transportFee: Number(bulkTransport) || 18000,
-          libraryFee: Number(bulkLibrary) || 4000
+          tuitionFee: bulkTuition !== '' ? Number(bulkTuition) : '',
+          admissionFee: bulkAdmission !== '' ? Number(bulkAdmission) : '',
+          transportFee: bulkTransport !== '' ? Number(bulkTransport) : '',
+          libraryFee: bulkLibrary !== '' ? Number(bulkLibrary) : ''
         };
       });
     });
@@ -377,12 +415,13 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
       let branchId = createdBranchId;
       if (!branchId) {
         const res = await api.createBranch(payload);
-        if (!res?.success || !res?.branch) {
+        const newBranchId = res?.branch?.id || res?.id;
+        if (!res?.success || !newBranchId) {
           setErrorMsg(res?.message || 'Failed to create branch.');
           setSubmitting(false);
           return;
         }
-        branchId = res.branch.id;
+        branchId = newBranchId;
         setCreatedBranchId(branchId);
       } else {
         const res = await api.updateBranch(branchId, {
@@ -391,7 +430,9 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
             boards: boardsPayload,
             selectedGrades,
             workingDays,
-            termDates: { term1: term1Dates, term2: term2Dates, sessionStartDate, sessionEndDate },
+            termStructure,
+            terms: terms.slice(0, termStructure === '3_TERMS' ? 3 : 2),
+            termDates: { sessionStartDate, sessionEndDate },
             bellSchedule,
             gradeConfigs
           }
@@ -428,17 +469,26 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
         setErrorMsg(`Sections cannot be empty for ${gc.gradeName}.`);
         return;
       }
-      if (!gc.maxIntake || Number(gc.maxIntake) <= 0) {
-        setErrorMsg(`Max Intake must be greater than 0 for ${gc.gradeName}.`);
+      if (!gc.maxIntake || !Number.isInteger(Number(gc.maxIntake)) || Number(gc.maxIntake) < 1 || Number(gc.maxIntake) > 500) {
+        setErrorMsg(`Max Intake for ${gc.gradeName} must be a whole number between 1 and 500.`);
         return;
       }
       if (!String(gc.medium || '').trim()) {
         setErrorMsg(`Medium of instruction is required for ${gc.gradeName}.`);
         return;
       }
+      if (gc.tuitionFee === '' || gc.tuitionFee === undefined || Number.isNaN(Number(gc.tuitionFee)) || Number(gc.tuitionFee) <= 0) {
+        setErrorMsg(`Tuition Fee (₹) for ${gc.gradeName} is required and must be greater than 0.`);
+        return;
+      }
+      if (gc.admissionFee === '' || gc.admissionFee === undefined || Number.isNaN(Number(gc.admissionFee)) || Number(gc.admissionFee) < 0) {
+        setErrorMsg(`Admission Fee (₹) for ${gc.gradeName} must be 0 or greater.`);
+        return;
+      }
     }
-    if (!term1Dates.trim() || !term2Dates.trim()) {
-      setErrorMsg('Term 1 and Term 2 dates are required.');
+    const termErr = validateAcademicTerms(termStructure, terms);
+    if (termErr) {
+      setErrorMsg(termErr);
       return;
     }
     if (bellSchedule.some((b) => !b.period.trim() || !b.time.trim())) {
@@ -462,7 +512,9 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
           boards: boardsPayload,
           selectedGrades,
           workingDays,
-          termDates: { term1: term1Dates.trim(), term2: term2Dates.trim(), sessionStartDate, sessionEndDate },
+          termStructure,
+          terms: terms.slice(0, termStructure === '3_TERMS' ? 3 : 2),
+          termDates: { sessionStartDate, sessionEndDate },
           bellSchedule,
           gradeConfigs
         }
@@ -504,8 +556,8 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
         setErrorMsg('Branch Admin 10-Digit Phone must be exactly 10 digits.');
         return;
       }
-      if (!adminPassword || adminPassword.length < 6) {
-        setErrorMsg('Temporary Password must be at least 6 characters.');
+      if (!adminPassword || adminPassword.length < 8) {
+        setErrorMsg('Password must be at least 8 characters long.');
         return;
       }
       if (adminPassword !== adminConfirmPassword) {
@@ -533,18 +585,29 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
         return;
       }
 
+      const savedBranch = res.branch;
+      const verifiedBranchId = savedBranch?.id || createdBranchId;
+
       if (hasAnyAdminField) {
-        await api.provisionStaff({
-          fullName: adminFullName.trim(),
-          email: adminEmail.trim().toLowerCase(),
-          phone: adminPhone.replace(/\D/g, ''),
-          password: adminPassword,
-          role: 'ADMIN',
-          branchId: createdBranchId
-        });
+        const staffRes = await api.provisionStaff(
+          {
+            fullName: adminFullName.trim(),
+            email: adminEmail.trim().toLowerCase(),
+            phone: adminPhone.replace(/\D/g, ''),
+            password: adminPassword,
+            role: 'ADMIN',
+            branchId: verifiedBranchId
+          },
+          { branchId: verifiedBranchId }
+        );
+        if (!staffRes?.success) {
+          setErrorMsg(staffRes?.message || 'Branch saved, but failed to provision Branch Admin.');
+          setSubmitting(false);
+          return;
+        }
       }
 
-      const finalBranch = res.branch;
+      const finalBranch = savedBranch;
       resetForm();
       setSubmitting(false);
       onCreated(finalBranch);
@@ -560,9 +623,16 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
         <View style={styles.card}>
           {/* Header */}
           <View style={styles.header}>
-            <View style={{ flex: 1 }}>
-              <Text style={styles.eyebrow}>STEP {step} OF 3 • MANDATORY BRANCH SETUP WIZARD</Text>
-              <Text style={styles.title}>Create New Branch</Text>
+            <View style={{ flex: 1, gap: 4 }}>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                <Text style={styles.eyebrow}>STEP {step} OF 3 • MANDATORY BRANCH SETUP WIZARD</Text>
+                <View style={{ backgroundColor: isFirstBranch ? '#DBEAFE' : '#F1F5F9', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
+                  <Text style={{ fontSize: 10.5, fontWeight: '800', color: isFirstBranch ? '#1D4ED8' : '#334155' }}>
+                    {isFirstBranch ? 'Creating Main Branch (Primary Campus)' : 'Creating Sub Branch'}
+                  </Text>
+                </View>
+              </View>
+              <Text style={styles.title}>Create Branch</Text>
             </View>
             <Pressable onPress={handleClose} style={styles.closeBtn} accessibilityLabel="Close modal">
               <Text style={styles.closeBtnText}>✕</Text>
@@ -660,13 +730,95 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
                   <Text style={styles.sectionTitle}>Location & Contact Details</Text>
                   <View style={styles.row3}>
                     <View style={styles.col}>
-                      <Text style={styles.label}>City <Text style={styles.req}>*</Text></Text>
-                      <KarnatakaCityPicker value={city} onChange={setCity} />
+                      <Text style={styles.label}>State / UT <Text style={styles.req}>*</Text></Text>
+                      <TouchableOpacity
+                        style={[styles.input, { justifyContent: 'center' }]}
+                        onPress={() => {
+                          setShowStateDropdown((v) => !v);
+                          setShowCityDropdown(false);
+                        }}
+                      >
+                        <Text style={{ fontSize: 13.5, color: stateName ? '#0F172A' : '#94A3B8' }}>
+                          {stateName || 'Select State / UT...'}
+                        </Text>
+                      </TouchableOpacity>
+                      {showStateDropdown && (
+                        <View style={styles.dropdownPanel}>
+                          <TextInput
+                            style={[styles.input, webInputReset, { marginBottom: 6 }]}
+                            placeholder="Search State or UT..."
+                            placeholderTextColor="#94A3B8"
+                            value={stateSearch}
+                            onChangeText={setStateSearch}
+                          />
+                          <ScrollView style={{ maxHeight: 160 }} nestedScrollEnabled>
+                            {INDIA_STATES_AND_UTS.filter((s) =>
+                              s.name.toLowerCase().includes(stateSearch.trim().toLowerCase())
+                            ).map((st) => (
+                              <TouchableOpacity
+                                key={st.name}
+                                style={styles.dropdownItem}
+                                onPress={() => {
+                                  setStateName(st.name);
+                                  setCity('');
+                                  setCitySearch('');
+                                  setShowStateDropdown(false);
+                                }}
+                              >
+                                <Text style={styles.dropdownItemText}>
+                                  {st.name} {st.type === 'UT' ? '(UT)' : ''}
+                                </Text>
+                              </TouchableOpacity>
+                            ))}
+                          </ScrollView>
+                        </View>
+                      )}
                     </View>
+
                     <View style={styles.col}>
-                      <Text style={styles.label}>State <Text style={styles.req}>*</Text></Text>
-                      <TextInput style={[styles.input, webInputReset]} placeholder="e.g., Karnataka" placeholderTextColor="#94A3B8" value={stateName} onChangeText={setStateName} />
+                      <Text style={styles.label}>City <Text style={styles.req}>*</Text></Text>
+                      <TouchableOpacity
+                        disabled={!stateName}
+                        style={[styles.input, { justifyContent: 'center', opacity: stateName ? 1 : 0.6 }]}
+                        onPress={() => {
+                          if (!stateName) return;
+                          setShowCityDropdown((v) => !v);
+                          setShowStateDropdown(false);
+                        }}
+                      >
+                        <Text style={{ fontSize: 13.5, color: city ? '#0F172A' : '#94A3B8' }}>
+                          {!stateName ? 'Select a state first' : city || 'Select City...'}
+                        </Text>
+                      </TouchableOpacity>
+                      {showCityDropdown && stateName && (
+                        <View style={styles.dropdownPanel}>
+                          <TextInput
+                            style={[styles.input, webInputReset, { marginBottom: 6 }]}
+                            placeholder="Search city..."
+                            placeholderTextColor="#94A3B8"
+                            value={citySearch}
+                            onChangeText={setCitySearch}
+                          />
+                          <ScrollView style={{ maxHeight: 160 }} nestedScrollEnabled>
+                            {getCitiesForState(stateName)
+                              .filter((c) => c.toLowerCase().includes(citySearch.trim().toLowerCase()))
+                              .map((cName) => (
+                                <TouchableOpacity
+                                  key={cName}
+                                  style={styles.dropdownItem}
+                                  onPress={() => {
+                                    setCity(cName === 'Other' ? '' : cName);
+                                    setShowCityDropdown(false);
+                                  }}
+                                >
+                                  <Text style={styles.dropdownItemText}>{cName}</Text>
+                                </TouchableOpacity>
+                              ))}
+                          </ScrollView>
+                        </View>
+                      )}
                     </View>
+
                     <View style={styles.col}>
                       <Text style={styles.label}>Pincode (6 digits) <Text style={styles.req}>*</Text></Text>
                       <TextInput style={[styles.input, webInputReset]} placeholder="e.g., 560066" placeholderTextColor="#94A3B8" value={pincode} onChangeText={(v) => setPincode(v.replace(/\D/g, '').slice(0, 6))} keyboardType="numeric" maxLength={6} />
@@ -854,34 +1006,44 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
                 <View style={styles.sectionBox}>
                   <Text style={styles.sectionTitle}>Select Classes, Grades & College Programmes <Text style={styles.req}>*</Text></Text>
 
-                  {(institutionType === 'SCHOOL' || institutionType === 'MULTI_LEVEL') && (
+                  {selectedBoards.length === 0 ? (
+                    <Text style={{ fontSize: 12.5, color: '#64748B', fontStyle: 'italic' }}>
+                      Select at least one board above to view eligible classes/grades.
+                    </Text>
+                  ) : null}
+
+                  {(institutionType === 'SCHOOL' || institutionType === 'MULTI_LEVEL') && eligibleByBoard.schoolGrades.length > 0 && (
                     <>
                       <View style={styles.chipRow}>
+                        {eligibleByBoard.schoolGrades.includes('Nursery') && (
+                          <TouchableOpacity
+                            style={styles.quickBtn}
+                            onPress={() =>
+                              setSelectedGrades((prev) =>
+                                Array.from(new Set([...prev, ...eligibleByBoard.schoolGrades.filter((g) => g !== 'Grade 11' && g !== 'Grade 12')]))
+                              )
+                            }
+                          >
+                            <Text style={styles.quickBtnText}>Quick: Nursery – Grade 10</Text>
+                          </TouchableOpacity>
+                        )}
+                        {eligibleByBoard.schoolGrades.includes('Grade 12') && (
+                          <TouchableOpacity
+                            style={styles.quickBtn}
+                            onPress={() =>
+                              setSelectedGrades((prev) =>
+                                Array.from(new Set([...prev, ...eligibleByBoard.schoolGrades]))
+                              )
+                            }
+                          >
+                            <Text style={styles.quickBtnText}>Quick: All Eligible Grades</Text>
+                          </TouchableOpacity>
+                        )}
                         <TouchableOpacity
                           style={styles.quickBtn}
                           onPress={() =>
                             setSelectedGrades((prev) =>
-                              Array.from(new Set([...prev.filter((g) => !PRESET_SCHOOL_GRADES.includes(g)), ...PRESET_SCHOOL_GRADES.slice(0, 13)]))
-                            )
-                          }
-                        >
-                          <Text style={styles.quickBtnText}>Quick: Nursery – Grade 10</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.quickBtn}
-                          onPress={() =>
-                            setSelectedGrades((prev) =>
-                              Array.from(new Set([...prev.filter((g) => !PRESET_SCHOOL_GRADES.includes(g)), ...PRESET_SCHOOL_GRADES]))
-                            )
-                          }
-                        >
-                          <Text style={styles.quickBtnText}>Quick: Nursery – Grade 12</Text>
-                        </TouchableOpacity>
-                        <TouchableOpacity
-                          style={styles.quickBtn}
-                          onPress={() =>
-                            setSelectedGrades((prev) =>
-                              Array.from(new Set([...prev.filter((g) => !PRESET_SCHOOL_GRADES.includes(g)), ...PRESET_SCHOOL_GRADES.slice(3, 13)]))
+                              Array.from(new Set([...prev, ...eligibleByBoard.schoolGrades.filter((g) => !['Nursery', 'LKG', 'UKG', 'Grade 11', 'Grade 12'].includes(g))]))
                             )
                           }
                         >
@@ -889,9 +1051,9 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
                         </TouchableOpacity>
                       </View>
 
-                      <Text style={styles.subLabel}>School Grades</Text>
+                      <Text style={styles.subLabel}>School Grades (Filtered by Selected Boards)</Text>
                       <View style={styles.chipRow}>
-                        {PRESET_SCHOOL_GRADES.map((g) => {
+                        {eligibleByBoard.schoolGrades.map((g) => {
                           const active = selectedGrades.includes(g);
                           return (
                             <Pressable key={g} onPress={() => toggleGrade(g)} style={[styles.pillChip, active && styles.pillChipActive]}>
@@ -963,35 +1125,96 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
                 <View style={styles.sectionBox}>
                   <Text style={styles.sectionTitle}>Grade-by-Grade Sections, Capacity & Fee Structure</Text>
                   <View style={styles.row3}>
-                    <TextInput style={[styles.input, { flex: 1 }]} value={bulkSections} onChangeText={setBulkSections} placeholder="Sections (A, B, C)" placeholderTextColor="#94A3B8" />
-                    <TextInput style={[styles.input, { flex: 1 }]} value={bulkIntake} onChangeText={setBulkIntake} placeholder="Max Intake" placeholderTextColor="#94A3B8" keyboardType="numeric" />
-                    <TextInput style={[styles.input, { flex: 1 }]} value={bulkMedium} onChangeText={setBulkMedium} placeholder="Medium" placeholderTextColor="#94A3B8" />
+                    <View style={styles.col}>
+                      <Text style={styles.label}>Sections *</Text>
+                      <TextInput style={[styles.input, webInputReset]} value={bulkSections} onChangeText={setBulkSections} placeholder="e.g. A, B, C" placeholderTextColor="#94A3B8" />
+                    </View>
+                    <View style={styles.col}>
+                      <Text style={styles.label}>Max Intake *</Text>
+                      <TextInput style={[styles.input, webInputReset]} value={bulkIntake} onChangeText={(v) => setBulkIntake(v.replace(/\D/g, ''))} placeholder="e.g. 40" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    </View>
+                    <View style={styles.col}>
+                      <Text style={styles.label}>Medium *</Text>
+                      <TextInput style={[styles.input, webInputReset]} value={bulkMedium} onChangeText={setBulkMedium} placeholder="e.g. English" placeholderTextColor="#94A3B8" />
+                    </View>
                   </View>
                   <View style={styles.row3}>
-                    <TextInput style={[styles.input, { flex: 1 }]} value={bulkTuition} onChangeText={setBulkTuition} placeholder="Tuition ₹" placeholderTextColor="#94A3B8" keyboardType="numeric" />
-                    <TextInput style={[styles.input, { flex: 1 }]} value={bulkAdmission} onChangeText={setBulkAdmission} placeholder="Admission ₹" placeholderTextColor="#94A3B8" keyboardType="numeric" />
-                    <TextInput style={[styles.input, { flex: 1 }]} value={bulkTransport} onChangeText={setBulkTransport} placeholder="Transport ₹" placeholderTextColor="#94A3B8" keyboardType="numeric" />
-                    <TextInput style={[styles.input, { flex: 1 }]} value={bulkLibrary} onChangeText={setBulkLibrary} placeholder="Library ₹" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    <View style={styles.col}>
+                      <Text style={styles.label}>Tuition Fee (₹) *</Text>
+                      <TextInput style={[styles.input, webInputReset]} value={bulkTuition} onChangeText={(v) => setBulkTuition(v.replace(/\D/g, ''))} placeholder="e.g. 45000" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    </View>
+                    <View style={styles.col}>
+                      <Text style={styles.label}>Admission Fee (₹) *</Text>
+                      <TextInput style={[styles.input, webInputReset]} value={bulkAdmission} onChangeText={(v) => setBulkAdmission(v.replace(/\D/g, ''))} placeholder="e.g. 10000" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    </View>
+                    <View style={styles.col}>
+                      <Text style={styles.label}>Transport Fee (₹)</Text>
+                      <TextInput style={[styles.input, webInputReset]} value={bulkTransport} onChangeText={(v) => setBulkTransport(v.replace(/\D/g, ''))} placeholder="Optional (e.g. 12000)" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    </View>
+                    <View style={styles.col}>
+                      <Text style={styles.label}>Library Fee (₹)</Text>
+                      <TextInput style={[styles.input, webInputReset]} value={bulkLibrary} onChangeText={(v) => setBulkLibrary(v.replace(/\D/g, ''))} placeholder="Optional (e.g. 2500)" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                    </View>
                   </View>
+                  {bulkFeeError ? <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>⚠️ {bulkFeeError}</Text> : null}
                   <TouchableOpacity
                     style={[styles.primaryBtn, { alignSelf: 'flex-start' }]}
-                    onPress={() =>
+                    onPress={() => {
+                      setBulkFeeError(null);
+                      const secs = bulkSections.split(',').map((s) => s.trim()).filter(Boolean);
+                      const intakeNum = Number(bulkIntake);
+                      const tFee = bulkTuition.trim() === '' ? NaN : Number(bulkTuition);
+                      const aFee = bulkAdmission.trim() === '' ? NaN : Number(bulkAdmission);
+                      const trFee = bulkTransport.trim() === '' ? 0 : Number(bulkTransport);
+                      const lFee = bulkLibrary.trim() === '' ? 0 : Number(bulkLibrary);
+                      if (secs.length === 0) {
+                        setBulkFeeError('Sections cannot be empty.');
+                        return;
+                      }
+                      if (!Number.isInteger(intakeNum) || intakeNum < 1 || intakeNum > 500) {
+                        setBulkFeeError('Max Intake must be a whole number between 1 and 500.');
+                        return;
+                      }
+                      if (!bulkMedium.trim()) {
+                        setBulkFeeError('Medium of instruction is required.');
+                        return;
+                      }
+                      if (Number.isNaN(tFee) || tFee <= 0) {
+                        setBulkFeeError('Tuition Fee (₹) is required and must be greater than 0.');
+                        return;
+                      }
+                      if (Number.isNaN(aFee) || aFee < 0) {
+                        setBulkFeeError('Admission Fee (₹) is required and must be 0 or greater.');
+                        return;
+                      }
+                      if (Number.isNaN(trFee) || trFee < 0 || Number.isNaN(lFee) || lFee < 0) {
+                        setBulkFeeError('Transport and Library fees must be non-negative numbers.');
+                        return;
+                      }
                       setGradeConfigs((prev) =>
                         prev.map((gc) => ({
                           ...gc,
-                          sections: bulkSections.split(',').map((s) => s.trim()).filter(Boolean),
-                          maxIntake: Number(bulkIntake) || 40,
-                          medium: bulkMedium || 'English',
-                          tuitionFee: Number(bulkTuition) || 0,
-                          admissionFee: Number(bulkAdmission) || 0,
-                          transportFee: Number(bulkTransport) || 0,
-                          libraryFee: Number(bulkLibrary) || 0
+                          sections: secs,
+                          maxIntake: intakeNum,
+                          medium: bulkMedium.trim(),
+                          tuitionFee: tFee,
+                          admissionFee: aFee,
+                          transportFee: trFee,
+                          libraryFee: lFee
                         }))
-                      )
-                    }
+                      );
+                    }}
                   >
                     <Text style={styles.primaryBtnText}>Apply Defaults to All Selected Grades ({gradeConfigs.length})</Text>
                   </TouchableOpacity>
+
+                  <View style={[styles.gradeRow, { backgroundColor: '#F1F5F9', paddingVertical: 6, paddingHorizontal: 8, borderRadius: 6 }]}>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', minWidth: 110 }}>Grade / Class</Text>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 85 }}>Sections *</Text>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 65 }}>Intake *</Text>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 85 }}>Tuition ₹ *</Text>
+                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 80 }}>Adm ₹ *</Text>
+                  </View>
 
                   {gradeConfigs.map((gc, idx) => (
                     <View key={gc.gradeName} style={styles.gradeRow}>
@@ -1004,37 +1227,37 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
                             prev.map((r, i) => (i === idx ? { ...r, sections: v.split(',').map((s) => s.trim()).filter(Boolean) } : r))
                           )
                         }
-                        placeholder="Sections"
+                        placeholder="A, B, C"
                         placeholderTextColor="#94A3B8"
                       />
                       <TextInput
                         style={[styles.input, { width: 65 }]}
-                        value={String(gc.maxIntake)}
+                        value={gc.maxIntake === '' || gc.maxIntake === undefined ? '' : String(gc.maxIntake)}
                         onChangeText={(v) =>
-                          setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, maxIntake: Number(v.replace(/\D/g, '')) || 0 } : r)))
+                          setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, maxIntake: v === '' ? '' : Number(v.replace(/\D/g, '')) } : r)))
                         }
                         keyboardType="numeric"
-                        placeholder="Intake"
+                        placeholder="40"
                         placeholderTextColor="#94A3B8"
                       />
                       <TextInput
                         style={[styles.input, { width: 85 }]}
-                        value={String(gc.tuitionFee)}
+                        value={gc.tuitionFee === '' || gc.tuitionFee === undefined ? '' : String(gc.tuitionFee)}
                         onChangeText={(v) =>
-                          setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, tuitionFee: Number(v.replace(/\D/g, '')) || 0 } : r)))
+                          setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, tuitionFee: v === '' ? '' : Number(v.replace(/\D/g, '')) } : r)))
                         }
                         keyboardType="numeric"
-                        placeholder="Tuition"
+                        placeholder="e.g. 45000"
                         placeholderTextColor="#94A3B8"
                       />
                       <TextInput
                         style={[styles.input, { width: 80 }]}
-                        value={String(gc.admissionFee)}
+                        value={gc.admissionFee === '' || gc.admissionFee === undefined ? '' : String(gc.admissionFee)}
                         onChangeText={(v) =>
-                          setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, admissionFee: Number(v.replace(/\D/g, '')) || 0 } : r)))
+                          setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, admissionFee: v === '' ? '' : Number(v.replace(/\D/g, '')) } : r)))
                         }
                         keyboardType="numeric"
-                        placeholder="Adm ₹"
+                        placeholder="e.g. 10000"
                         placeholderTextColor="#94A3B8"
                       />
                     </View>
@@ -1052,16 +1275,51 @@ export function SuperAdminWizardModal({ visible, onClose, onCreated }: Props) {
                       </Pressable>
                     ))}
                   </View>
-                  <View style={styles.row2}>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Term 1 Dates *</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={term1Dates} onChangeText={setTerm1Dates} placeholder="Jun 2026 - Oct 2026" placeholderTextColor="#94A3B8" />
-                    </View>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Term 2 Dates *</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={term2Dates} onChangeText={setTerm2Dates} placeholder="Nov 2026 - Mar 2027" placeholderTextColor="#94A3B8" />
-                    </View>
+
+                  <Text style={styles.label}>Academic Term Structure *</Text>
+                  <View style={styles.chipRow}>
+                    {([
+                      { key: '2_TERMS', label: '2 Terms' },
+                      { key: '3_TERMS', label: '3 Terms' }
+                    ] as const).map((opt) => (
+                      <Pressable
+                        key={opt.key}
+                        onPress={() => setTermStructure(opt.key)}
+                        style={[styles.pillChip, termStructure === opt.key && styles.pillChipActive]}
+                      >
+                        <Text style={[styles.pillChipText, termStructure === opt.key && styles.pillChipTextActive]}>{opt.label}</Text>
+                      </Pressable>
+                    ))}
                   </View>
+
+                  {terms.slice(0, termStructure === '3_TERMS' ? 3 : 2).map((t, idx) => (
+                    <View key={t.label} style={styles.row2}>
+                      <View style={styles.col}>
+                        <Text style={styles.label}>{t.label} Start Date * (YYYY-MM-DD)</Text>
+                        <TextInput
+                          style={[styles.input, webInputReset]}
+                          value={t.startDate}
+                          onChangeText={(v) =>
+                            setTerms((prev) => prev.map((item, i) => (i === idx ? { ...item, startDate: v } : item)))
+                          }
+                          placeholder="YYYY-MM-DD"
+                          placeholderTextColor="#94A3B8"
+                        />
+                      </View>
+                      <View style={styles.col}>
+                        <Text style={styles.label}>{t.label} End Date * (YYYY-MM-DD)</Text>
+                        <TextInput
+                          style={[styles.input, webInputReset]}
+                          value={t.endDate}
+                          onChangeText={(v) =>
+                            setTerms((prev) => prev.map((item, i) => (i === idx ? { ...item, endDate: v } : item)))
+                          }
+                          placeholder="YYYY-MM-DD"
+                          placeholderTextColor="#94A3B8"
+                        />
+                      </View>
+                    </View>
+                  ))}
 
                   <Text style={styles.subLabel}>Bell Schedule / Period Timings (IST)</Text>
                   {bellSchedule.map((b) => (
@@ -1297,7 +1555,9 @@ const styles = StyleSheet.create({
   licenceRow: { backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10, gap: 5 },
   calendarBtn: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 8, backgroundColor: '#F8FAFC' },
   dropdownBox: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, backgroundColor: '#FFFFFF', marginTop: 4, maxHeight: 160 },
+  dropdownPanel: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, backgroundColor: '#FFFFFF', marginTop: 4, padding: 8 },
   dropdownItem: { paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
+  dropdownItemText: { fontSize: 13, color: '#0F172A', fontWeight: '600' },
   dropdownItemActive: { backgroundColor: '#EFF6FF' },
   gradeRow: { flexDirection: 'row', flexWrap: 'wrap', alignItems: 'center', gap: 8, paddingVertical: 6, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
   removeBtn: { width: 32, height: 32, borderRadius: 8, borderWidth: 1, borderColor: '#FECACA', backgroundColor: '#FEF2F2', justifyContent: 'center', alignItems: 'center' },

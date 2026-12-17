@@ -15,6 +15,7 @@ import api, { notifyBranchResourceChanged, subscribeBranchResourceChanged } from
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { PasswordInput } from './PasswordInput';
 import { GateWorkspace } from './GateWorkspace';
+import { CatalogueOfferingsPanel } from './CatalogueOfferingsPanel';
 
 interface BranchAdminModulesProps {
   tab: 'students' | 'teachers' | 'academic' | 'timetable' | 'gate' | 'reports' | 'users' | 'settings';
@@ -1486,6 +1487,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
               <Text style={s.primaryBtnText}>Save Academic Setup & Calendar</Text>
             </TouchableOpacity>
           </View>
+          <CatalogueOfferingsPanel branchId={branchId} />
         </View>
       </View>
     );

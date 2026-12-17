@@ -484,8 +484,15 @@ router.post('/submit', authMiddleware, async (req, res) => {
       return res.status(400).json({ success: false, message: 'Step 2 (Programme & Class) is incomplete.' });
     }
 
-    if (application.institutionType === 'SCHOOL' && !application.board) {
+    if (application.institutionType === 'SCHOOL' && !application.board && !application.boardOrUniversity) {
       return res.status(400).json({ success: false, message: 'Step 3 (Board Selection) is incomplete.' });
+    }
+
+    if (
+      ['PRIMARY', 'SECONDARY'].includes(String(application.programmeCode || '').toUpperCase()) &&
+      !application.secondLanguage
+    ) {
+      return res.status(400).json({ success: false, message: 'Step 4 (Curriculum & Subjects): Second Language is required.' });
     }
 
     const sd = application.studentDetails || {};
@@ -508,6 +515,7 @@ router.post('/submit', authMiddleware, async (req, res) => {
       where: { id: application.id },
       data: {
         status: 'SUBMITTED',
+        isDraft: false,
         submittedAt: new Date(),
         currentStep: 8
       },
@@ -859,18 +867,39 @@ async function saveWizardStepHandler(req, res) {
       where: { id: application.id },
       data: {
         currentStep: nextStep,
+        draftStep: nextStep,
+        isDraft: true,
         ...(payload.branchId !== undefined ? { branchId: payload.branchId || null } : {}),
+        ...(payload.preferredBranchId !== undefined ? { preferredBranchId: payload.preferredBranchId || null } : {}),
         ...(payload.academicYear !== undefined ? { academicYear: String(payload.academicYear) } : {}),
         ...(payload.institutionType !== undefined ? { institutionType: payload.institutionType } : {}),
+        ...(payload.admissionType !== undefined ? { admissionType: payload.admissionType } : {}),
+        ...(payload.stateUt !== undefined ? { stateUt: payload.stateUt } : {}),
+        ...(payload.regionalLanguage !== undefined ? { regionalLanguage: payload.regionalLanguage } : {}),
+        ...(payload.programmeCode !== undefined ? { programmeCode: payload.programmeCode } : {}),
+        ...(payload.boardOrUniversity !== undefined ? { boardOrUniversity: payload.boardOrUniversity } : {}),
         ...(payload.classOrCourse !== undefined ? { classOrCourse: payload.classOrCourse } : {}),
         ...(payload.course !== undefined ? { course: payload.course } : {}),
         ...(payload.board !== undefined ? { board: payload.board } : {}),
         ...(payload.specializationOrStream !== undefined ? { specializationOrStream: payload.specializationOrStream } : {}),
+        ...(payload.streamOrSpecialization !== undefined ? { streamOrSpecialization: payload.streamOrSpecialization } : {}),
+        ...(payload.subjectCombination !== undefined ? { subjectCombination: payload.subjectCombination } : {}),
+        ...(payload.coreSubjectsJson !== undefined ? { coreSubjectsJson: payload.coreSubjectsJson } : {}),
+        ...(payload.secondLanguage !== undefined ? { secondLanguage: payload.secondLanguage } : {}),
+        ...(payload.additionalSubject !== undefined ? { additionalSubject: payload.additionalSubject } : {}),
+        ...(payload.customSubjectText !== undefined ? { customSubjectText: payload.customSubjectText } : {}),
+        ...(payload.mediumOfInstruction !== undefined ? { mediumOfInstruction: payload.mediumOfInstruction } : {}),
         ...(payload.mode !== undefined ? { mode: payload.mode } : {}),
         ...(payload.attendanceMode !== undefined ? { attendanceMode: payload.attendanceMode } : {}),
         ...(aadhaar ? { aadhaarNumber: aadhaar } : {}),
         ...(payload.previousTechRegNo !== undefined ? { previousTechRegNo: payload.previousTechRegNo } : {}),
         ...(payload.publicExamRegNo !== undefined ? { publicExamRegNo: payload.publicExamRegNo } : {}),
+        ...(payload.previousInstitution !== undefined ? { previousInstitution: payload.previousInstitution } : {}),
+        ...(payload.previousBoardOrUniversity !== undefined ? { previousBoardOrUniversity: payload.previousBoardOrUniversity } : {}),
+        ...(payload.previousClassOrCourse !== undefined ? { previousClassOrCourse: payload.previousClassOrCourse } : {}),
+        ...(payload.previousAcademicYear !== undefined ? { previousAcademicYear: payload.previousAcademicYear } : {}),
+        ...(payload.lateralEntryDetailsJson !== undefined ? { lateralEntryDetailsJson: payload.lateralEntryDetailsJson } : {}),
+        ...(payload.specialEducationalSupport !== undefined ? { specialEducationalSupport: payload.specialEducationalSupport } : {}),
         ...(payload.hostelRequired !== undefined ? { hostelRequired: Boolean(payload.hostelRequired) } : {}),
         ...(payload.transportRequired !== undefined ? { transportRequired: Boolean(payload.transportRequired) } : {}),
         ...(payload.competitiveExams !== undefined ? { competitiveExams: payload.competitiveExams } : {}),
@@ -892,5 +921,6 @@ async function saveWizardStepHandler(req, res) {
 
 router.put('/:id/save-step', authMiddleware, saveWizardStepHandler);
 router.post('/draft', authMiddleware, saveWizardStepHandler);
+router.put('/draft/:id', authMiddleware, saveWizardStepHandler);
 
 module.exports = router;
