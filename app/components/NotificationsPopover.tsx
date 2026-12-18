@@ -1,12 +1,13 @@
 import React from 'react';
 import { Modal, Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
+import {
+  markAllNotificationsRead,
+  markNotificationRead,
+  setNotificationsOpen
+} from '../store/slices/uiSlice';
 
 interface NotificationsPopoverProps {
-  visible: boolean;
-  notifications: any[];
-  onClose: () => void;
-  onMarkRead: (id: string) => void;
-  onMarkAllRead: () => void;
   onNavigateTab?: (tabKey: string) => void;
 }
 
@@ -17,31 +18,31 @@ function formatIst12Hour(iso?: string): string {
   const d = new Date(iso);
   if (Number.isNaN(d.getTime())) return '';
   try {
-    return d.toLocaleString('en-IN', {
-      timeZone: 'Asia/Kolkata',
-      day: '2-digit',
-      month: 'short',
-      hour: '2-digit',
-      minute: '2-digit',
-      hour12: true,
-    }) + ' IST';
+    return (
+      d.toLocaleString('en-IN', {
+        timeZone: 'Asia/Kolkata',
+        day: '2-digit',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+        hour12: true
+      }) + ' IST'
+    );
   } catch {
     return d.toLocaleString();
   }
 }
 
-export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
-  visible,
-  notifications,
-  onClose,
-  onMarkRead,
-  onMarkAllRead,
-  onNavigateTab,
-}) => {
-  const unreadCount = (notifications || []).filter((n) => !n.isRead).length;
+export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({ onNavigateTab }) => {
+  const dispatch = useAppDispatch();
+  const { items: notifications, unreadCount, isOpen: visible } = useAppSelector(
+    (s) => s.ui.notifications
+  );
+
+  const handleClose = () => dispatch(setNotificationsOpen(false));
 
   return (
-    <Modal visible={visible} transparent animationType="fade" onRequestClose={onClose}>
+    <Modal visible={visible} transparent animationType="fade" onRequestClose={handleClose}>
       <View style={styles.overlay}>
         <View style={styles.card}>
           <View style={styles.header}>
@@ -55,11 +56,14 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
             </View>
             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10 }}>
               {unreadCount > 0 ? (
-                <TouchableOpacity style={[styles.markAllBtn, webNoOutline]} onPress={onMarkAllRead}>
+                <TouchableOpacity
+                  style={[styles.markAllBtn, webNoOutline]}
+                  onPress={() => dispatch(markAllNotificationsRead())}
+                >
                   <Text style={styles.markAllText}>Mark all as read</Text>
                 </TouchableOpacity>
               ) : null}
-              <TouchableOpacity onPress={onClose} style={webNoOutline}>
+              <TouchableOpacity onPress={handleClose} style={webNoOutline}>
                 <Text style={styles.closeText}>✕</Text>
               </TouchableOpacity>
             </View>
@@ -78,37 +82,36 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
                   activeOpacity={0.85}
                   style={[styles.row, !n.isRead && styles.rowUnread, webNoOutline]}
                   onPress={() => {
-                    if (!n.isRead) onMarkRead(n.id);
+                    if (!n.isRead) dispatch(markNotificationRead(n.id));
                     if (n.targetTab && onNavigateTab) {
-                      onClose();
+                      handleClose();
                       onNavigateTab(n.targetTab);
                     }
                   }}
                 >
                   <View style={styles.iconCol}>
                     <Text style={{ fontSize: 16 }}>
-                      {n.category === 'FEE' ? '💳' : n.category === 'ATTENDANCE' ? '📅' : n.category === 'LEAVE' ? '🗓️' : '📢'}
+                      {n.category === 'FEE'
+                        ? '💳'
+                        : n.category === 'ATTENDANCE'
+                        ? '📅'
+                        : n.category === 'LEAVE'
+                        ? '🗓️'
+                        : '📢'}
                     </Text>
-                    {!n.isRead ? <View style={styles.dot} /> : null}
                   </View>
-                  <View style={{ flex: 1 }}>
-                    <Text style={styles.rowTitle}>{n.title}</Text>
-                    <Text style={styles.rowMsg}>{n.message}</Text>
+                  <View style={{ flex: 1, gap: 2 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
+                      <Text style={[styles.rowTitle, !n.isRead && { color: '#1E3A8A' }]} numberOfLines={1}>
+                        {n.title || 'Update'}
+                      </Text>
+                      {!n.isRead ? <View style={styles.dot} /> : null}
+                    </View>
+                    <Text style={styles.rowBody} numberOfLines={2}>
+                      {n.body}
+                    </Text>
                     <Text style={styles.rowTime}>{formatIst12Hour(n.createdAt)}</Text>
                   </View>
-                  {!n.isRead ? (
-                    <TouchableOpacity
-                      style={[styles.markReadBtn, webNoOutline]}
-                      onPress={(e) => {
-                        e.stopPropagation?.();
-                        onMarkRead(n.id);
-                      }}
-                    >
-                      <Text style={styles.markReadText}>Mark read</Text>
-                    </TouchableOpacity>
-                  ) : (
-                    <Text style={styles.readCheck}>✓ Read</Text>
-                  )}
                 </TouchableOpacity>
               ))
             )}
@@ -122,69 +125,72 @@ export const NotificationsPopover: React.FC<NotificationsPopoverProps> = ({
 const styles = StyleSheet.create({
   overlay: {
     flex: 1,
-    backgroundColor: 'rgba(15, 23, 42, 0.45)',
-    justifyContent: 'center',
-    alignItems: 'center',
-    padding: 16,
+    backgroundColor: 'rgba(15, 23, 42, 0.35)',
+    justifyContent: 'flex-start',
+    alignItems: 'flex-end',
+    paddingTop: 64,
+    paddingHorizontal: 16
   },
   card: {
     width: '100%',
-    maxWidth: 480,
-    maxHeight: '85vh' as any,
+    maxWidth: 420,
     backgroundColor: '#FFFFFF',
-    borderRadius: 16,
-    padding: 18,
+    borderRadius: 14,
     borderWidth: 1,
     borderColor: '#E2E8F0',
+    shadowColor: '#0F172A',
+    shadowOpacity: 0.16,
+    shadowRadius: 20,
+    shadowOffset: { width: 0, height: 10 },
+    overflow: 'hidden'
   },
   header: {
     flexDirection: 'row',
     justifyContent: 'space-between',
     alignItems: 'center',
-    paddingBottom: 12,
+    paddingHorizontal: 14,
+    paddingVertical: 12,
     borderBottomWidth: 1,
     borderBottomColor: '#E2E8F0',
+    backgroundColor: '#F8FAFC'
   },
-  title: { fontSize: 16, fontWeight: '800', color: '#1D4ED8' },
-  badge: { backgroundColor: '#DBEAFE', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 },
+  title: { fontSize: 14, fontWeight: '800', color: '#0F172A' },
+  badge: {
+    backgroundColor: '#DBEAFE',
+    borderRadius: 999,
+    paddingHorizontal: 8,
+    paddingVertical: 2
+  },
   badgeText: { fontSize: 11, fontWeight: '800', color: '#1D4ED8' },
   markAllBtn: {
-    paddingHorizontal: 10,
-    paddingVertical: 5,
-    borderRadius: 8,
-    backgroundColor: '#EFF6FF',
-    borderWidth: 1,
-    borderColor: '#BFDBFE',
-  },
-  markAllText: { fontSize: 11.5, fontWeight: '800', color: '#1D4ED8' },
-  closeText: { fontSize: 18, fontWeight: '800', color: '#64748B', padding: 4 },
-  emptyBox: { paddingVertical: 36, alignItems: 'center', gap: 8 },
-  emptyText: { fontSize: 13.5, fontWeight: '600', color: '#64748B', textAlign: 'center' },
-  row: {
-    flexDirection: 'row',
-    alignItems: 'flex-start',
-    gap: 10,
-    padding: 12,
-    borderRadius: 10,
-    borderBottomWidth: 1,
-    borderBottomColor: '#F1F5F9',
-  },
-  rowUnread: { backgroundColor: '#EFF6FF' },
-  iconCol: { alignItems: 'center', gap: 6, paddingTop: 2 },
-  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#1D4ED8' },
-  rowTitle: { fontSize: 13, fontWeight: '800', color: '#0F172A' },
-  rowMsg: { fontSize: 12, color: '#475569', marginTop: 2, lineHeight: 17 },
-  rowTime: { fontSize: 10.5, color: '#94A3B8', marginTop: 4 },
-  markReadBtn: {
-    backgroundColor: '#FFFFFF',
-    borderWidth: 1,
-    borderColor: '#1D4ED8',
-    borderRadius: 6,
     paddingHorizontal: 8,
     paddingVertical: 4,
+    borderRadius: 6,
+    backgroundColor: '#EFF6FF'
   },
-  markReadText: { fontSize: 11, fontWeight: '700', color: '#1D4ED8' },
-  readCheck: { fontSize: 11, fontWeight: '700', color: '#16A34A' },
+  markAllText: { fontSize: 11, fontWeight: '700', color: '#1D4ED8' },
+  closeText: { fontSize: 16, fontWeight: '800', color: '#64748B', paddingHorizontal: 4 },
+  emptyBox: { padding: 32, alignItems: 'center', gap: 8 },
+  emptyText: { fontSize: 13, color: '#64748B', fontWeight: '600', textAlign: 'center' },
+  row: {
+    flexDirection: 'row',
+    gap: 10,
+    paddingHorizontal: 14,
+    paddingVertical: 10,
+    borderBottomWidth: 1,
+    borderBottomColor: '#F1F5F9'
+  },
+  rowUnread: { backgroundColor: '#F8FAFF' },
+  iconCol: {
+    width: 34,
+    height: 34,
+    borderRadius: 10,
+    backgroundColor: '#EFF6FF',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  rowTitle: { fontSize: 13, fontWeight: '800', color: '#0F172A', flex: 1 },
+  rowBody: { fontSize: 12, color: '#475569', lineHeight: 17 },
+  rowTime: { fontSize: 10.5, color: '#94A3B8', fontWeight: '600', marginTop: 2 },
+  dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: '#1D4ED8' }
 });
-
-export default NotificationsPopover;

@@ -154,10 +154,9 @@ npm run dev
 
 **Terminal 2 — Frontend Web App (`http://localhost:8081`):**
 ```bash
-npx expo start --web
+npm run web
 ```
-
-*(Alternatively, run both together from the project root with `npm run dev`.)*
+*(Uses `--offline` to bypass Expo's remote dependency version check on restricted/IPv6 networks. Use `npm run web:clear` to reset the Metro cache, or `npm run dev` from the project root to run both backend and frontend together.)*
 
 - **Backend Health Check**: `http://localhost:5000/api/health`
 - **Frontend Portal & Public Website**: `http://localhost:8081`
@@ -254,7 +253,7 @@ Students and Parents log in via the **Student / Parent** tab (from `/login` or t
   Stop all Node processes (`taskkill /F /IM node.exe`), delete `server/node_modules/.prisma`, and re-run `npx prisma generate`.
 - **System Console locked / credentials not initialized (`503`):**
   Run `cd server && npm run setup:credentials` to create your Setup Username and Password in MySQL.
-- **Stale frontend bundle or missing API export error after `git pull`:**
-  Restart the Expo web server with a clean Metro cache: `npx expo start --web -c`.
-- **`.env` changes not taking effect:**
-  Restart the Express backend server (`Ctrl + C`, then `cd server && npm run dev`) so updated environment variables are loaded.
+- **Stale frontend bundle, offline `TypeError: fetch failed`, or missing API export error:**
+  `npm run web` passes `--offline` to skip Expo's remote dependency-version fetch (`validateDependenciesVersionsAsync`). To clear a stale Metro cache, run `npm run web:clear` (`expo start --web --offline -c`).
+- **`.env` separation & changes not taking effect:**
+  Keep only `EXPO_PUBLIC_*` variables in the root `.env` file, and keep `PORT`, `DATABASE_URL`, `JWT_SECRET`, and `GREEN_API_*` strictly inside `server/.env` so Expo does not export backend secrets or conflict on port `5000`. Restart the Express backend (`Ctrl + C`, then `cd server && npm run dev`) after editing `server/.env`.

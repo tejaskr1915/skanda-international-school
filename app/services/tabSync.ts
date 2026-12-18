@@ -46,6 +46,14 @@ export function subscribeBranchResourceChanged(
   }
 
   const targetBranch = branchId || 'ALL';
+  let lastNotifiedAt = 0;
+  const triggerSafely = () => {
+    const now = Date.now();
+    if (now - lastNotifiedAt < 1500) return;
+    lastNotifiedAt = now;
+    onChange();
+  };
+
   const matches = (payload: SyncPayload | null) => {
     if (!payload || payload.resource !== resource) return false;
     return payload.branchId === targetBranch || payload.branchId === 'ALL' || targetBranch === 'ALL';
@@ -57,7 +65,7 @@ export function subscribeBranchResourceChanged(
       channel = new BroadcastChannel(CHANNEL_NAME);
       channel.onmessage = (event) => {
         if (matches(event?.data)) {
-          onChange();
+          triggerSafely();
         }
       };
     }
@@ -70,7 +78,7 @@ export function subscribeBranchResourceChanged(
     try {
       const parsed = JSON.parse(event.newValue) as SyncPayload;
       if (matches(parsed)) {
-        onChange();
+        triggerSafely();
       }
     } catch {
       // Ignore malformed storage payload

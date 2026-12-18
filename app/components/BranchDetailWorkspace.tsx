@@ -203,6 +203,7 @@ export const BranchDetailWorkspace: React.FC<Props> = ({
                 <Text style={[styles.th, { width: 110 }]}>Tuition (₹)</Text>
                 <Text style={[styles.th, { width: 110 }]}>Admission (₹)</Text>
                 <Text style={[styles.th, { width: 110 }]}>Transport (₹)</Text>
+                <Text style={[styles.th, { width: 110 }]}>Library (₹)</Text>
               </View>
               {grades.map((g: any, idx: number) => {
                 const fee = feeByGrade.get(g.name) || {};
@@ -223,6 +224,9 @@ export const BranchDetailWorkspace: React.FC<Props> = ({
                     </Text>
                     <Text style={[styles.td, { width: 110 }]}>
                       ₹{Number(fee.transportFee || 0).toLocaleString('en-IN')}
+                    </Text>
+                    <Text style={[styles.td, { width: 110 }]}>
+                      ₹{Number(fee.libraryFee || 0).toLocaleString('en-IN')}
                     </Text>
                   </View>
                 );

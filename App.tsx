@@ -1,6 +1,12 @@
 import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, SafeAreaView, StatusBar, Platform, ActivityIndicator } from 'react-native';
+import { Provider } from 'react-redux';
+import { store } from './app/store';
+import { useAppDispatch } from './app/store/hooks';
+import { hydrateAuthSession } from './app/store/slices/authSlice';
+import { hydrateBranchState } from './app/store/slices/branchSlice';
 import { AuthProvider, useAuth } from './app/context/AuthContext';
+import { PageSearchProvider } from './app/context/PageSearchContext';
 import api, {
   getToken,
   isTokenDueForRefresh,
@@ -31,8 +37,14 @@ import {
 import { colors } from './app/theme/theme';
 
 const MainNavigator: React.FC = () => {
+  const dispatch = useAppDispatch();
   const { currentRoute, application, user, portalUser, isAuthHydrated, navigateTo } = useAuth();
   const [hasSuperAdmin, setHasSuperAdmin] = useState<boolean | null>(null);
+
+  useEffect(() => {
+    void dispatch(hydrateAuthSession());
+    void dispatch(hydrateBranchState());
+  }, [dispatch]);
 
   useEffect(() => {
     registerSessionExpiredHandler(() => {
@@ -96,7 +108,8 @@ const MainNavigator: React.FC = () => {
       routePath.startsWith('/super-admin') ||
       routePath === '/branch-admin' ||
       routePath === '/portal' ||
-      routePath === '/first-login-reset';
+      routePath === '/first-login-reset' ||
+      routePath.startsWith('/apply/step/');
     if (!isAuthHydrated && isProtectedRoute) {
       return (
         <View style={{ flex: 1, justifyContent: 'center', alignItems: 'center', backgroundColor: '#FFFFFF' }}>
@@ -270,7 +283,7 @@ const MainNavigator: React.FC = () => {
     }
 
     // 9. Phase 2 Smart Gate & Visitor Kiosk (/kiosk/gate)
-    if (currentRoute === '/kiosk/gate') {
+    if (routePath === '/kiosk/gate') {
       return <GateKioskScreen />;
     }
 
@@ -278,11 +291,13 @@ const MainNavigator: React.FC = () => {
     return <HomeScreen />;
   };
 
+  const activeRoutePath = (currentRoute || '/').split('?')[0];
+
   return (
     <SafeAreaView style={styles.safeArea}>
       <StatusBar barStyle="light-content" backgroundColor={colors.brandDark} />
       <PortalErrorBoundary
-        resetKey={currentRoute}
+        resetKey={activeRoutePath}
         onBackToDashboard={() =>
           navigateTo(
             portalUser?.role === 'SUPER_ADMIN'
@@ -295,7 +310,7 @@ const MainNavigator: React.FC = () => {
         }
       >
         <View
-          key={currentRoute}
+          key={activeRoutePath}
           style={styles.appContainer}
           {...(Platform.OS === 'web' ? ({ className: 'skanda-fade-up' } as any) : {})}
         >
@@ -445,9 +460,13 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
 
 export default function App() {
   return (
-    <AuthProvider>
-      <MainNavigator />
-    </AuthProvider>
+    <Provider store={store}>
+      <AuthProvider>
+        <PageSearchProvider>
+          <MainNavigator />
+        </PageSearchProvider>
+      </AuthProvider>
+    </Provider>
   );
 }
 

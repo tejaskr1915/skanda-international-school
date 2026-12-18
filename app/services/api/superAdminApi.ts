@@ -1,8 +1,9 @@
 import apiClient from '../apiClient';
 
 export const superAdminApi = {
-  async getBranches() {
-    return apiClient.get('/super-admin/branches');
+  async getBranches(branchId?: string) {
+    const params = branchId && branchId !== 'ALL' ? { branchId } : undefined;
+    return apiClient.get('/super-admin/branches', params ? { params } : {});
   },
 
   async getBranchById(id: string) {
@@ -31,12 +32,25 @@ export const superAdminApi = {
     return apiClient.delete(`/super-admin/branches/${id}`);
   },
 
-  async getGlobalSettings() {
-    return apiClient.get('/super-admin/global-settings');
+  async getGlobalSettings(branchId?: string) {
+    const params = branchId && branchId !== 'ALL' ? { branchId } : undefined;
+    return apiClient.get('/super-admin/settings', params ? { params } : {});
   },
 
-  async saveGlobalSettings(payload: any) {
-    return apiClient.put('/super-admin/global-settings', payload);
+  async getSettings(branchId?: string) {
+    return superAdminApi.getGlobalSettings(branchId);
+  },
+
+  async saveGlobalSettings(payload: any, branchId?: string) {
+    const resolvedBranchId = branchId || payload?.branchId || 'ALL';
+    return apiClient.put('/super-admin/settings', {
+      ...(payload || {}),
+      branchId: resolvedBranchId
+    });
+  },
+
+  async saveSettings(payload: any, branchId?: string) {
+    return superAdminApi.saveGlobalSettings(payload, branchId);
   },
 
   async reopenAcademicYear(payload: { branchId?: string; academicYearName?: string; reason: string }) {
@@ -94,7 +108,8 @@ export const superAdminApi = {
   },
 
   async getStaffUsers(branchId?: string) {
-    return apiClient.get('/super-admin/users', { params: { branchId } });
+    const params = branchId && branchId !== 'ALL' ? { branchId } : undefined;
+    return apiClient.get('/super-admin/users', params ? { params } : {});
   },
 
   async getSuperAdminAccounts(branchId?: string) {
@@ -107,6 +122,10 @@ export const superAdminApi = {
 
   async updateStaffPermissions(userId: string, payload: any) {
     return apiClient.put(`/super-admin/users/${userId}/permissions`, payload);
+  },
+
+  async updateBranchAdmin(branchId: string, adminId: string, payload: any) {
+    return apiClient.put(`/super-admin/branches/${branchId}/admins/${adminId}`, payload);
   },
 
   async updateSyllabus(id: string, payload: any) {

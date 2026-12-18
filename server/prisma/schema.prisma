@@ -190,6 +190,7 @@ model Branch {
   hostelBlocks              HostelBlock[]
   curriculumSubjectMappings CurriculumSubjectMapping[]
   academicOfferings         BranchAcademicOffering[]
+  systemSetting             SystemSetting?
 
   @@map("branches")
 }
@@ -1485,4 +1486,31 @@ model BranchAcademicOffering {
   @@index([branchId, programmeId])
   @@index([courseClassId])
   @@map("branch_academic_offerings")
+}
+
+model SystemSetting {
+  id                            String   @id @default(uuid()) @db.Char(36)
+  scopeKey                      String   @unique @db.VarChar(64) // 'GLOBAL' or 'BRANCH:<branchId>'
+  branchId                      String?  @unique @db.Char(36)
+  branch                        Branch?  @relation(fields: [branchId], references: [id], onDelete: Cascade)
+  activeAcademicYear            String   @default("2026-2027") @db.VarChar(32)
+  sessionStartMonth             String   @default("June 2026") @db.VarChar(64)
+  sessionEndMonth               String   @default("March 2027") @db.VarChar(64)
+  maxFailedAttempts             Int      @default(5)
+  lockoutMinutes                Int      @default(15)
+  inactivityTimeoutMinutes      Int      @default(30)
+  forcePasswordResetFirstLogin  Boolean  @default(true)
+  collegeAttendanceThresholdPct Int      @default(75)
+  teacherAttendanceEditHours    Int      @default(24)
+  defaultLateFeePerDay          Int      @default(50)
+  paymentPriorityOrder          String   @default("Fines -> Tuition -> Transport -> Hostel") @db.VarChar(255)
+  enabledLanguagesJson          Json?
+  dltSenderId                   String   @default("SKANDA") @db.VarChar(64)
+  whatsappGatewayEnabled        Boolean  @default(true)
+  modulesJson                   Json?
+  updatedBy                     String?  @db.VarChar(128)
+  createdAt                     DateTime @default(now())
+  updatedAt                     DateTime @updatedAt
+
+  @@map("system_settings")
 }

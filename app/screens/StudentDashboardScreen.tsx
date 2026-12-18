@@ -1,6 +1,8 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, StyleSheet, ScrollView, TouchableOpacity, Alert, Platform } from 'react-native';
 import { useAuth } from '../context/AuthContext';
+import { useAppDispatch } from '../store/hooks';
+import { fetchStudentDashboard } from '../store/slices/studentParentSlice';
 import api from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { StudentHeader } from '../components/StudentHeader';
@@ -58,13 +60,20 @@ const TAB_TO_SLUG: Record<string, string> = {
 };
 
 export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNotice, initialTab }) => {
-  const { user, portalUser, application, navigateTo } = useAuth();
+  const dispatch = useAppDispatch();
+  const { user, portalUser, application, navigateTo, activeChildId } = useAuth();
   const [activeTab, setActiveTab] = useState(initialTab || 'Dashboard');
   const [pdfDownloading, setPdfDownloading] = useState(false);
   const [portalData, setPortalData] = useState<any>(null);
   const [libraryBooks, setLibraryBooks] = useState<any[]>([]);
   const [myLibrary, setMyLibrary] = useState<any>(null);
   const [myGatePasses, setMyGatePasses] = useState<any[]>([]);
+
+  useEffect(() => {
+    if (portalUser?.id) {
+      void dispatch(fetchStudentDashboard(activeChildId || undefined));
+    }
+  }, [portalUser?.id, activeChildId, dispatch]);
 
   useEffect(() => {
     if (initialTab) {

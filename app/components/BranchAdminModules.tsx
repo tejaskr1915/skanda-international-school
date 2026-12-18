@@ -17,12 +17,15 @@ import { PasswordInput } from './PasswordInput';
 import { GateWorkspace } from './GateWorkspace';
 import { CatalogueOfferingsPanel } from './CatalogueOfferingsPanel';
 import { DateInput } from './DateInput';
+import { usePageSearch } from '../context/PageSearchContext';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
+import { setStudentsList, setTeachersList, setTimetableSlots } from '../store/slices/branchAdminSlice';
 
 interface BranchAdminModulesProps {
   tab: 'students' | 'teachers' | 'academic' | 'timetable' | 'gate' | 'reports' | 'users' | 'settings';
-  branchInfo: any;
-  applications: any[];
-  kpis: any;
+  branchInfo?: any;
+  applications?: any[];
+  kpis?: any;
   onNotify: (msg: string) => void;
   onReload: () => void;
   onNavigate: (route: string) => void;
@@ -71,17 +74,69 @@ const MODULE_PERMISSION_OPTIONS = [
 
 export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   tab,
-  branchInfo,
-  applications,
-  kpis,
+  branchInfo: propBranchInfo,
+  applications: propApplications,
+  kpis: propKpis,
   onNotify,
   onReload,
   onNavigate
 }) => {
+  const dispatch = useAppDispatch();
+  const storeBranchInfo = useAppSelector((s) => s.branchAdmin.academicSetup);
+  const storeApplications = useAppSelector((s) => s.branchAdmin.admissions.list);
+  const storeKpis = useAppSelector((s) => s.branchAdmin.kpis);
+  const branchInfo = propBranchInfo ?? storeBranchInfo;
+  const applications = propApplications ?? storeApplications;
+  const kpis = propKpis ?? storeKpis;
+
   const [search, setSearch] = useState('');
   const [classFilter, setClassFilter] = useState('ALL');
   const [staffList, setStaffList] = useState<any[]>([]);
   const [dbStudents, setDbStudents] = useState<any[]>([]);
+  const { registerPageSearchItems, clearPageSearchItems } = usePageSearch();
+
+  useEffect(() => {
+    dispatch(setStudentsList(dbStudents));
+  }, [dbStudents, dispatch]);
+
+  useEffect(() => {
+    dispatch(setTeachersList(staffList));
+  }, [staffList, dispatch]);
+
+  useEffect(() => {
+    if (tab === 'students') {
+      registerPageSearchItems(
+        (dbStudents || []).map((st: any) => ({
+          id: `stu-${st.id}`,
+          title: st.fullName || `${st.firstName || ''} ${st.lastName || ''}`.trim(),
+          subtitle: `${st.admissionNo || st.admissionNumber || '—'} • ${st.classOrCourse || ''} ${st.section ? `Sec ${st.section}` : ''}`,
+          badge: 'STUDENT',
+          category: 'Students',
+          keywords: `${st.fullName || ''} ${st.admissionNo || ''} ${st.classOrCourse || ''}`,
+          onSelect: () => {
+            setSearch(st.fullName || st.admissionNo || '');
+          }
+        }))
+      );
+    } else if (tab === 'teachers' || tab === 'users') {
+      registerPageSearchItems(
+        (staffList || []).map((t: any) => ({
+          id: `staff-${t.id}`,
+          title: t.fullName || t.email,
+          subtitle: `${t.email || ''} • ${Array.isArray(t.permissions?.subjects) ? t.permissions.subjects.join(', ') : t.role || ''}`,
+          badge: t.role || 'STAFF',
+          category: tab === 'teachers' ? 'Teachers' : 'Staff',
+          keywords: `${t.fullName || ''} ${t.email || ''} ${t.role || ''}`,
+          onSelect: () => {
+            setSearch(t.fullName || t.email || '');
+          }
+        }))
+      );
+    }
+    return () => {
+      if (tab === 'students' || tab === 'teachers' || tab === 'users') clearPageSearchItems();
+    };
+  }, [tab, dbStudents, staffList]);
   const [branchCfg, setBranchCfg] = useState<any>(null);
   const [reportType, setReportType] = useState<string>('ATTENDANCE');
   const [reportClass, setReportClass] = useState<string>('ALL');

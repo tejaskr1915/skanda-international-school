@@ -17,6 +17,7 @@ import { KarnatakaCityPicker } from './KarnatakaCityPicker';
 import { createPeriodRowId, getNextBellPeriod } from '../utils/bellSchedule';
 import { DateInput } from './DateInput';
 import { BellScheduleEditor } from './BellScheduleEditor';
+import { FloatingSelect } from './FloatingSelect';
 import { INDIA_STATES_AND_UTS, getCitiesForState } from '../constants/indiaStatesCities';
 import {
   BOARD_DEFINITIONS,
@@ -54,6 +55,8 @@ interface BellPeriod {
 interface Props {
   visible: boolean;
   branch: any | null;
+  initialTab?: TabKey;
+  onTabChange?: (tab: TabKey) => void;
   onClose: () => void;
   onSaved: (updatedBranch: any) => void;
 }
@@ -178,10 +181,22 @@ const GRADING_SCALES = ['PERCENTAGE', 'CBSE_CGPA', 'GPA_10', 'LETTER'] as const;
 
 const webInputReset = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {};
 
-export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: Props) {
+export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabChange, onClose, onSaved }: Props) {
   const wizardScrollRef = useRef<ScrollView>(null);
-  const [activeTab, setActiveTab] = useState<TabKey>('IDENTITY');
+  const [activeTab, setActiveTab] = useState<TabKey>(initialTab || 'IDENTITY');
   const [saving, setSaving] = useState(false);
+
+  useEffect(() => {
+    if (visible && initialTab) {
+      setActiveTab(initialTab);
+    }
+  }, [visible, initialTab]);
+
+  useEffect(() => {
+    if (visible) {
+      onTabChange?.(activeTab);
+    }
+  }, [visible, activeTab]);
 
   useEffect(() => {
     if (!visible) return;
@@ -258,6 +273,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
     { id: 'eb_b1', label: 'Short Break', time: '10:30 AM - 10:45 AM' },
     { id: 'eb_p3', label: 'Period 3', time: '10:45 AM - 11:30 AM' },
   ]);
+  const [bellIntervalMinutes, setBellIntervalMinutes] = useState<number>(45);
 
   // Tab 3: Operational, Fee & Portal Setup
   const [receiptPrefix, setReceiptPrefix] = useState('SKD-2026-');
@@ -270,7 +286,20 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
   const [emailTemplateDefaults, setEmailTemplateDefaults] = useState('Warm regards, Admissions & Registrar Office');
   const [facilities, setFacilities] = useState<string[]>(['Smart Classrooms', 'Science & AI Labs', 'Digital Library']);
 
-  // Branch Admin Quick-Provision inside Tab 3
+  // Branch Admin(s) Hydrated + Quick-Provision inside Tab 3
+  const [branchAdmins, setBranchAdmins] = useState<Array<{ id: string; fullName: string; email: string; phone: string; isActive?: boolean }>>([]);
+  const [editingAdminId, setEditingAdminId] = useState<string | null>(null);
+  const [editAdminForm, setEditAdminForm] = useState<{ fullName: string; email: string; phone: string; newPassword: string; confirmPassword: string }>({
+    fullName: '',
+    email: '',
+    phone: '',
+    newPassword: '',
+    confirmPassword: ''
+  });
+  const [savingAdminEdit, setSavingAdminEdit] = useState(false);
+  const [showAddAnotherAdmin, setShowAddAnotherAdmin] = useState(false);
+  const [checkedGradeNames, setCheckedGradeNames] = useState<string[]>([]);
+  const [openGradeDropdown, setOpenGradeDropdown] = useState<string | null>(null);
   const [adminFullName, setAdminFullName] = useState('');
   const [adminEmail, setAdminEmail] = useState('');
   const [adminPhone, setAdminPhone] = useState('');
@@ -367,6 +396,11 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
         { label: 'Term 3', startDate: '', endDate: '' },
       ]);
     }
+    if (typeof ac.bellIntervalMinutes === 'number' && ac.bellIntervalMinutes > 0) {
+      setBellIntervalMinutes(ac.bellIntervalMinutes);
+    } else {
+      setBellIntervalMinutes(45);
+    }
     const rawBell = Array.isArray(bRec.bellScheduleJson) && bRec.bellScheduleJson.length > 0 ? bRec.bellScheduleJson : ac.bellSchedule;
     if (Array.isArray(rawBell) && rawBell.length > 0) {
       setBellSchedule(
@@ -430,6 +464,24 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
         ? bRec.facilities
         : ['Smart Classrooms', 'Science & AI Labs', 'Digital Library']
     );
+    if (Array.isArray(bRec.branchAdmins)) {
+      setBranchAdmins(
+        bRec.branchAdmins.map((u: any) => ({
+          id: u.id,
+          fullName: u.fullName || '',
+          email: u.email || '',
+          phone: u.phone || u.mobile || '',
+          isActive: u.isActive !== false
+        }))
+      );
+      setShowAddAnotherAdmin(bRec.branchAdmins.length === 0);
+    }
+    const gNames = Array.isArray(ac.gradeConfigs)
+      ? ac.gradeConfigs.map((g: any) => String(g.gradeName || g.name || '')).filter(Boolean)
+      : Array.isArray(bRec.gradesOrCourses)
+        ? bRec.gradesOrCourses.map((g: any) => String(g.name || '')).filter(Boolean)
+        : [];
+    setCheckedGradeNames(gNames);
   };
 
   useEffect(() => {
@@ -537,6 +589,10 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
   };
 
   const applyDefaultsToAllGrades = () => {
+    if (checkedGradeNames.length === 0) {
+      setErrorMsg('Tick one or more grades below to apply these defaults.');
+      return;
+    }
     const secs = defSections.split(',').map((s) => s.trim()).filter(Boolean);
     const intakeNum = Number(defIntake);
     const tFee = defTuition.trim() === '' ? NaN : Number(defTuition);
@@ -564,19 +620,24 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
       return;
     }
     setErrorMsg(null);
+    const checkedSet = new Set(checkedGradeNames);
     setGradeRows((prev) =>
-      prev.map((r) => ({
-        ...r,
-        sectionsText: defSections,
-        maxIntake: defIntake,
-        medium: defMedium,
-        tuitionFee: defTuition,
-        admissionFee: defAdmission,
-        transportFee: defTransport,
-        libraryFee: defLibrary,
-      }))
+      prev.map((r) =>
+        checkedSet.has(r.gradeName)
+          ? {
+              ...r,
+              sectionsText: defSections,
+              maxIntake: defIntake,
+              medium: defMedium,
+              tuitionFee: defTuition,
+              admissionFee: defAdmission,
+              transportFee: defTransport,
+              libraryFee: defLibrary,
+            }
+          : r
+      )
     );
-    setSuccessMsg('Applied default sections, intake, medium & fees to all selected grades.');
+    setSuccessMsg(`Applied defaults to ${checkedGradeNames.length} checked grade(s).`);
   };
 
   const updateGradeRow = (index: number, field: keyof GradeConfigRow, value: string) => {
@@ -597,8 +658,9 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
       setAdminNotice({ ok: false, text: 'Please enter a valid Official Email address.' });
       return;
     }
-    if (!/^\d{10}$/.test(adminPhone.replace(/\D/g, ''))) {
-      setAdminNotice({ ok: false, text: '10-Digit Phone must be exactly 10 digits.' });
+    const digits = adminPhone.replace(/\D/g, '');
+    if (!/^[6-9]\d{9}$/.test(digits) || /^(\d)\1{9}$/.test(digits)) {
+      setAdminNotice({ ok: false, text: '10-Digit Phone must be a valid Indian mobile number (starts with 6-9).' });
       return;
     }
     if (!adminPassword || adminPassword.length < 8) {
@@ -617,16 +679,25 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
         role: 'ADMIN',
         fullName: adminFullName.trim(),
         email: adminEmail.trim().toLowerCase(),
-        phone: adminPhone.replace(/\D/g, ''),
+        phone: digits,
         password: adminPassword,
       });
       if (res?.success) {
+        const createdU = res.user || {
+          id: `adm-${Date.now()}`,
+          fullName: adminFullName.trim(),
+          email: adminEmail.trim().toLowerCase(),
+          phone: digits,
+          isActive: true
+        };
+        setBranchAdmins((prev) => [...prev, { id: createdU.id, fullName: createdU.fullName, email: createdU.email, phone: createdU.phone || createdU.mobile || digits, isActive: true }]);
         setAdminNotice({ ok: true, text: `Branch Admin ${adminFullName.trim()} provisioned successfully.` });
         setAdminFullName('');
         setAdminEmail('');
         setAdminPhone('');
         setAdminPassword('');
         setAdminConfirmPassword('');
+        setShowAddAnotherAdmin(false);
       } else {
         setAdminNotice({ ok: false, text: res?.message || 'Failed to provision Branch Admin.' });
       }
@@ -634,6 +705,68 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
       setAdminNotice({ ok: false, text: err?.message || 'Error provisioning Branch Admin.' });
     } finally {
       setProvisioningAdmin(false);
+    }
+  };
+
+  const handleUpdateExistingAdmin = async () => {
+    if (!branch?.id || !editingAdminId) return;
+    if (editAdminForm.fullName.trim().length < 2) {
+      setAdminNotice({ ok: false, text: 'Admin Full Name must be at least 2 characters.' });
+      return;
+    }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(editAdminForm.email.trim())) {
+      setAdminNotice({ ok: false, text: 'Please enter a valid Official Email address.' });
+      return;
+    }
+    const digits = editAdminForm.phone.replace(/\D/g, '');
+    if (!/^[6-9]\d{9}$/.test(digits) || /^(\d)\1{9}$/.test(digits)) {
+      setAdminNotice({ ok: false, text: '10-Digit Phone must be a valid Indian mobile number (starts with 6-9).' });
+      return;
+    }
+    if (editAdminForm.newPassword.trim().length > 0) {
+      if (editAdminForm.newPassword.length < 8) {
+        setAdminNotice({ ok: false, text: 'New Password must be at least 8 characters.' });
+        return;
+      }
+      if (editAdminForm.newPassword !== editAdminForm.confirmPassword) {
+        setAdminNotice({ ok: false, text: 'New Password and Confirm New Password do not match.' });
+        return;
+      }
+    }
+    setSavingAdminEdit(true);
+    setAdminNotice(null);
+    try {
+      const res = await api.updateBranchAdmin(branch.id, editingAdminId, {
+        fullName: editAdminForm.fullName.trim(),
+        email: editAdminForm.email.trim().toLowerCase(),
+        phone: digits,
+        ...(editAdminForm.newPassword.trim().length > 0
+          ? { newPassword: editAdminForm.newPassword, confirmPassword: editAdminForm.confirmPassword }
+          : {})
+      });
+      if (!res?.success || !res?.user) {
+        setAdminNotice({ ok: false, text: res?.message || 'Failed to update Branch Admin.' });
+        return;
+      }
+      setBranchAdmins((prev) =>
+        prev.map((a) =>
+          a.id === editingAdminId
+            ? {
+                id: res.user.id,
+                fullName: res.user.fullName,
+                email: res.user.email,
+                phone: res.user.phone || res.user.mobile || digits,
+                isActive: res.user.isActive !== false
+              }
+            : a
+        )
+      );
+      setEditingAdminId(null);
+      setAdminNotice({ ok: true, text: `Updated Branch Admin ${res.user.fullName} successfully.` });
+    } catch (err: any) {
+      setAdminNotice({ ok: false, text: err?.message || 'Failed to update Branch Admin.' });
+    } finally {
+      setSavingAdminEdit(false);
     }
   };
 
@@ -665,10 +798,13 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
       setActiveTab('IDENTITY');
       return;
     }
-    if (phone.trim() && !/^\d{10}$/.test(phone.replace(/\D/g, ''))) {
-      setErrorMsg('Official Phone must be a valid 10-digit number.');
-      setActiveTab('IDENTITY');
-      return;
+    if (phone.trim()) {
+      const ph = phone.replace(/\D/g, '');
+      if (!/^[2-9]\d{9}$/.test(ph) || /^(\d)\1{9}$/.test(ph)) {
+        setErrorMsg('Official Phone must be a valid 10-digit number (no repeating dummy digits).');
+        setActiveTab('IDENTITY');
+        return;
+      }
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) {
       setErrorMsg('Please enter a valid Branch Email address.');
@@ -779,6 +915,7 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
           termStructure,
           terms: terms.slice(0, termStructure === '3_TERMS' ? 3 : 2),
           bellSchedule,
+          bellIntervalMinutes,
           gradeConfigs: normalizedGradeConfigs,
         },
         operationalConfig: {
@@ -945,34 +1082,41 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                   </View>
                 </View>
 
-                <View style={styles.sectionBox}>
+                <View style={[styles.sectionBox, (showStateDropdown || showCityDropdown) ? { zIndex: 9999, overflow: 'visible' } : { overflow: 'visible' }]}>
                   <Text style={styles.sectionTitle}>Location, Contact & Timings (IST)</Text>
-                  <View style={styles.row3}>
-                    <View style={styles.col}>
+                  <View style={[styles.row3, { overflow: 'visible', zIndex: 9999 }]}>
+                    <View style={[styles.col, { position: 'relative', zIndex: showStateDropdown ? 9999 : 20 }]}>
                       <Text style={styles.label}>State / UT *</Text>
-                      <Pressable
-                        style={[styles.input, { justifyContent: 'center' }]}
-                        onPress={() => {
-                          setShowStateDropdown((v) => !v);
-                          setShowCityDropdown(false);
-                        }}
-                      >
-                        <Text style={{ fontSize: 13.5, color: stateName ? '#0F172A' : '#94A3B8' }}>
-                          {stateName || 'Select State / UT...'}
-                        </Text>
-                      </Pressable>
+                      <View style={[styles.input, { flexDirection: 'row', alignItems: 'center', paddingVertical: 0 }]}>
+                        <TextInput
+                          style={[{ flex: 1, fontSize: 13.5, color: '#0F172A', paddingVertical: 9 }, webInputReset]}
+                          placeholder="e.g. Karnataka (type to search)"
+                          placeholderTextColor="#94A3B8"
+                          value={stateName}
+                          onFocus={() => {
+                            setShowStateDropdown(true);
+                            setShowCityDropdown(false);
+                          }}
+                          onChangeText={(t) => {
+                            setStateName(t);
+                            setCity('');
+                            setShowStateDropdown(true);
+                          }}
+                        />
+                        {stateName ? (
+                          <Pressable onPress={() => { setStateName(''); setCity(''); setShowStateDropdown(true); }} style={{ paddingHorizontal: 4 }}>
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: '#64748B' }}>✕</Text>
+                          </Pressable>
+                        ) : null}
+                        <Pressable onPress={() => { setShowStateDropdown((v) => !v); setShowCityDropdown(false); }} style={{ paddingLeft: 4 }}>
+                          <Text style={{ fontSize: 11, color: '#64748B' }}>▼</Text>
+                        </Pressable>
+                      </View>
                       {showStateDropdown && (
-                        <View style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, backgroundColor: '#FFFFFF', marginTop: 4, padding: 8 }}>
-                          <TextInput
-                            style={[styles.input, webInputReset, { marginBottom: 6 }]}
-                            placeholder="Search State or UT..."
-                            placeholderTextColor="#94A3B8"
-                            value={stateSearch}
-                            onChangeText={setStateSearch}
-                          />
-                          <ScrollView style={{ maxHeight: 150 }} nestedScrollEnabled>
+                        <View style={styles.floatingDropdown}>
+                          <ScrollView style={{ maxHeight: 210 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
                             {INDIA_STATES_AND_UTS.filter((s) =>
-                              s.name.toLowerCase().includes(stateSearch.trim().toLowerCase())
+                              s.name.toLowerCase().includes(stateName.trim().toLowerCase())
                             ).map((st) => (
                               <Pressable
                                 key={st.name}
@@ -980,7 +1124,6 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                                 onPress={() => {
                                   setStateName(st.name);
                                   setCity('');
-                                  setCitySearch('');
                                   setShowStateDropdown(false);
                                 }}
                               >
@@ -993,33 +1136,47 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                         </View>
                       )}
                     </View>
-                    <View style={styles.col}>
+                    <View style={[styles.col, { position: 'relative', zIndex: showCityDropdown ? 9999 : 19 }]}>
                       <Text style={styles.label}>City *</Text>
-                      <Pressable
-                        disabled={!stateName}
-                        style={[styles.input, { justifyContent: 'center', opacity: stateName ? 1 : 0.6 }]}
-                        onPress={() => {
-                          if (!stateName) return;
-                          setShowCityDropdown((v) => !v);
-                          setShowStateDropdown(false);
-                        }}
-                      >
-                        <Text style={{ fontSize: 13.5, color: city ? '#0F172A' : '#94A3B8' }}>
-                          {!stateName ? 'Select a state first' : city || 'Select City...'}
-                        </Text>
-                      </Pressable>
+                      <View style={[styles.input, { flexDirection: 'row', alignItems: 'center', paddingVertical: 0, opacity: stateName ? 1 : 0.6 }]}>
+                        <TextInput
+                          editable={Boolean(stateName)}
+                          style={[{ flex: 1, fontSize: 13.5, color: '#0F172A', paddingVertical: 9 }, webInputReset]}
+                          placeholder={!stateName ? 'Select a state first' : 'e.g. Bengaluru (type to search)'}
+                          placeholderTextColor="#94A3B8"
+                          value={city}
+                          onFocus={() => {
+                            if (!stateName) return;
+                            setShowCityDropdown(true);
+                            setShowStateDropdown(false);
+                          }}
+                          onChangeText={(t) => {
+                            setCity(t);
+                            setShowCityDropdown(true);
+                          }}
+                        />
+                        {city ? (
+                          <Pressable onPress={() => { setCity(''); setShowCityDropdown(true); }} style={{ paddingHorizontal: 4 }}>
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: '#64748B' }}>✕</Text>
+                          </Pressable>
+                        ) : null}
+                        <Pressable
+                          disabled={!stateName}
+                          onPress={() => {
+                            if (!stateName) return;
+                            setShowCityDropdown((v) => !v);
+                            setShowStateDropdown(false);
+                          }}
+                          style={{ paddingLeft: 4 }}
+                        >
+                          <Text style={{ fontSize: 11, color: '#64748B' }}>▼</Text>
+                        </Pressable>
+                      </View>
                       {showCityDropdown && stateName && (
-                        <View style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, backgroundColor: '#FFFFFF', marginTop: 4, padding: 8 }}>
-                          <TextInput
-                            style={[styles.input, webInputReset, { marginBottom: 6 }]}
-                            placeholder="Search city..."
-                            placeholderTextColor="#94A3B8"
-                            value={citySearch}
-                            onChangeText={setCitySearch}
-                          />
-                          <ScrollView style={{ maxHeight: 150 }} nestedScrollEnabled>
+                        <View style={styles.floatingDropdown}>
+                          <ScrollView style={{ maxHeight: 210 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
                             {getCitiesForState(stateName)
-                              .filter((c) => c.toLowerCase().includes(citySearch.trim().toLowerCase()))
+                              .filter((c) => c.toLowerCase().includes(city.trim().toLowerCase()))
                               .map((cName) => (
                                 <Pressable
                                   key={cName}
@@ -1163,73 +1320,187 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                         const meta = BOARD_DEFINITIONS.find((pb) => pb.code === bCode);
                         const maxG = meta?.maxGrades || [];
                         const rng = boardRanges[bCode] || { fromGrade: maxG[0] || '', toGrade: maxG[maxG.length - 1] || '' };
+                        const fIdx = maxG.indexOf(rng.fromGrade);
+                        const tIdx = maxG.indexOf(rng.toGrade);
+                        const toOptions = fIdx !== -1 ? maxG.slice(fIdx) : maxG;
+                        const rangeGrades = fIdx !== -1 && tIdx !== -1 && fIdx <= tIdx ? maxG.slice(fIdx, tIdx + 1) : [];
+                        const fromOpen = openGradeDropdown === `eb-from-${bCode}`;
+                        const toOpen = openGradeDropdown === `eb-to-${bCode}`;
                         return (
-                          <View key={bCode} style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10, gap: 6 }}>
+                          <View key={bCode} style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, padding: 10, gap: 6, zIndex: fromOpen || toOpen ? 500 : 1, overflow: 'visible' }}>
                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', flexWrap: 'wrap', gap: 6 }}>
-                              <Text style={styles.label}>{meta?.name || bCode} Licence / Affiliation Number *</Text>
-                              {meta?.rangeNote ? <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '600' }}>{meta.rangeNote}</Text> : null}
+                              <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0F172A' }}>{meta?.name || bCode}</Text>
+                              {meta?.rangeNote ? <Text style={{ fontSize: 11.5, color: '#1D4ED8', fontWeight: '700' }}>Approved range: {meta.rangeNote}</Text> : null}
                             </View>
-                            <TextInput
-                              style={[styles.input, webInputReset]}
-                              value={boardLicences[bCode] || ''}
-                              onChangeText={(v) => setBoardLicences((prev) => ({ ...prev, [bCode]: v }))}
-                              placeholder={`e.g., ${bCode}-AFF-2026-001`}
-                              placeholderTextColor="#94A3B8"
-                            />
+                            <View>
+                              <Text style={styles.label}>{meta?.name || bCode} Licence / Affiliation Number *</Text>
+                              <TextInput
+                                style={[styles.input, webInputReset]}
+                                value={boardLicences[bCode] || ''}
+                                onChangeText={(v) => {
+                                  if (errorMsg && errorMsg.toLowerCase().includes('licence')) setErrorMsg(null);
+                                  setBoardLicences((prev) => ({ ...prev, [bCode]: v }));
+                                }}
+                                placeholder={`e.g., ${bCode}-AFF-2026-001`}
+                                placeholderTextColor="#94A3B8"
+                              />
+                            </View>
                             {meta && meta.category === 'SCHOOL' && maxG.length > 0 && (
-                              <View style={styles.row2}>
-                                <View style={styles.col}>
-                                  <Text style={styles.label}>From Grade *</Text>
-                                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
-                                    {maxG.map((g) => (
-                                      <Pressable
-                                        key={`eb-from-${bCode}-${g}`}
-                                        onPress={() => {
-                                          const fIdx = maxG.indexOf(g);
-                                          const tIdx = maxG.indexOf(rng.toGrade);
-                                          const updated = { fromGrade: g, toGrade: fIdx > tIdx ? g : rng.toGrade };
-                                          const nextRanges = { ...boardRanges, [bCode]: updated };
-                                          setBoardRanges(nextRanges);
-                                          const elig = getEligibleGradesForBoardConfigs(
-                                            boards.map((c) => ({ code: c, fromGrade: nextRanges[c]?.fromGrade, toGrade: nextRanges[c]?.toGrade })),
-                                            institutionType
-                                          );
-                                          const allowedSet = new Set([...elig.schoolGrades, ...elig.puProgrammes, ...elig.degreeProgrammes]);
-                                          setGradeRows((prev) => prev.filter((r) => allowedSet.has(r.gradeName) || (!SCHOOL_GRADES.includes(r.gradeName) && !PU_PROGRAMS.includes(r.gradeName))));
-                                        }}
-                                        style={[styles.miniChip, rng.fromGrade === g && styles.miniChipActive]}
-                                      >
-                                        <Text style={[styles.miniChipText, rng.fromGrade === g && styles.miniChipTextActive]}>{g}</Text>
-                                      </Pressable>
-                                    ))}
-                                  </ScrollView>
+                              <>
+                                <View style={styles.row2}>
+                                  <View style={styles.col}>
+                                    <FloatingSelect
+                                      label="From Grade"
+                                      required
+                                      value={rng.fromGrade || maxG[0]}
+                                      options={maxG}
+                                      onSelect={(g) => {
+                                        const fi = maxG.indexOf(g);
+                                        const ti = maxG.indexOf(rng.toGrade);
+                                        const updated = { fromGrade: g, toGrade: fi > ti ? g : rng.toGrade };
+                                        const nextRanges = { ...boardRanges, [bCode]: updated };
+                                        setBoardRanges(nextRanges);
+                                        setOpenGradeDropdown(null);
+                                        const elig = getEligibleGradesForBoardConfigs(
+                                          boards.map((c) => ({ code: c, fromGrade: nextRanges[c]?.fromGrade, toGrade: nextRanges[c]?.toGrade })),
+                                          institutionType
+                                        );
+                                        const allowedSet = new Set([...elig.schoolGrades, ...elig.puProgrammes, ...elig.degreeProgrammes]);
+                                        setGradeRows((prev) => prev.filter((r) => allowedSet.has(r.gradeName) || (!SCHOOL_GRADES.includes(r.gradeName) && !PU_PROGRAMS.includes(r.gradeName))));
+                                        const autoRange = maxG.slice(fi, (fi > ti ? fi : ti) + 1);
+                                        selectGradeRange(autoRange);
+                                      }}
+                                    />
+                                  </View>
+
+                                  <View style={styles.col}>
+                                    <FloatingSelect
+                                      label="To Grade"
+                                      required
+                                      value={rng.toGrade || maxG[maxG.length - 1]}
+                                      options={toOptions}
+                                      onSelect={(g) => {
+                                        const fi = maxG.indexOf(rng.fromGrade);
+                                        const ti = maxG.indexOf(g);
+                                        const updated = { fromGrade: fi > ti ? g : rng.fromGrade, toGrade: g };
+                                        const nextRanges = { ...boardRanges, [bCode]: updated };
+                                        setBoardRanges(nextRanges);
+                                        setOpenGradeDropdown(null);
+                                        const elig = getEligibleGradesForBoardConfigs(
+                                          boards.map((c) => ({ code: c, fromGrade: nextRanges[c]?.fromGrade, toGrade: nextRanges[c]?.toGrade })),
+                                          institutionType
+                                        );
+                                        const allowedSet = new Set([...elig.schoolGrades, ...elig.puProgrammes, ...elig.degreeProgrammes]);
+                                        setGradeRows((prev) => prev.filter((r) => allowedSet.has(r.gradeName) || (!SCHOOL_GRADES.includes(r.gradeName) && !PU_PROGRAMS.includes(r.gradeName))));
+                                        const autoRange = maxG.slice(fi > ti ? ti : fi, ti + 1);
+                                        selectGradeRange(autoRange);
+                                      }}
+                                    />
+                                  </View>
                                 </View>
-                                <View style={styles.col}>
-                                  <Text style={styles.label}>To Grade *</Text>
-                                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
-                                    {maxG.map((g) => (
-                                      <Pressable
-                                        key={`eb-to-${bCode}-${g}`}
-                                        onPress={() => {
-                                          const fIdx = maxG.indexOf(rng.fromGrade);
-                                          const tIdx = maxG.indexOf(g);
-                                          const updated = { fromGrade: fIdx > tIdx ? g : rng.fromGrade, toGrade: g };
-                                          const nextRanges = { ...boardRanges, [bCode]: updated };
-                                          setBoardRanges(nextRanges);
-                                          const elig = getEligibleGradesForBoardConfigs(
-                                            boards.map((c) => ({ code: c, fromGrade: nextRanges[c]?.fromGrade, toGrade: nextRanges[c]?.toGrade })),
-                                            institutionType
-                                          );
-                                          const allowedSet = new Set([...elig.schoolGrades, ...elig.puProgrammes, ...elig.degreeProgrammes]);
-                                          setGradeRows((prev) => prev.filter((r) => allowedSet.has(r.gradeName) || (!SCHOOL_GRADES.includes(r.gradeName) && !PU_PROGRAMS.includes(r.gradeName))));
-                                        }}
-                                        style={[styles.miniChip, rng.toGrade === g && styles.miniChipActive]}
-                                      >
-                                        <Text style={[styles.miniChipText, rng.toGrade === g && styles.miniChipTextActive]}>{g}</Text>
-                                      </Pressable>
-                                    ))}
-                                  </ScrollView>
+
+                                <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, padding: 14, gap: 8, marginTop: 4 }}>
+                                  <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0F172A' }}>
+                                    {rng.fromGrade} to {rng.toGrade} · {rangeGrades.filter((g) => gradeRows.some((r) => r.gradeName === g)).length} of {rangeGrades.length} grades selected
+                                  </Text>
+                                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                                    {rangeGrades.map((g) => {
+                                      const active = gradeRows.some((r) => r.gradeName === g);
+                                      return (
+                                        <Pressable
+                                          key={`eb-pill-${bCode}-${g}`}
+                                          onPress={() => toggleGrade(g, 'SCHOOL')}
+                                          style={[
+                                            {
+                                              borderRadius: 999,
+                                              paddingHorizontal: 11,
+                                              paddingVertical: 5,
+                                              borderWidth: 1,
+                                              backgroundColor: active ? '#1D4ED8' : '#FFFFFF',
+                                              borderColor: active ? '#1D4ED8' : '#CBD5E1',
+                                            },
+                                            webInputReset
+                                          ]}
+                                        >
+                                          <Text
+                                            style={{
+                                              fontSize: 11.5,
+                                              fontWeight: '700',
+                                              color: active ? '#FFFFFF' : '#64748B',
+                                              textDecorationLine: active ? 'none' : 'line-through',
+                                            }}
+                                          >
+                                            {active ? `✓ ${g}` : g}
+                                          </Text>
+                                        </Pressable>
+                                      );
+                                    })}
+                                  </View>
+                                  <Text style={{ fontSize: 11.5, color: '#64748B' }}>
+                                    Click any grade pill above to exclude or re-include a grade. Active grades populate the fee table below.
+                                  </Text>
                                 </View>
+                              </>
+                            )}
+                            {meta && meta.category !== 'SCHOOL' && (
+                              <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, padding: 14, gap: 10, marginTop: 4 }}>
+                                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0F172A' }}>
+                                  {bCode === 'DPUE' ? 'Select PU College Streams' : 'Select Degree / UG & PG Programmes'}
+                                </Text>
+                                <View style={styles.chipRow}>
+                                  {(() => {
+                                    const list =
+                                      bCode === 'DPUE'
+                                        ? Array.from(new Set([...PU_PROGRAMS, ...gradeRows.map((r) => r.gradeName).filter((n) => /\bpuc\b/i.test(n))]))
+                                        : (() => {
+                                            const schoolLower = new Set(SCHOOL_GRADES.map((g) => g.toLowerCase()));
+                                            const puLower = new Set(PU_PROGRAMS.map((g) => g.toLowerCase()));
+                                            const merged: string[] = [];
+                                            const seen = new Set<string>();
+                                            for (const item of [...DEGREE_PROGRAMS, ...gradeRows.map((r) => r.gradeName)]) {
+                                              const key = item.trim().toLowerCase();
+                                              if (!key || schoolLower.has(key) || puLower.has(key) || /\bpuc\b/i.test(key) || seen.has(key)) continue;
+                                              seen.add(key);
+                                              merged.push(item.trim());
+                                            }
+                                            return merged;
+                                          })();
+                                    return list.map((p) => {
+                                      const active = gradeRows.some((r) => r.gradeName.toLowerCase() === p.toLowerCase());
+                                      return (
+                                        <Pressable
+                                          key={`${bCode}-${p}`}
+                                          onPress={() => toggleGrade(p, 'COLLEGE')}
+                                          style={[styles.miniChip, active && styles.miniChipActive, webInputReset]}
+                                        >
+                                          <Text style={[styles.miniChipText, active && styles.miniChipTextActive]}>{p}</Text>
+                                        </Pressable>
+                                      );
+                                    });
+                                  })()}
+                                </View>
+                                <View style={[styles.row2, { alignItems: 'flex-end' }]}>
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={styles.label}>Add Custom Course</Text>
+                                    <TextInput
+                                      style={[styles.input, webInputReset]}
+                                      placeholder={bCode === 'DPUE' ? 'e.g. 1st PUC PCMB' : 'e.g. B.Sc Data Science'}
+                                      placeholderTextColor="#94A3B8"
+                                      value={customGrade}
+                                      onChangeText={(t) => {
+                                        setCustomGrade(t);
+                                        if (customGradeHint) setCustomGradeHint('');
+                                      }}
+                                      onSubmitEditing={addCustomGrade}
+                                    />
+                                  </View>
+                                  <Pressable onPress={addCustomGrade} style={styles.secondaryBtn}>
+                                    <Text style={styles.secondaryBtnText}>+ Add Course</Text>
+                                  </Pressable>
+                                </View>
+                                {customGradeHint ? (
+                                  <Text style={{ fontSize: 11, color: '#D97706', fontWeight: '600' }}>{customGradeHint}</Text>
+                                ) : null}
                               </View>
                             )}
                           </View>
@@ -1237,145 +1508,6 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                       })}
                     </View>
                   )}
-                </View>
-
-                {/* Grades & College Streams Selection */}
-                <View style={styles.sectionBox}>
-                  <Text style={styles.sectionTitle}>Select Classes, Grades & College Programmes</Text>
-
-                  {(institutionType === 'SCHOOL' || institutionType === 'MULTI_LEVEL') && (() => {
-                    const elig = getEligibleGradesForBoardConfigs(
-                      boards.map((c) => ({ code: c, fromGrade: boardRanges[c]?.fromGrade, toGrade: boardRanges[c]?.toGrade })),
-                      institutionType
-                    );
-                    const allowedSchool = elig.schoolGrades;
-                    return (
-                      <>
-                        <View style={[styles.chipRow, { marginBottom: 10 }]}>
-                          {allowedSchool.includes('Nursery') && allowedSchool.includes('Grade 10') && (
-                            <Pressable
-                              onPress={() => selectGradeRange(allowedSchool.filter((g) => g !== 'Grade 11' && g !== 'Grade 12'))}
-                              style={styles.quickPresetBtn}
-                            >
-                              <Text style={styles.quickPresetText}>Quick Select: Nursery – Grade 10</Text>
-                            </Pressable>
-                          )}
-                          {allowedSchool.length > 0 && (
-                            <Pressable onPress={() => selectGradeRange(allowedSchool)} style={styles.quickPresetBtn}>
-                              <Text style={styles.quickPresetText}>Quick Select: All Eligible Grades</Text>
-                            </Pressable>
-                          )}
-                          {allowedSchool.includes('Grade 1') && (
-                            <Pressable
-                              onPress={() => selectGradeRange(allowedSchool.filter((g) => !['Nursery', 'LKG', 'UKG', 'Grade 11', 'Grade 12'].includes(g)))}
-                              style={styles.quickPresetBtn}
-                            >
-                              <Text style={styles.quickPresetText}>Grade 1 – Grade 10</Text>
-                            </Pressable>
-                          )}
-                        </View>
-
-                        <Text style={styles.subLabel}>School Grades (Bounded by Selected Boards & Ranges)</Text>
-                        <View style={[styles.chipRow, { marginBottom: 12 }]}>
-                          {allowedSchool.map((g) => {
-                            const active = gradeRows.some((r) => r.gradeName === g);
-                            return (
-                              <Pressable
-                                key={g}
-                                onPress={() => toggleGrade(g, 'SCHOOL')}
-                                style={[styles.miniChip, active && styles.miniChipActive]}
-                              >
-                                <Text style={[styles.miniChipText, active && styles.miniChipTextActive]}>{g}</Text>
-                              </Pressable>
-                            );
-                          })}
-                        </View>
-                      </>
-                    );
-                  })()}
-
-                  {(institutionType === 'PU_COLLEGE' || institutionType === 'MULTI_LEVEL') && (
-                    <>
-                      <Text style={styles.subLabel}>PU College Programmes</Text>
-                      <View style={[styles.chipRow, { marginBottom: 12 }]}>
-                        {(() => {
-                          const merged = Array.from(
-                            new Set([
-                              ...PU_PROGRAMS,
-                              ...gradeRows.map((r) => r.gradeName).filter((n) => /\bpuc\b/i.test(n))
-                            ])
-                          );
-                          return merged.map((p) => {
-                            const active = gradeRows.some((r) => r.gradeName.toLowerCase() === p.toLowerCase());
-                            return (
-                              <Pressable
-                                key={p}
-                                onPress={() => toggleGrade(p, 'COLLEGE')}
-                                style={[styles.miniChip, active && styles.miniChipActive]}
-                              >
-                                <Text style={[styles.miniChipText, active && styles.miniChipTextActive]}>{p}</Text>
-                              </Pressable>
-                            );
-                          });
-                        })()}
-                      </View>
-                    </>
-                  )}
-
-                  {(institutionType === 'DEGREE_COLLEGE' || institutionType === 'MULTI_LEVEL') && (
-                    <>
-                      <Text style={styles.subLabel}>Degree / UG & PG Programmes</Text>
-                      <View style={[styles.chipRow, { marginBottom: 12 }]}>
-                        {(() => {
-                          const schoolLower = new Set(SCHOOL_GRADES.map((g) => g.toLowerCase()));
-                          const puLower = new Set(PU_PROGRAMS.map((g) => g.toLowerCase()));
-                          const merged: string[] = [];
-                          const seen = new Set<string>();
-                          for (const item of [...DEGREE_PROGRAMS, ...gradeRows.map((r) => r.gradeName)]) {
-                            const key = item.trim().toLowerCase();
-                            if (!key || schoolLower.has(key) || puLower.has(key) || /\bpuc\b/i.test(key) || seen.has(key)) continue;
-                            seen.add(key);
-                            merged.push(item.trim());
-                          }
-                          return merged.map((p) => {
-                            const active = gradeRows.some((r) => r.gradeName.toLowerCase() === p.toLowerCase());
-                            return (
-                              <Pressable
-                                key={p}
-                                onPress={() => toggleGrade(p, 'COLLEGE')}
-                                style={[styles.miniChip, active && styles.miniChipActive]}
-                              >
-                                <Text style={[styles.miniChipText, active && styles.miniChipTextActive]}>{p}</Text>
-                              </Pressable>
-                            );
-                          });
-                        })()}
-                      </View>
-                    </>
-                  )}
-
-                  <View style={[styles.row2, { alignItems: 'flex-end' }]}>
-                    <View style={{ flex: 1 }}>
-                      <Text style={styles.label}>Add Custom Grade / Stream</Text>
-                      <TextInput
-                        style={[styles.input, webInputReset]}
-                        placeholder="e.g. B.Sc Data Science"
-                        placeholderTextColor="#94A3B8"
-                        value={customGrade}
-                        onChangeText={(t) => {
-                          setCustomGrade(t);
-                          if (customGradeHint) setCustomGradeHint('');
-                        }}
-                        onSubmitEditing={addCustomGrade}
-                      />
-                    </View>
-                    <Pressable onPress={addCustomGrade} style={styles.secondaryBtn}>
-                      <Text style={styles.secondaryBtnText}>+ Add Grade/Course</Text>
-                    </Pressable>
-                  </View>
-                  {customGradeHint ? (
-                    <Text style={{ fontSize: 11, color: '#D97706', fontWeight: '600', marginTop: 4 }}>{customGradeHint}</Text>
-                  ) : null}
                 </View>
 
                 {/* Apply Defaults Bar + Dynamic Grade-by-Grade Configuration Table */}
@@ -1414,29 +1546,63 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                         <TextInput style={[styles.defInput, webInputReset]} value={defLibrary} onChangeText={setDefLibrary} keyboardType="numeric" />
                       </View>
                     </View>
-                    <Pressable onPress={applyDefaultsToAllGrades} style={styles.applyDefaultsBtn}>
-                      <Text style={styles.applyDefaultsBtnText}>Apply Defaults to All Selected Grades ({gradeRows.length})</Text>
-                    </Pressable>
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                      <Pressable
+                        disabled={checkedGradeNames.length === 0}
+                        onPress={applyDefaultsToAllGrades}
+                        style={[styles.applyDefaultsBtn, checkedGradeNames.length === 0 && { opacity: 0.5 }]}
+                      >
+                        <Text style={styles.applyDefaultsBtnText}>Apply Defaults to Checked Grades ({checkedGradeNames.length})</Text>
+                      </Pressable>
+                      {checkedGradeNames.length === 0 && (
+                        <Text style={{ fontSize: 12, color: '#64748B' }}>Tick one or more grades below to apply these defaults</Text>
+                      )}
+                    </View>
                   </View>
 
                   <ScrollView horizontal showsHorizontalScrollIndicator style={{ marginTop: 12 }}>
                     <View style={styles.tableWrap}>
                       <View style={styles.tableHeader}>
+                        <Pressable
+                          onPress={() => {
+                            const allNames = gradeRows.map((g) => g.gradeName);
+                            setCheckedGradeNames(checkedGradeNames.length === allNames.length ? [] : allNames);
+                          }}
+                          style={{ width: 32, alignItems: 'center', justifyContent: 'center' }}
+                        >
+                          <View style={[styles.checkbox, checkedGradeNames.length === gradeRows.length && gradeRows.length > 0 && styles.checkboxChecked]}>
+                            {checkedGradeNames.length === gradeRows.length && gradeRows.length > 0 ? <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '900' }}>✓</Text> : null}
+                          </View>
+                        </Pressable>
                         <Text style={[styles.th, { width: 140 }]}>Grade / Course</Text>
-                        <Text style={[styles.th, { width: 100 }]}>Sections</Text>
-                        <Text style={[styles.th, { width: 80 }]}>Intake</Text>
-                        <Text style={[styles.th, { width: 95 }]}>Medium</Text>
-                        <Text style={[styles.th, { width: 95 }]}>Tuition ₹</Text>
-                        <Text style={[styles.th, { width: 95 }]}>Adm ₹</Text>
-                        <Text style={[styles.th, { width: 95 }]}>Trans ₹</Text>
-                        <Text style={[styles.th, { width: 95 }]}>Lib ₹</Text>
+                        <Text style={[styles.th, { width: 100 }]}>Sections *</Text>
+                        <Text style={[styles.th, { width: 80 }]}>Max Intake *</Text>
+                        <Text style={[styles.th, { width: 95 }]}>Medium *</Text>
+                        <Text style={[styles.th, { width: 95 }]}>Tuition Fee (₹) *</Text>
+                        <Text style={[styles.th, { width: 95 }]}>Admission Fee (₹) *</Text>
+                        <Text style={[styles.th, { width: 95 }]}>Transport Fee (₹)</Text>
+                        <Text style={[styles.th, { width: 95 }]}>Library Fee (₹)</Text>
                         <Text style={[styles.th, { width: 60 }]}>Action</Text>
                       </View>
                       {gradeRows.length === 0 ? (
                         <Text style={styles.emptyTableText}>Select one or more grades/courses above to configure.</Text>
                       ) : (
-                        gradeRows.map((row, idx) => (
+                        gradeRows.map((row, idx) => {
+                          const isChecked = checkedGradeNames.includes(row.gradeName);
+                          return (
                           <View key={row.gradeName} style={styles.tableRow}>
+                            <Pressable
+                              onPress={() =>
+                                setCheckedGradeNames((prev) =>
+                                  isChecked ? prev.filter((n) => n !== row.gradeName) : [...prev, row.gradeName]
+                                )
+                              }
+                              style={{ width: 32, alignItems: 'center', justifyContent: 'center' }}
+                            >
+                              <View style={[styles.checkbox, isChecked && styles.checkboxChecked]}>
+                                {isChecked ? <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '900' }}>✓</Text> : null}
+                              </View>
+                            </Pressable>
                             <Text style={[styles.tdName, { width: 140 }]}>{row.gradeName}</Text>
                             <TextInput
                               style={[styles.tdInput, webInputReset, { width: 100 }]}
@@ -1479,13 +1645,17 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                               keyboardType="numeric"
                             />
                             <Pressable
-                              onPress={() => setGradeRows((prev) => prev.filter((_, i) => i !== idx))}
+                              onPress={() => {
+                                setCheckedGradeNames((prev) => prev.filter((n) => n !== row.gradeName));
+                                setGradeRows((prev) => prev.filter((_, i) => i !== idx));
+                              }}
                               style={styles.removeRowBtn}
                             >
                               <Text style={styles.removeRowText}>✕</Text>
                             </Pressable>
                           </View>
-                        ))
+                          );
+                        })
                       )}
                     </View>
                   </ScrollView>
@@ -1557,6 +1727,8 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                     <BellScheduleEditor
                       periods={bellSchedule}
                       onChange={(next) => setBellSchedule(next as any)}
+                      bellIntervalMinutes={bellIntervalMinutes}
+                      onChangeInterval={setBellIntervalMinutes}
                     />
                   </View>
                 </View>
@@ -1565,12 +1737,26 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
 
             {activeTab === 'OPERATIONS' && (
               <>
-                {/* Branch Admin Quick-Create */}
+                {/* Assigned Branch Admin(s) + Edit / Change Password + Add Another */}
                 <View style={styles.sectionBox}>
-                  <Text style={styles.sectionTitle}>Provision Branch Admin (Scoped to {code || branch.code})</Text>
-                  <Text style={styles.helperText}>
-                    Quickly create a dedicated Branch Admin login for this campus. Leave blank if already provisioned.
-                  </Text>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                    <View>
+                      <Text style={styles.sectionTitle}>Assigned Branch Admin Account(s) ({branchAdmins.length})</Text>
+                      <Text style={styles.helperText}>
+                        Manage existing Branch Admin credentials or reset their password.
+                      </Text>
+                    </View>
+                    {branchAdmins.length > 0 && (
+                      <Pressable
+                        onPress={() => setShowAddAnotherAdmin((v) => !v)}
+                        style={styles.secondaryBtn}
+                      >
+                        <Text style={styles.secondaryBtnText}>
+                          {showAddAnotherAdmin ? 'Hide Add Form' : '+ Add Another Branch Admin'}
+                        </Text>
+                      </Pressable>
+                    )}
+                  </View>
 
                   {adminNotice ? (
                     <View style={[styles.inlineNotice, adminNotice.ok ? styles.inlineOk : styles.inlineErr]}>
@@ -1580,75 +1766,190 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
                     </View>
                   ) : null}
 
-                  <View style={[styles.row2, { marginTop: 10 }]}>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Admin Full Name</Text>
-                      <TextInput
-                        style={[styles.input, webInputReset]}
-                        value={adminFullName}
-                        onChangeText={setAdminFullName}
-                        placeholder="e.g., Rajesh Kulkarni"
-                        placeholderTextColor="#94A3B8"
-                        autoComplete="off"
-                      />
+                  {branchAdmins.map((adm) => {
+                    const isEditingThis = editingAdminId === adm.id;
+                    return (
+                      <View key={adm.id} style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, padding: 12, gap: 8 }}>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                          <View style={{ gap: 2 }}>
+                            <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                              <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>{adm.fullName}</Text>
+                              <View style={{ backgroundColor: '#DCFCE7', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
+                                <Text style={{ fontSize: 10.5, fontWeight: '800', color: '#15803D' }}>
+                                  {adm.isActive !== false ? 'ACTIVE' : 'INACTIVE'}
+                                </Text>
+                              </View>
+                            </View>
+                            <Text style={{ fontSize: 12.5, color: '#475569' }}>
+                              {adm.email} • {adm.phone || '—'}
+                            </Text>
+                          </View>
+                          {!isEditingThis && (
+                            <Pressable
+                              onPress={() => {
+                                setEditingAdminId(adm.id);
+                                setEditAdminForm({
+                                  fullName: adm.fullName,
+                                  email: adm.email,
+                                  phone: adm.phone || '',
+                                  newPassword: '',
+                                  confirmPassword: ''
+                                });
+                                setAdminNotice(null);
+                              }}
+                              style={styles.secondaryBtn}
+                            >
+                              <Text style={styles.secondaryBtnText}>Edit / Change Password</Text>
+                            </Pressable>
+                          )}
+                        </View>
+
+                        {isEditingThis && (
+                          <View style={{ gap: 10, marginTop: 6, paddingTop: 10, borderTopWidth: 1, borderTopColor: '#E2E8F0' }}>
+                            <View style={styles.row3}>
+                              <View style={styles.col}>
+                                <Text style={styles.label}>Admin Full Name *</Text>
+                                <TextInput
+                                  style={[styles.input, webInputReset]}
+                                  value={editAdminForm.fullName}
+                                  onChangeText={(v) => setEditAdminForm((p) => ({ ...p, fullName: v }))}
+                                  placeholder="e.g., Rajesh Kulkarni"
+                                  placeholderTextColor="#94A3B8"
+                                />
+                              </View>
+                              <View style={styles.col}>
+                                <Text style={styles.label}>Official Email *</Text>
+                                <TextInput
+                                  style={[styles.input, webInputReset]}
+                                  value={editAdminForm.email}
+                                  onChangeText={(v) => setEditAdminForm((p) => ({ ...p, email: v }))}
+                                  placeholder="e.g., admin@skanda.edu.in"
+                                  placeholderTextColor="#94A3B8"
+                                  autoCapitalize="none"
+                                />
+                              </View>
+                              <View style={styles.col}>
+                                <Text style={styles.label}>10-Digit Phone *</Text>
+                                <TextInput
+                                  style={[styles.input, webInputReset]}
+                                  value={editAdminForm.phone}
+                                  onChangeText={(v) => setEditAdminForm((p) => ({ ...p, phone: v.replace(/\D/g, '').slice(0, 10) }))}
+                                  placeholder="e.g., 9845012345"
+                                  placeholderTextColor="#94A3B8"
+                                  keyboardType="phone-pad"
+                                  maxLength={10}
+                                />
+                              </View>
+                            </View>
+                            <View style={styles.row2}>
+                              <View style={styles.col}>
+                                <PasswordInput
+                                  label="New Password (Optional — Min 8 chars)"
+                                  value={editAdminForm.newPassword}
+                                  onChangeText={(v) => setEditAdminForm((p) => ({ ...p, newPassword: v }))}
+                                  placeholder="Leave blank to keep current"
+                                  placeholderTextColor="#94A3B8"
+                                  autoComplete="new-password"
+                                />
+                              </View>
+                              <View style={styles.col}>
+                                <PasswordInput
+                                  label="Confirm New Password"
+                                  value={editAdminForm.confirmPassword}
+                                  onChangeText={(v) => setEditAdminForm((p) => ({ ...p, confirmPassword: v }))}
+                                  placeholder="Re-enter new password"
+                                  placeholderTextColor="#94A3B8"
+                                  autoComplete="new-password"
+                                />
+                              </View>
+                            </View>
+                            <View style={{ flexDirection: 'row', gap: 8, justifyContent: 'flex-end' }}>
+                              <Pressable onPress={() => setEditingAdminId(null)} disabled={savingAdminEdit} style={styles.cancelBtn}>
+                                <Text style={styles.cancelBtnText}>Cancel</Text>
+                              </Pressable>
+                              <Pressable onPress={handleUpdateExistingAdmin} disabled={savingAdminEdit} style={styles.saveBtn}>
+                                <Text style={styles.saveBtnText}>{savingAdminEdit ? 'Updating...' : 'Update Branch Admin'}</Text>
+                              </Pressable>
+                            </View>
+                          </View>
+                        )}
+                      </View>
+                    );
+                  })}
+
+                  {(branchAdmins.length === 0 || showAddAnotherAdmin) && (
+                    <View style={{ gap: 10, marginTop: 6 }}>
+                      <View style={styles.row2}>
+                        <View style={styles.col}>
+                          <Text style={styles.label}>Admin Full Name *</Text>
+                          <TextInput
+                            style={[styles.input, webInputReset]}
+                            value={adminFullName}
+                            onChangeText={setAdminFullName}
+                            placeholder="e.g., Rajesh Kulkarni"
+                            placeholderTextColor="#94A3B8"
+                            autoComplete="off"
+                          />
+                        </View>
+                        <View style={styles.col}>
+                          <Text style={styles.label}>Official Email *</Text>
+                          <TextInput
+                            style={[styles.input, webInputReset]}
+                            value={adminEmail}
+                            onChangeText={setAdminEmail}
+                            placeholder="e.g., admin.wfd@skanda.edu.in"
+                            placeholderTextColor="#94A3B8"
+                            autoCapitalize="none"
+                            autoComplete="off"
+                          />
+                        </View>
+                      </View>
+                      <View style={styles.row3}>
+                        <View style={styles.col}>
+                          <Text style={styles.label}>10-Digit Phone *</Text>
+                          <TextInput
+                            style={[styles.input, webInputReset]}
+                            value={adminPhone}
+                            onChangeText={(v) => setAdminPhone(v.replace(/\D/g, '').slice(0, 10))}
+                            placeholder="e.g., 9845012345"
+                            placeholderTextColor="#94A3B8"
+                            keyboardType="phone-pad"
+                            maxLength={10}
+                            autoComplete="off"
+                          />
+                        </View>
+                        <View style={styles.col}>
+                          <PasswordInput
+                            label="Temporary Password *"
+                            value={adminPassword}
+                            onChangeText={setAdminPassword}
+                            placeholder="Min 8 characters"
+                            placeholderTextColor="#94A3B8"
+                            autoComplete="new-password"
+                          />
+                        </View>
+                        <View style={styles.col}>
+                          <PasswordInput
+                            label="Confirm Password *"
+                            value={adminConfirmPassword}
+                            onChangeText={setAdminConfirmPassword}
+                            placeholder="Re-enter password"
+                            placeholderTextColor="#94A3B8"
+                            autoComplete="new-password"
+                          />
+                        </View>
+                      </View>
+                      <Pressable
+                        onPress={handleProvisionAdmin}
+                        disabled={provisioningAdmin}
+                        style={[styles.secondaryBtn, { alignSelf: 'flex-start' }]}
+                      >
+                        <Text style={styles.secondaryBtnText}>
+                          {provisioningAdmin ? 'Provisioning...' : '+ Create Branch Admin Account'}
+                        </Text>
+                      </Pressable>
                     </View>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Official Email</Text>
-                      <TextInput
-                        style={[styles.input, webInputReset]}
-                        value={adminEmail}
-                        onChangeText={setAdminEmail}
-                        placeholder="admin.wfd@skanda.edu.in"
-                        placeholderTextColor="#94A3B8"
-                        autoCapitalize="none"
-                        autoComplete="off"
-                      />
-                    </View>
-                  </View>
-                  <View style={[styles.row3, { marginTop: 10 }]}>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>10-Digit Phone</Text>
-                      <TextInput
-                        style={[styles.input, webInputReset]}
-                        value={adminPhone}
-                        onChangeText={(v) => setAdminPhone(v.replace(/\D/g, '').slice(0, 10))}
-                        placeholder="9845012345"
-                        placeholderTextColor="#94A3B8"
-                        keyboardType="phone-pad"
-                        maxLength={10}
-                        autoComplete="off"
-                      />
-                    </View>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Temporary Password</Text>
-                      <PasswordInput
-                        value={adminPassword}
-                        onChangeText={setAdminPassword}
-                        placeholder="Set strong password"
-                        placeholderTextColor="#94A3B8"
-                        autoComplete="new-password"
-                      />
-                    </View>
-                    <View style={styles.col}>
-                      <Text style={styles.label}>Confirm Password</Text>
-                      <PasswordInput
-                        value={adminConfirmPassword}
-                        onChangeText={setAdminConfirmPassword}
-                        placeholder="Re-enter password"
-                        placeholderTextColor="#94A3B8"
-                        autoComplete="new-password"
-                      />
-                    </View>
-                  </View>
-                  <Pressable
-                    onPress={handleProvisionAdmin}
-                    disabled={provisioningAdmin}
-                    style={[styles.secondaryBtn, { marginTop: 12, alignSelf: 'flex-start' }]}
-                  >
-                    <Text style={styles.secondaryBtnText}>
-                      {provisioningAdmin ? 'Provisioning...' : '+ Create Branch Admin Account'}
-                    </Text>
-                  </Pressable>
+                  )}
                 </View>
 
                 {/* Fee & Receipt Rules */}
@@ -1782,16 +2083,38 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
 
           {/* Sticky Footer */}
           <View style={styles.footer}>
-            <Pressable onPress={onClose} style={styles.cancelBtn} disabled={saving}>
-              <Text style={styles.cancelBtnText}>Close</Text>
-            </Pressable>
-            <Pressable onPress={handleSaveAll} disabled={saving} style={styles.saveBtn}>
-              {saving ? (
-                <ActivityIndicator color="#FFFFFF" size="small" />
-              ) : (
-                <Text style={styles.saveBtnText}>Save All Changes</Text>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Pressable onPress={onClose} style={styles.cancelBtn} disabled={saving}>
+                <Text style={styles.cancelBtnText}>Close</Text>
+              </Pressable>
+              {activeTab !== 'IDENTITY' && (
+                <Pressable
+                  onPress={() => setActiveTab(activeTab === 'OPERATIONS' ? 'ACADEMICS' : 'IDENTITY')}
+                  style={styles.cancelBtn}
+                  disabled={saving}
+                >
+                  <Text style={styles.cancelBtnText}>← Back</Text>
+                </Pressable>
               )}
-            </Pressable>
+            </View>
+            <View style={{ flexDirection: 'row', gap: 10 }}>
+              <Pressable onPress={handleSaveAll} disabled={saving} style={styles.saveBtn}>
+                {saving ? (
+                  <ActivityIndicator color="#FFFFFF" size="small" />
+                ) : (
+                  <Text style={styles.saveBtnText}>Save All Changes</Text>
+                )}
+              </Pressable>
+              {activeTab !== 'OPERATIONS' && (
+                <Pressable
+                  onPress={() => setActiveTab(activeTab === 'IDENTITY' ? 'ACADEMICS' : 'OPERATIONS')}
+                  style={styles.saveBtn}
+                  disabled={saving}
+                >
+                  <Text style={styles.saveBtnText}>Next →</Text>
+                </Pressable>
+              )}
+            </View>
           </View>
         </View>
       </View>
@@ -1800,6 +2123,36 @@ export function EditBranchWorkspaceModal({ visible, branch, onClose, onSaved }: 
 }
 
 const styles = StyleSheet.create({
+  checkbox: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: '#94A3B8',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
+  checkboxChecked: {
+    backgroundColor: '#1D4ED8',
+    borderColor: '#1D4ED8',
+  },
+  floatingDropdown: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    zIndex: 9999,
+    maxHeight: 220,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    marginTop: 4,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 10px 25px rgba(15, 23, 42, 0.14)' } as any)
+      : { elevation: 8 }),
+  },
   backdrop: {
     flex: 1,
     backgroundColor: 'rgba(15, 23, 42, 0.6)',

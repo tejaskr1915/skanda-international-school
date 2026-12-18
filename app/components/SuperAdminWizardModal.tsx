@@ -16,6 +16,7 @@ import { api } from '../services/api';
 import { PasswordInput } from './PasswordInput';
 import { DateInput } from './DateInput';
 import { BellScheduleEditor } from './BellScheduleEditor';
+import { FloatingSelect } from './FloatingSelect';
 import { INDIA_STATES_AND_UTS, getCitiesForState } from '../constants/indiaStatesCities';
 import {
   BOARD_DEFINITIONS,
@@ -31,9 +32,13 @@ import {
 type InstitutionType = 'SCHOOL' | 'PU_COLLEGE' | 'DEGREE_COLLEGE' | 'MULTI_LEVEL';
 type AdmissionStatusType = 'OPEN' | 'CLOSED';
 
+export const CREATE_BRANCH_DRAFT_KEY = 'skanda_create_branch_draft_v1';
+
 interface Props {
   visible: boolean;
   isFirstBranch?: boolean;
+  initialStep?: 1 | 2 | 3;
+  onStepChange?: (step: 1 | 2 | 3) => void;
   onClose: () => void;
   onCreated: (branch: any) => void;
 }
@@ -134,9 +139,17 @@ function parseIstToMinutes(raw: string): number | null {
 
 const webInputReset = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {};
 
-export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose, onCreated }: Props) {
+export function SuperAdminWizardModal({
+  visible,
+  isFirstBranch = false,
+  initialStep,
+  onStepChange,
+  onClose,
+  onCreated,
+}: Props) {
   const wizardScrollRef = useRef<ScrollView>(null);
-  const [step, setStep] = useState<1 | 2 | 3>(1);
+  const [step, setStep] = useState<1 | 2 | 3>(initialStep || 1);
+  const hydratedDraftRef = useRef(false);
 
   useEffect(() => {
     if (!visible) return;
@@ -158,10 +171,9 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
   const [institutionType, setInstitutionType] = useState<InstitutionType>('SCHOOL');
   const [city, setCity] = useState('');
   const [stateName, setStateName] = useState('');
-  const [stateSearch, setStateSearch] = useState('');
   const [showStateDropdown, setShowStateDropdown] = useState(false);
-  const [citySearch, setCitySearch] = useState('');
   const [showCityDropdown, setShowCityDropdown] = useState(false);
+  const [openGradeDropdown, setOpenGradeDropdown] = useState<string | null>(null);
   const [pincode, setPincode] = useState('');
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
@@ -180,6 +192,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
     CBSE: { licenceNumber: '', fromGrade: 'Nursery', toGrade: 'Grade 12' }
   });
   const [selectedGrades, setSelectedGrades] = useState<string[]>(['Grade 1', 'Grade 2', 'Grade 3']);
+  const [checkedGradeNames, setCheckedGradeNames] = useState<string[]>(['Grade 1', 'Grade 2', 'Grade 3']);
   const [customGradeInput, setCustomGradeInput] = useState('');
   const [bulkSections, setBulkSections] = useState('');
   const [bulkIntake, setBulkIntake] = useState('');
@@ -198,6 +211,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
     { label: 'Term 3', startDate: '', endDate: '' }
   ]);
   const [bellSchedule, setBellSchedule] = useState<Array<{ id: string; period: string; time: string }>>(DEFAULT_BELL_SCHEDULE);
+  const [bellIntervalMinutes, setBellIntervalMinutes] = useState<number>(45);
 
   // Step 3: Operational Policies, Communication, Facilities & Branch Admin (UC-BR-03)
   const [receiptPrefix, setReceiptPrefix] = useState('');
@@ -215,11 +229,25 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
   const [adminPassword, setAdminPassword] = useState('');
   const [adminConfirmPassword, setAdminConfirmPassword] = useState('');
   const [provisioningAdmin, setProvisioningAdmin] = useState(false);
-  const [provisionedAdminEmail, setProvisionedAdminEmail] = useState<string | null>(null);
+  const [provisionedAdmins, setProvisionedAdmins] = useState<Array<{ fullName: string; email: string; phone: string }>>([]);
   const [adminInlineMsg, setAdminInlineMsg] = useState<{ ok: boolean; text: string } | null>(null);
 
   const [submitting, setSubmitting] = useState(false);
   const [errorMsg, setErrorMsg] = useState<string | null>(null);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof document === 'undefined') return;
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') {
+        setShowStateDropdown(false);
+        setShowCityDropdown(false);
+        setShowYearDropdown(false);
+        setOpenGradeDropdown(null);
+      }
+    };
+    document.addEventListener('keydown', onKey);
+    return () => document.removeEventListener('keydown', onKey);
+  }, []);
 
   const resetForm = () => {
     setStep(1);
@@ -231,10 +259,9 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
     setInstitutionType('SCHOOL');
     setCity('');
     setStateName('');
-    setStateSearch('');
     setShowStateDropdown(false);
-    setCitySearch('');
     setShowCityDropdown(false);
+    setOpenGradeDropdown(null);
     setPincode('');
     setAddress('');
     setPhone('');
@@ -249,6 +276,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
     setSelectedBoards(['CBSE']);
     setBoardConfigs({ CBSE: { licenceNumber: '', fromGrade: 'Nursery', toGrade: 'Grade 12' } });
     setSelectedGrades(['Grade 1', 'Grade 2', 'Grade 3']);
+    setCheckedGradeNames(['Grade 1', 'Grade 2', 'Grade 3']);
     setCustomGradeInput('');
     setBulkSections('');
     setBulkIntake('');
@@ -267,6 +295,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
       { label: 'Term 3', startDate: '', endDate: '' }
     ]);
     setBellSchedule(DEFAULT_BELL_SCHEDULE);
+    setBellIntervalMinutes(45);
     setReceiptPrefix('');
     setLateFeeRule('₹50/day after 10th of due month');
     setInstallmentSchedule('TERM_WISE');
@@ -282,7 +311,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
     setAdminPassword('');
     setAdminConfirmPassword('');
     setProvisioningAdmin(false);
-    setProvisionedAdminEmail(null);
+    setProvisionedAdmins([]);
     setAdminInlineMsg(null);
     setErrorMsg(null);
   };
@@ -302,18 +331,207 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
     adminPhone.trim()
   );
 
+  const clearDraftStorage = () => {
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.sessionStorage) {
+      try {
+        window.sessionStorage.removeItem(CREATE_BRANCH_DRAFT_KEY);
+      } catch {}
+    }
+  };
+
+  useEffect(() => {
+    if (!visible) {
+      hydratedDraftRef.current = false;
+      return;
+    }
+    if (hydratedDraftRef.current) return;
+    hydratedDraftRef.current = true;
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.sessionStorage) {
+      try {
+        const raw = window.sessionStorage.getItem(CREATE_BRANCH_DRAFT_KEY);
+        if (raw) {
+          const d = JSON.parse(raw);
+          if (d && typeof d === 'object') {
+            if (initialStep) setStep(initialStep);
+            else if (d.step === 1 || d.step === 2 || d.step === 3) setStep(d.step);
+            if (d.maxUnlockedStep === 1 || d.maxUnlockedStep === 2 || d.maxUnlockedStep === 3) {
+              setMaxUnlockedStep(d.maxUnlockedStep);
+            }
+            if (d.createdBranchId !== undefined) setCreatedBranchId(d.createdBranchId);
+            if (typeof d.name === 'string') setName(d.name);
+            if (typeof d.code === 'string') setCode(d.code);
+            if (typeof d.campusActive === 'boolean') setCampusActive(d.campusActive);
+            if (d.institutionType) setInstitutionType(d.institutionType);
+            if (typeof d.city === 'string') setCity(d.city);
+            if (typeof d.stateName === 'string') setStateName(d.stateName);
+            if (typeof d.pincode === 'string') setPincode(d.pincode);
+            if (typeof d.address === 'string') setAddress(d.address);
+            if (typeof d.phone === 'string') setPhone(d.phone);
+            if (typeof d.branchEmail === 'string') setBranchEmail(d.branchEmail);
+            if (typeof d.startTime === 'string') setStartTime(d.startTime);
+            if (typeof d.endTime === 'string') setEndTime(d.endTime);
+            if (typeof d.activeAcademicYear === 'string') setActiveAcademicYear(d.activeAcademicYear);
+            if (d.admissionStatus === 'OPEN' || d.admissionStatus === 'CLOSED') setAdmissionStatus(d.admissionStatus);
+            if (Array.isArray(d.selectedBoards)) setSelectedBoards(d.selectedBoards);
+            if (d.boardConfigs && typeof d.boardConfigs === 'object') setBoardConfigs(d.boardConfigs);
+            if (Array.isArray(d.selectedGrades)) setSelectedGrades(d.selectedGrades);
+            if (Array.isArray(d.checkedGradeNames)) setCheckedGradeNames(d.checkedGradeNames);
+            if (typeof d.bulkSections === 'string') setBulkSections(d.bulkSections);
+            if (typeof d.bulkIntake === 'string') setBulkIntake(d.bulkIntake);
+            if (typeof d.bulkMedium === 'string') setBulkMedium(d.bulkMedium);
+            if (typeof d.bulkTuition === 'string') setBulkTuition(d.bulkTuition);
+            if (typeof d.bulkAdmission === 'string') setBulkAdmission(d.bulkAdmission);
+            if (typeof d.bulkTransport === 'string') setBulkTransport(d.bulkTransport);
+            if (typeof d.bulkLibrary === 'string') setBulkLibrary(d.bulkLibrary);
+            if (Array.isArray(d.gradeConfigs)) setGradeConfigs(d.gradeConfigs);
+            if (d.workingDays === 'MON_FRI' || d.workingDays === 'MON_SAT') setWorkingDays(d.workingDays);
+            if (d.termStructure === '2_TERMS' || d.termStructure === '3_TERMS') setTermStructure(d.termStructure);
+            if (Array.isArray(d.terms)) setTerms(d.terms);
+            if (Array.isArray(d.bellSchedule)) setBellSchedule(d.bellSchedule);
+            if (typeof d.bellIntervalMinutes === 'number') setBellIntervalMinutes(d.bellIntervalMinutes);
+            if (typeof d.receiptPrefix === 'string') setReceiptPrefix(d.receiptPrefix);
+            if (typeof d.lateFeeRule === 'string') setLateFeeRule(d.lateFeeRule);
+            if (typeof d.installmentSchedule === 'string') setInstallmentSchedule(d.installmentSchedule);
+            if (typeof d.attendanceMode === 'string') setAttendanceMode(d.attendanceMode);
+            if (typeof d.gradingScale === 'string') setGradingScale(d.gradingScale);
+            if (typeof d.examHallTicketRules === 'string') setExamHallTicketRules(d.examHallTicketRules);
+            if (typeof d.whatsappTag === 'string') setWhatsappTag(d.whatsappTag);
+            if (typeof d.defaultEmailSignature === 'string') setDefaultEmailSignature(d.defaultEmailSignature);
+            if (Array.isArray(d.facilities)) setFacilities(d.facilities);
+            if (Array.isArray(d.provisionedAdmins)) setProvisionedAdmins(d.provisionedAdmins);
+            if (typeof d.adminFullName === 'string') setAdminFullName(d.adminFullName);
+            if (typeof d.adminEmail === 'string') setAdminEmail(d.adminEmail);
+            if (typeof d.adminPhone === 'string') setAdminPhone(d.adminPhone);
+          }
+        }
+      } catch {}
+    }
+  }, [visible]);
+
+  useEffect(() => {
+    if (!visible) return;
+    onStepChange?.(step);
+    if (Platform.OS === 'web' && typeof window !== 'undefined' && window.sessionStorage) {
+      try {
+        window.sessionStorage.setItem(
+          CREATE_BRANCH_DRAFT_KEY,
+          JSON.stringify({
+            step,
+            maxUnlockedStep,
+            createdBranchId,
+            name,
+            code,
+            campusActive,
+            institutionType,
+            city,
+            stateName,
+            pincode,
+            address,
+            phone,
+            branchEmail,
+            startTime,
+            endTime,
+            activeAcademicYear,
+            admissionStatus,
+            selectedBoards,
+            boardConfigs,
+            selectedGrades,
+            checkedGradeNames,
+            bulkSections,
+            bulkIntake,
+            bulkMedium,
+            bulkTuition,
+            bulkAdmission,
+            bulkTransport,
+            bulkLibrary,
+            gradeConfigs,
+            workingDays,
+            termStructure,
+            terms,
+            bellSchedule,
+            bellIntervalMinutes,
+            receiptPrefix,
+            lateFeeRule,
+            installmentSchedule,
+            attendanceMode,
+            gradingScale,
+            examHallTicketRules,
+            whatsappTag,
+            defaultEmailSignature,
+            facilities,
+            provisionedAdmins,
+            adminFullName,
+            adminEmail,
+            adminPhone,
+          })
+        );
+      } catch {}
+    }
+  }, [
+    visible,
+    step,
+    maxUnlockedStep,
+    createdBranchId,
+    name,
+    code,
+    campusActive,
+    institutionType,
+    city,
+    stateName,
+    pincode,
+    address,
+    phone,
+    branchEmail,
+    startTime,
+    endTime,
+    activeAcademicYear,
+    admissionStatus,
+    selectedBoards,
+    boardConfigs,
+    selectedGrades,
+    checkedGradeNames,
+    bulkSections,
+    bulkIntake,
+    bulkMedium,
+    bulkTuition,
+    bulkAdmission,
+    bulkTransport,
+    bulkLibrary,
+    gradeConfigs,
+    workingDays,
+    termStructure,
+    terms,
+    bellSchedule,
+    bellIntervalMinutes,
+    receiptPrefix,
+    lateFeeRule,
+    installmentSchedule,
+    attendanceMode,
+    gradingScale,
+    examHallTicketRules,
+    whatsappTag,
+    defaultEmailSignature,
+    facilities,
+    provisionedAdmins,
+    adminFullName,
+    adminEmail,
+    adminPhone,
+  ]);
+
   const handleClose = () => {
     if (submitting || provisioningAdmin) return;
     if (hasUnsavedChanges) {
       setShowDiscardConfirm(true);
       return;
     }
+    clearDraftStorage();
     resetForm();
     onClose();
   };
 
   const confirmDiscardAndClose = () => {
     setShowDiscardConfirm(false);
+    clearDraftStorage();
     resetForm();
     onClose();
   };
@@ -404,7 +622,25 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
     }
     const nextConfigs = { ...boardConfigs, [boardCode]: updated };
     setBoardConfigs(nextConfigs);
-    pruneOutOfRangeGrades(selectedBoards, nextConfigs, institutionType);
+    setOpenGradeDropdown(null);
+
+    // Auto-tick all grades in the selected From-To range while pruning out-of-range grades
+    const fIdx = maxG.indexOf(updated.fromGrade);
+    const tIdx = maxG.indexOf(updated.toGrade);
+    const rangeGrades = fIdx !== -1 && tIdx !== -1 && fIdx <= tIdx ? maxG.slice(fIdx, tIdx + 1) : [];
+    const list = selectedBoards.map((b) => {
+      const cfg = nextConfigs[b];
+      const mg = getGradesForBoardCode(b);
+      return { code: b, fromGrade: cfg?.fromGrade || mg[0] || '', toGrade: cfg?.toGrade || mg[mg.length - 1] || '' };
+    });
+    const nextEligible = getEligibleGradesForBoardConfigs(list, institutionType);
+    const allowedSet = new Set([...nextEligible.schoolGrades, ...nextEligible.puProgrammes, ...nextEligible.degreeProgrammes]);
+    setSelectedGrades((currGrades) => {
+      const kept = currGrades.filter((g) => allowedSet.has(g) || (!PRESET_SCHOOL_GRADES.includes(g) && !PRESET_PU_PROGRAMMES.includes(g)));
+      const merged = Array.from(new Set([...kept, ...rangeGrades]));
+      syncGradeConfigsFromSelection(merged);
+      return merged;
+    });
   };
 
   const toggleGrade = (gradeName: string) => {
@@ -502,8 +738,11 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
     if (address.trim().length > 500) errs.address = 'Address must be 500 characters or fewer.';
     if (address.trim() && !pincode.trim()) errs.pincode = '6-digit Pincode is required when address is entered.';
     else if (pincode.trim() && !/^\d{6}$/.test(pincode.trim())) errs.pincode = 'Pincode must be a valid 6-digit number.';
-    if (phone.trim() && !/^\d{10}$/.test(phone.replace(/\D/g, ''))) {
-      errs.phone = 'Official Phone must be a valid 10-digit number.';
+    if (phone.trim()) {
+      const digits = phone.replace(/\D/g, '');
+      if (!/^[2-9]\d{9}$/.test(digits) || /^(\d)\1{9}$/.test(digits)) {
+        errs.phone = 'Enter a valid 10-digit Official Phone (no repeating dummy digits).';
+      }
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(branchEmail.trim())) {
       errs.branchEmail = 'Please enter a valid Branch Email address.';
@@ -623,6 +862,14 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
       if (gc.admissionFee === '' || gc.admissionFee === undefined || Number.isNaN(Number(gc.admissionFee)) || Number(gc.admissionFee) < 0) {
         return `Admission Fee (₹) for ${gc.gradeName} must be 0 or greater.`;
       }
+      const trVal = gc.transportFee === '' || gc.transportFee === undefined ? 0 : Number(gc.transportFee);
+      const libVal = gc.libraryFee === '' || gc.libraryFee === undefined ? 0 : Number(gc.libraryFee);
+      if (Number.isNaN(trVal) || trVal < 0) {
+        return `Transport Fee (₹) for ${gc.gradeName} must be 0 or greater.`;
+      }
+      if (Number.isNaN(libVal) || libVal < 0) {
+        return `Library Fee (₹) for ${gc.gradeName} must be 0 or greater.`;
+      }
     }
     const termErr = validateAcademicTerms(termStructure, terms);
     if (termErr) return termErr;
@@ -651,6 +898,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
           termStructure,
           terms: terms.slice(0, termStructure === '3_TERMS' ? 3 : 2),
           bellSchedule,
+          bellIntervalMinutes,
           gradeConfigs
         }
       });
@@ -671,7 +919,10 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
   const validateAdminFields = (): string | null => {
     if (adminFullName.trim().length < 2) return 'Branch Admin Full Name must be at least 2 characters.';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail.trim())) return 'Please enter a valid Official Email for Branch Admin.';
-    if (!/^\d{10}$/.test(adminPhone.replace(/\D/g, ''))) return 'Branch Admin 10-Digit Phone must be exactly 10 digits.';
+    const digits = adminPhone.replace(/\D/g, '');
+    if (!/^[6-9]\d{9}$/.test(digits) || /^(\d)\1{9}$/.test(digits)) {
+      return 'Branch Admin Phone must be a valid 10-digit Indian mobile number (starts with 6-9).';
+    }
     if (!adminPassword || adminPassword.length < 8) return 'Temporary Password must be at least 8 characters long.';
     if (adminPassword !== adminConfirmPassword) return 'Temporary Password and Confirm Password do not match.';
     return null;
@@ -680,7 +931,6 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
   const handleProvisionAdminNow = async () => {
     setAdminInlineMsg(null);
     setErrorMsg(null);
-    if (provisionedAdminEmail) return;
     const adminErr = validateAdminFields();
     if (adminErr) {
       setAdminInlineMsg({ ok: false, text: adminErr });
@@ -693,11 +943,14 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
 
     setProvisioningAdmin(true);
     try {
+      const emailSaved = adminEmail.trim().toLowerCase();
+      const nameSaved = adminFullName.trim();
+      const phoneSaved = adminPhone.replace(/\D/g, '');
       const staffRes = await api.provisionStaff(
         {
-          fullName: adminFullName.trim(),
-          email: adminEmail.trim().toLowerCase(),
-          phone: adminPhone.replace(/\D/g, ''),
+          fullName: nameSaved,
+          email: emailSaved,
+          phone: phoneSaved,
           password: adminPassword,
           role: 'ADMIN',
           branchId: createdBranchId
@@ -708,8 +961,12 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
         setAdminInlineMsg({ ok: false, text: sanitizeUserError(staffRes?.message, 'Failed to provision Branch Admin.') });
         return;
       }
-      const emailSaved = adminEmail.trim().toLowerCase();
-      setProvisionedAdminEmail(emailSaved);
+      setProvisionedAdmins((prev) => [...prev, { fullName: nameSaved, email: emailSaved, phone: phoneSaved }]);
+      setAdminFullName('');
+      setAdminEmail('');
+      setAdminPhone('');
+      setAdminPassword('');
+      setAdminConfirmPassword('');
       setAdminInlineMsg({ ok: true, text: `Branch Admin provisioned: ${emailSaved}` });
     } catch (e: any) {
       setAdminInlineMsg({ ok: false, text: sanitizeUserError(e, 'Failed to provision Branch Admin.') });
@@ -739,8 +996,10 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
       return;
     }
 
+    const emailLower = adminEmail.trim().toLowerCase();
+    const alreadyProvisioned = provisionedAdmins.some((a) => a.email === emailLower);
     const hasAnyAdminField =
-      !provisionedAdminEmail &&
+      !alreadyProvisioned &&
       Boolean(adminFullName.trim() || adminEmail.trim() || adminPhone.trim() || adminPassword || adminConfirmPassword);
     if (hasAnyAdminField) {
       const adminErr = validateAdminFields();
@@ -788,6 +1047,7 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
       }
 
       const finalBranch = res.branch;
+      clearDraftStorage();
       resetForm();
       setSubmitting(false);
       onCreated(finalBranch);
@@ -924,35 +1184,50 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                   </View>
                 </View>
 
-                <View style={styles.sectionBox}>
+                <View style={[styles.sectionBox, (showStateDropdown || showCityDropdown) ? { zIndex: 9999, overflow: 'visible' } : { overflow: 'visible' }]}>
                   <Text style={styles.sectionTitle}>Location & Contact Details</Text>
-                  <View style={styles.row3}>
-                    <View style={styles.col}>
+                  <View style={[styles.row3, { overflow: 'visible', zIndex: 9999 }]}>
+                    <View style={[styles.col, { position: 'relative', zIndex: showStateDropdown ? 9999 : 20 }]}>
                       <Text style={styles.label}>State / UT <Text style={styles.req}>*</Text></Text>
-                      <TouchableOpacity
-                        style={[styles.input, { justifyContent: 'center' }, fieldErrors.state ? styles.inputErr : null]}
-                        onPress={() => {
-                          setShowStateDropdown((v) => !v);
-                          setShowCityDropdown(false);
-                        }}
-                      >
-                        <Text style={{ fontSize: 13.5, color: stateName ? '#0F172A' : '#94A3B8' }}>
-                          {stateName || 'Select State / UT...'}
-                        </Text>
-                      </TouchableOpacity>
+                      <View style={[styles.input, { flexDirection: 'row', alignItems: 'center', paddingVertical: 0 }, fieldErrors.state ? styles.inputErr : null]}>
+                        <TextInput
+                          style={[{ flex: 1, fontSize: 13.5, color: '#0F172A', paddingVertical: 9 }, webInputReset]}
+                          placeholder="e.g., Karnataka (type to search)"
+                          placeholderTextColor="#94A3B8"
+                          value={stateName}
+                          onFocus={() => {
+                            setShowStateDropdown(true);
+                            setShowCityDropdown(false);
+                          }}
+                          onChangeText={(t) => {
+                            setStateName(t);
+                            setCity('');
+                            setShowStateDropdown(true);
+                            if (fieldErrors.state) setFieldErrors((p) => ({ ...p, state: '' }));
+                          }}
+                        />
+                        {stateName ? (
+                          <TouchableOpacity
+                            onPress={() => {
+                              setStateName('');
+                              setCity('');
+                              setShowStateDropdown(true);
+                            }}
+                            style={{ paddingHorizontal: 4 }}
+                          >
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: '#64748B' }}>✕</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                        <TouchableOpacity onPress={() => { setShowStateDropdown((v) => !v); setShowCityDropdown(false); }} style={{ paddingLeft: 4 }}>
+                          <Text style={{ fontSize: 11, color: '#64748B' }}>▼</Text>
+                        </TouchableOpacity>
+                      </View>
                       {fieldErrors.state ? <Text style={styles.fieldErrText}>{fieldErrors.state}</Text> : null}
                       {showStateDropdown && (
-                        <View style={styles.dropdownPanel}>
-                          <TextInput
-                            style={[styles.input, webInputReset, { marginBottom: 6 }]}
-                            placeholder="Search State or UT..."
-                            placeholderTextColor="#94A3B8"
-                            value={stateSearch}
-                            onChangeText={setStateSearch}
-                          />
-                          <ScrollView style={{ maxHeight: 160 }} nestedScrollEnabled>
+                        <View style={styles.floatingDropdown}>
+                          <ScrollView style={{ maxHeight: 210 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
                             {INDIA_STATES_AND_UTS.filter((s) =>
-                              s.name.toLowerCase().includes(stateSearch.trim().toLowerCase())
+                              s.name.toLowerCase().includes(stateName.trim().toLowerCase())
                             ).map((st) => (
                               <TouchableOpacity
                                 key={st.name}
@@ -960,7 +1235,6 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                                 onPress={() => {
                                   setStateName(st.name);
                                   setCity('');
-                                  setCitySearch('');
                                   setShowStateDropdown(false);
                                   if (fieldErrors.state) setFieldErrors((p) => ({ ...p, state: '' }));
                                 }}
@@ -975,34 +1249,49 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                       )}
                     </View>
 
-                    <View style={styles.col}>
+                    <View style={[styles.col, { position: 'relative', zIndex: showCityDropdown ? 9999 : 19 }]}>
                       <Text style={styles.label}>City <Text style={styles.req}>*</Text></Text>
-                      <TouchableOpacity
-                        disabled={!stateName}
-                        style={[styles.input, { justifyContent: 'center', opacity: stateName ? 1 : 0.6 }, fieldErrors.city ? styles.inputErr : null]}
-                        onPress={() => {
-                          if (!stateName) return;
-                          setShowCityDropdown((v) => !v);
-                          setShowStateDropdown(false);
-                        }}
-                      >
-                        <Text style={{ fontSize: 13.5, color: city ? '#0F172A' : '#94A3B8' }}>
-                          {!stateName ? 'Select a state first' : city || 'Select City...'}
-                        </Text>
-                      </TouchableOpacity>
+                      <View style={[styles.input, { flexDirection: 'row', alignItems: 'center', paddingVertical: 0, opacity: stateName ? 1 : 0.6 }, fieldErrors.city ? styles.inputErr : null]}>
+                        <TextInput
+                          editable={Boolean(stateName)}
+                          style={[{ flex: 1, fontSize: 13.5, color: '#0F172A', paddingVertical: 9 }, webInputReset]}
+                          placeholder={!stateName ? 'Select a state first' : 'e.g., Bengaluru (type to search)'}
+                          placeholderTextColor="#94A3B8"
+                          value={city}
+                          onFocus={() => {
+                            if (!stateName) return;
+                            setShowCityDropdown(true);
+                            setShowStateDropdown(false);
+                          }}
+                          onChangeText={(t) => {
+                            setCity(t);
+                            setShowCityDropdown(true);
+                            if (fieldErrors.city) setFieldErrors((p) => ({ ...p, city: '' }));
+                          }}
+                        />
+                        {city ? (
+                          <TouchableOpacity onPress={() => { setCity(''); setShowCityDropdown(true); }} style={{ paddingHorizontal: 4 }}>
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: '#64748B' }}>✕</Text>
+                          </TouchableOpacity>
+                        ) : null}
+                        <TouchableOpacity
+                          disabled={!stateName}
+                          onPress={() => {
+                            if (!stateName) return;
+                            setShowCityDropdown((v) => !v);
+                            setShowStateDropdown(false);
+                          }}
+                          style={{ paddingLeft: 4 }}
+                        >
+                          <Text style={{ fontSize: 11, color: '#64748B' }}>▼</Text>
+                        </TouchableOpacity>
+                      </View>
                       {fieldErrors.city ? <Text style={styles.fieldErrText}>{fieldErrors.city}</Text> : null}
                       {showCityDropdown && stateName && (
-                        <View style={styles.dropdownPanel}>
-                          <TextInput
-                            style={[styles.input, webInputReset, { marginBottom: 6 }]}
-                            placeholder="Search city..."
-                            placeholderTextColor="#94A3B8"
-                            value={citySearch}
-                            onChangeText={setCitySearch}
-                          />
-                          <ScrollView style={{ maxHeight: 160 }} nestedScrollEnabled>
+                        <View style={styles.floatingDropdown}>
+                          <ScrollView style={{ maxHeight: 210 }} nestedScrollEnabled keyboardShouldPersistTaps="handled">
                             {getCitiesForState(stateName)
-                              .filter((c) => c.toLowerCase().includes(citySearch.trim().toLowerCase()))
+                              .filter((c) => c.toLowerCase().includes(city.trim().toLowerCase()))
                               .map((cName) => (
                                 <TouchableOpacity
                                   key={cName}
@@ -1234,177 +1523,137 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                           toGrade: def?.maxGrades[def.maxGrades.length - 1] || ''
                         };
                         const maxGrades = def?.maxGrades || [];
+                        const fromIdx = maxGrades.indexOf(cfg.fromGrade);
+                        const toIdx = maxGrades.indexOf(cfg.toGrade);
+                        const toOptions = fromIdx !== -1 ? maxGrades.slice(fromIdx) : maxGrades;
+                        const rangeGrades = fromIdx !== -1 && toIdx !== -1 && fromIdx <= toIdx ? maxGrades.slice(fromIdx, toIdx + 1) : [];
+                        const fromOpen = openGradeDropdown === `from-${bCode}`;
+                        const toOpen = openGradeDropdown === `to-${bCode}`;
                         return (
-                          <View key={bCode} style={styles.licenceRow}>
+                          <View key={bCode} style={[styles.licenceRow, { zIndex: fromOpen || toOpen ? 500 : 1, overflow: 'visible' }]}>
                             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
-                              <Text style={styles.label}>{def?.name || bCode} Licence / Affiliation Number <Text style={styles.req}>*</Text></Text>
-                              {def?.rangeNote ? <Text style={{ fontSize: 11, color: '#1D4ED8', fontWeight: '600' }}>{def.rangeNote}</Text> : null}
+                              <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#0F172A' }}>{def?.name || bCode}</Text>
+                              {def?.rangeNote ? <Text style={{ fontSize: 11.5, color: '#1D4ED8', fontWeight: '700' }}>Approved range: {def.rangeNote}</Text> : null}
                             </View>
-                            <TextInput
-                              style={[styles.input, webInputReset]}
-                              placeholder={`e.g., ${bCode}-AFF-2026-001`}
-                              placeholderTextColor="#94A3B8"
-                              value={cfg.licenceNumber}
-                              onChangeText={(v) =>
-                                setBoardConfigs((prev) => ({
-                                  ...prev,
-                                  [bCode]: { ...cfg, licenceNumber: v }
-                                }))
-                              }
-                            />
+                            <View>
+                              <Text style={styles.label}>{def?.name || bCode} Licence / Affiliation Number <Text style={styles.req}>*</Text></Text>
+                              <TextInput
+                                style={[styles.input, webInputReset]}
+                                placeholder={`e.g., ${bCode}-AFF-2026-001`}
+                                placeholderTextColor="#94A3B8"
+                                value={cfg.licenceNumber}
+                                onChangeText={(v) => {
+                                  if (errorMsg && errorMsg.toLowerCase().includes('licence')) setErrorMsg(null);
+                                  setBoardConfigs((prev) => ({
+                                    ...prev,
+                                    [bCode]: { ...(prev[bCode] || cfg), licenceNumber: v }
+                                  }));
+                                }}
+                              />
+                            </View>
                             {def && def.category === 'SCHOOL' && maxGrades.length > 0 && (
-                              <View style={[styles.row2, { marginTop: 4 }]}>
-                                <View style={styles.col}>
-                                  <Text style={styles.label}>From Grade <Text style={styles.req}>*</Text></Text>
-                                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
-                                    {maxGrades.map((g) => (
-                                      <Pressable
-                                        key={`from-${bCode}-${g}`}
-                                        onPress={() => updateBoardRange(bCode, 'fromGrade', g)}
-                                        style={[styles.smallChip, cfg.fromGrade === g && styles.smallChipActive]}
-                                      >
-                                        <Text style={[styles.smallChipText, cfg.fromGrade === g && styles.smallChipTextActive]}>{g}</Text>
-                                      </Pressable>
-                                    ))}
-                                  </ScrollView>
+                              <>
+                                <View style={[styles.row2, { marginTop: 4 }]}>
+                                  <View style={styles.col}>
+                                    <FloatingSelect
+                                      label="From Grade"
+                                      required
+                                      value={cfg.fromGrade || maxGrades[0]}
+                                      options={maxGrades}
+                                      onSelect={(g) => updateBoardRange(bCode, 'fromGrade', g)}
+                                    />
+                                  </View>
+
+                                  <View style={styles.col}>
+                                    <FloatingSelect
+                                      label="To Grade"
+                                      required
+                                      value={cfg.toGrade || maxGrades[maxGrades.length - 1]}
+                                      options={toOptions}
+                                      onSelect={(g) => updateBoardRange(bCode, 'toGrade', g)}
+                                    />
+                                  </View>
                                 </View>
-                                <View style={styles.col}>
-                                  <Text style={styles.label}>To Grade <Text style={styles.req}>*</Text></Text>
-                                  <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 5 }}>
-                                    {maxGrades.map((g) => (
-                                      <Pressable
-                                        key={`to-${bCode}-${g}`}
-                                        onPress={() => updateBoardRange(bCode, 'toGrade', g)}
-                                        style={[styles.smallChip, cfg.toGrade === g && styles.smallChipActive]}
-                                      >
-                                        <Text style={[styles.smallChipText, cfg.toGrade === g && styles.smallChipTextActive]}>{g}</Text>
+
+                                <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, padding: 14, gap: 8, marginTop: 4 }}>
+                                  <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0F172A' }}>
+                                    {cfg.fromGrade} to {cfg.toGrade} · {rangeGrades.filter((g) => selectedGrades.includes(g)).length} of {rangeGrades.length} grades selected
+                                  </Text>
+                                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                                    {rangeGrades.map((g) => {
+                                      const active = selectedGrades.includes(g);
+                                      return (
+                                        <Pressable
+                                          key={`pill-${bCode}-${g}`}
+                                          onPress={() => toggleGrade(g)}
+                                          style={[
+                                            {
+                                              borderRadius: 999,
+                                              paddingHorizontal: 11,
+                                              paddingVertical: 5,
+                                              borderWidth: 1,
+                                              backgroundColor: active ? '#1D4ED8' : '#FFFFFF',
+                                              borderColor: active ? '#1D4ED8' : '#CBD5E1',
+                                            },
+                                            webInputReset
+                                          ]}
+                                        >
+                                          <Text
+                                            style={{
+                                              fontSize: 11.5,
+                                              fontWeight: '700',
+                                              color: active ? '#FFFFFF' : '#64748B',
+                                              textDecorationLine: active ? 'none' : 'line-through',
+                                            }}
+                                          >
+                                            {active ? `✓ ${g}` : g}
+                                          </Text>
+                                        </Pressable>
+                                      );
+                                    })}
+                                  </View>
+                                  <Text style={{ fontSize: 11.5, color: '#64748B' }}>
+                                    Click any grade pill above to exclude or re-include a grade. Active grades populate the fee table below.
+                                  </Text>
+                                </View>
+                              </>
+                            )}
+                            {def && def.category !== 'SCHOOL' && (
+                              <View style={{ backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 10, padding: 14, gap: 10, marginTop: 4 }}>
+                                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#0F172A' }}>
+                                  {bCode === 'DPUE' ? 'Select PU College Streams' : 'Select Degree / UG & PG Programmes'}
+                                </Text>
+                                <View style={styles.chipRow}>
+                                  {(bCode === 'DPUE' ? displayedPuProgrammes : displayedDegreeProgrammes).map((g) => {
+                                    const active = selectedGrades.includes(g);
+                                    return (
+                                      <Pressable key={`${bCode}-${g}`} onPress={() => toggleGrade(g)} style={[styles.pillChip, active && styles.pillChipActive, webInputReset]}>
+                                        <Text style={[styles.pillChipText, active && styles.pillChipTextActive]}>{g}</Text>
                                       </Pressable>
-                                    ))}
-                                  </ScrollView>
+                                    );
+                                  })}
+                                </View>
+                                <View style={{ flexDirection: 'row', gap: 8, alignItems: 'flex-end' }}>
+                                  <View style={{ flex: 1 }}>
+                                    <Text style={styles.label}>Add Custom Course</Text>
+                                    <TextInput
+                                      style={[styles.input, webInputReset]}
+                                      placeholder={bCode === 'DPUE' ? 'e.g., 1st PUC PCMB' : 'e.g., B.Sc Data Science'}
+                                      placeholderTextColor="#94A3B8"
+                                      value={customGradeInput}
+                                      onChangeText={setCustomGradeInput}
+                                      onSubmitEditing={handleAddCustomGrade}
+                                    />
+                                  </View>
+                                  <TouchableOpacity style={styles.quickBtn} onPress={handleAddCustomGrade}>
+                                    <Text style={styles.quickBtnText}>+ Add Course</Text>
+                                  </TouchableOpacity>
                                 </View>
                               </View>
                             )}
                           </View>
                         );
                       })}
-                    </View>
-                  )}
-                </View>
-
-                <View style={styles.sectionBox}>
-                  <Text style={styles.sectionTitle}>Select Classes, Grades & College Programmes <Text style={styles.req}>*</Text></Text>
-
-                  {selectedBoards.length === 0 ? (
-                    <Text style={{ fontSize: 12.5, color: '#64748B', fontStyle: 'italic' }}>
-                      Select at least one board above to view eligible classes/grades.
-                    </Text>
-                  ) : null}
-
-                  {(institutionType === 'SCHOOL' || institutionType === 'MULTI_LEVEL') && eligibleByBoard.schoolGrades.length > 0 && (
-                    <>
-                      <View style={styles.chipRow}>
-                        {eligibleByBoard.schoolGrades.includes('Nursery') && eligibleByBoard.schoolGrades.includes('Grade 10') && (
-                          <TouchableOpacity
-                            style={styles.quickBtn}
-                            onPress={() => {
-                              const next = Array.from(new Set([...selectedGrades, ...eligibleByBoard.schoolGrades.filter((g) => g !== 'Grade 11' && g !== 'Grade 12')]));
-                              setSelectedGrades(next);
-                              syncGradeConfigsFromSelection(next);
-                            }}
-                          >
-                            <Text style={styles.quickBtnText}>Quick: Nursery – Grade 10</Text>
-                          </TouchableOpacity>
-                        )}
-                        <TouchableOpacity
-                          style={styles.quickBtn}
-                          onPress={() => {
-                            const next = Array.from(new Set([...selectedGrades, ...eligibleByBoard.schoolGrades]));
-                            setSelectedGrades(next);
-                            syncGradeConfigsFromSelection(next);
-                          }}
-                        >
-                          <Text style={styles.quickBtnText}>Quick: All Eligible Grades</Text>
-                        </TouchableOpacity>
-                        {eligibleByBoard.schoolGrades.includes('Grade 1') && (
-                          <TouchableOpacity
-                            style={styles.quickBtn}
-                            onPress={() => {
-                              const next = Array.from(new Set([...selectedGrades, ...eligibleByBoard.schoolGrades.filter((g) => !['Nursery', 'LKG', 'UKG', 'Grade 11', 'Grade 12'].includes(g))]));
-                              setSelectedGrades(next);
-                              syncGradeConfigsFromSelection(next);
-                            }}
-                          >
-                            <Text style={styles.quickBtnText}>Quick: Grade 1 – Grade 10</Text>
-                          </TouchableOpacity>
-                        )}
-                      </View>
-
-                      <Text style={styles.subLabel}>School Grades (Bounded by Selected Boards & Ranges)</Text>
-                      <View style={styles.chipRow}>
-                        {eligibleByBoard.schoolGrades.map((g) => {
-                          const active = selectedGrades.includes(g);
-                          return (
-                            <Pressable key={g} onPress={() => toggleGrade(g)} style={[styles.pillChip, active && styles.pillChipActive]}>
-                              <Text style={[styles.pillChipText, active && styles.pillChipTextActive]}>{g}</Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    </>
-                  )}
-
-                  {(institutionType === 'PU_COLLEGE' || institutionType === 'MULTI_LEVEL') && (
-                    <>
-                      <Text style={styles.subLabel}>PU College Programmes</Text>
-                      <View style={styles.chipRow}>
-                        {displayedPuProgrammes.map((g) => {
-                          const active = selectedGrades.includes(g);
-                          return (
-                            <Pressable key={g} onPress={() => toggleGrade(g)} style={[styles.pillChip, active && styles.pillChipActive]}>
-                              <Text style={[styles.pillChipText, active && styles.pillChipTextActive]}>{g}</Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    </>
-                  )}
-
-                  {(institutionType === 'DEGREE_COLLEGE' || institutionType === 'MULTI_LEVEL') && (
-                    <>
-                      <Text style={styles.subLabel}>Degree / UG & PG Programmes</Text>
-                      <View style={styles.chipRow}>
-                        {displayedDegreeProgrammes.map((g) => {
-                          const active = selectedGrades.includes(g);
-                          return (
-                            <Pressable key={g} onPress={() => toggleGrade(g)} style={[styles.pillChip, active && styles.pillChipActive]}>
-                              <Text style={[styles.pillChipText, active && styles.pillChipTextActive]}>{g}</Text>
-                            </Pressable>
-                          );
-                        })}
-                      </View>
-                    </>
-                  )}
-
-                  {institutionType !== 'SCHOOL' && (
-                    <View style={{ flexDirection: 'row', gap: 8, marginTop: 4, alignItems: 'flex-end' }}>
-                      <View style={{ flex: 1 }}>
-                        <Text style={styles.label}>Add Custom Grade / Course</Text>
-                        <TextInput
-                          style={[styles.input, webInputReset]}
-                          placeholder={
-                            institutionType === 'PU_COLLEGE'
-                              ? 'e.g., 1st PUC PCMB'
-                              : 'e.g., B.Sc Data Science'
-                          }
-                          placeholderTextColor="#94A3B8"
-                          value={customGradeInput}
-                          onChangeText={setCustomGradeInput}
-                          onSubmitEditing={handleAddCustomGrade}
-                        />
-                      </View>
-                      <TouchableOpacity style={styles.quickBtn} onPress={handleAddCustomGrade}>
-                        <Text style={styles.quickBtnText}>+ Add Grade/Course</Text>
-                      </TouchableOpacity>
                     </View>
                   )}
                 </View>
@@ -1444,120 +1693,199 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                     </View>
                   </View>
                   {bulkFeeError ? <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>⚠️ {bulkFeeError}</Text> : null}
-                  <TouchableOpacity
-                    style={[styles.primaryBtn, { alignSelf: 'flex-start' }]}
-                    onPress={() => {
-                      setBulkFeeError(null);
-                      const secs = bulkSections.split(',').map((s) => s.trim()).filter(Boolean);
-                      const intakeNum = Number(bulkIntake);
-                      const tFee = bulkTuition.trim() === '' ? NaN : Number(bulkTuition);
-                      const aFee = bulkAdmission.trim() === '' ? NaN : Number(bulkAdmission);
-                      const trFee = bulkTransport.trim() === '' ? 0 : Number(bulkTransport);
-                      const lFee = bulkLibrary.trim() === '' ? 0 : Number(bulkLibrary);
-                      if (secs.length === 0) {
-                        setBulkFeeError('Sections cannot be empty.');
-                        return;
-                      }
-                      if (!Number.isInteger(intakeNum) || intakeNum < 1 || intakeNum > 500) {
-                        setBulkFeeError('Max Intake must be a whole number between 1 and 500.');
-                        return;
-                      }
-                      if (!bulkMedium.trim()) {
-                        setBulkFeeError('Medium of instruction is required.');
-                        return;
-                      }
-                      if (Number.isNaN(tFee) || tFee <= 0) {
-                        setBulkFeeError('Tuition Fee (₹) is required and must be greater than 0.');
-                        return;
-                      }
-                      if (Number.isNaN(aFee) || aFee < 0) {
-                        setBulkFeeError('Admission Fee (₹) is required and must be 0 or greater.');
-                        return;
-                      }
-                      if (Number.isNaN(trFee) || trFee < 0 || Number.isNaN(lFee) || lFee < 0) {
-                        setBulkFeeError('Transport and Library fees must be non-negative numbers.');
-                        return;
-                      }
-                      setGradeConfigs((prev) =>
-                        prev.map((gc) => ({
-                          ...gc,
-                          sections: secs,
-                          maxIntake: intakeNum,
-                          medium: bulkMedium.trim(),
-                          tuitionFee: tFee,
-                          admissionFee: aFee,
-                          transportFee: trFee,
-                          libraryFee: lFee
-                        }))
-                      );
-                    }}
-                  >
-                    <Text style={styles.primaryBtnText}>Apply Defaults to All Selected Grades ({gradeConfigs.length})</Text>
-                  </TouchableOpacity>
-
-                  <View style={[styles.gradeRow, { backgroundColor: '#F1F5F9', paddingVertical: 6, paddingHorizontal: 8, borderRadius: 6 }]}>
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', minWidth: 110 }}>Grade / Class</Text>
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 85 }}>Sections *</Text>
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 65 }}>Intake *</Text>
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 85 }}>Tuition ₹ *</Text>
-                    <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 80 }}>Adm ₹ *</Text>
+                  <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                    <TouchableOpacity
+                      disabled={checkedGradeNames.length === 0}
+                      style={[styles.primaryBtn, { alignSelf: 'flex-start', opacity: checkedGradeNames.length === 0 ? 0.5 : 1 }]}
+                      onPress={() => {
+                        setBulkFeeError(null);
+                        if (checkedGradeNames.length === 0) {
+                          setBulkFeeError('Tick one or more grades below to apply these defaults.');
+                          return;
+                        }
+                        const secs = bulkSections.split(',').map((s) => s.trim()).filter(Boolean);
+                        const intakeNum = Number(bulkIntake);
+                        const tFee = bulkTuition.trim() === '' ? NaN : Number(bulkTuition);
+                        const aFee = bulkAdmission.trim() === '' ? NaN : Number(bulkAdmission);
+                        const trFee = bulkTransport.trim() === '' ? 0 : Number(bulkTransport);
+                        const lFee = bulkLibrary.trim() === '' ? 0 : Number(bulkLibrary);
+                        if (secs.length === 0) {
+                          setBulkFeeError('Sections cannot be empty.');
+                          return;
+                        }
+                        if (!Number.isInteger(intakeNum) || intakeNum < 1 || intakeNum > 500) {
+                          setBulkFeeError('Max Intake must be a whole number between 1 and 500.');
+                          return;
+                        }
+                        if (!bulkMedium.trim()) {
+                          setBulkFeeError('Medium of instruction is required.');
+                          return;
+                        }
+                        if (Number.isNaN(tFee) || tFee <= 0) {
+                          setBulkFeeError('Tuition Fee (₹) is required and must be greater than 0.');
+                          return;
+                        }
+                        if (Number.isNaN(aFee) || aFee < 0) {
+                          setBulkFeeError('Admission Fee (₹) is required and must be 0 or greater.');
+                          return;
+                        }
+                        if (Number.isNaN(trFee) || trFee < 0 || Number.isNaN(lFee) || lFee < 0) {
+                          setBulkFeeError('Transport and Library fees must be non-negative numbers.');
+                          return;
+                        }
+                        const checkedSet = new Set(checkedGradeNames);
+                        setGradeConfigs((prev) =>
+                          prev.map((gc) =>
+                            checkedSet.has(gc.gradeName)
+                              ? {
+                                  ...gc,
+                                  sections: secs,
+                                  maxIntake: intakeNum,
+                                  medium: bulkMedium.trim(),
+                                  tuitionFee: tFee,
+                                  admissionFee: aFee,
+                                  transportFee: trFee,
+                                  libraryFee: lFee
+                                }
+                              : gc
+                          )
+                        );
+                      }}
+                    >
+                      <Text style={styles.primaryBtnText}>Apply Defaults to Checked Grades ({checkedGradeNames.length})</Text>
+                    </TouchableOpacity>
+                    {checkedGradeNames.length === 0 && (
+                      <Text style={{ fontSize: 12, color: '#64748B' }}>Tick one or more grades below to apply these defaults</Text>
+                    )}
                   </View>
 
-                  {gradeConfigs.map((gc, idx) => (
-                    <View key={gc.gradeName} style={styles.gradeRow}>
-                      <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A', minWidth: 110 }}>{gc.gradeName}</Text>
-                      <TextInput
-                        style={[styles.input, { width: 85 }]}
-                        value={Array.isArray(gc.sections) ? gc.sections.join(', ') : String(gc.sections || '')}
-                        onChangeText={(v) =>
-                          setGradeConfigs((prev) =>
-                            prev.map((r, i) => (i === idx ? { ...r, sections: v.split(',').map((s) => s.trim()).filter(Boolean) } : r))
-                          )
-                        }
-                        placeholder="A, B, C"
-                        placeholderTextColor="#94A3B8"
-                      />
-                      <TextInput
-                        style={[styles.input, { width: 65 }]}
-                        value={gc.maxIntake === '' || gc.maxIntake === undefined ? '' : String(gc.maxIntake)}
-                        onChangeText={(v) =>
-                          setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, maxIntake: v === '' ? '' : Number(v.replace(/\D/g, '')) } : r)))
-                        }
-                        keyboardType="numeric"
-                        placeholder="40"
-                        placeholderTextColor="#94A3B8"
-                      />
-                      <TextInput
-                        style={[styles.input, { width: 85 }]}
-                        value={gc.tuitionFee === '' || gc.tuitionFee === undefined ? '' : String(gc.tuitionFee)}
-                        onChangeText={(v) =>
-                          setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, tuitionFee: v === '' ? '' : Number(v.replace(/\D/g, '')) } : r)))
-                        }
-                        keyboardType="numeric"
-                        placeholder="e.g. 45000"
-                        placeholderTextColor="#94A3B8"
-                      />
-                      <TextInput
-                        style={[styles.input, { width: 80 }]}
-                        value={gc.admissionFee === '' || gc.admissionFee === undefined ? '' : String(gc.admissionFee)}
-                        onChangeText={(v) =>
-                          setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, admissionFee: v === '' ? '' : Number(v.replace(/\D/g, '')) } : r)))
-                        }
-                        keyboardType="numeric"
-                        placeholder="e.g. 10000"
-                        placeholderTextColor="#94A3B8"
-                      />
-                      <TouchableOpacity
-                        style={styles.removeBtn}
-                        onPress={() => {
-                          setSelectedGrades((prev) => prev.filter((g) => g !== gc.gradeName));
-                          setGradeConfigs((prev) => prev.filter((_, i) => i !== idx));
-                        }}
-                      >
-                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#DC2626' }}>✕</Text>
-                      </TouchableOpacity>
+                  <ScrollView horizontal showsHorizontalScrollIndicator style={{ marginTop: 10 }}>
+                    <View style={{ gap: 6 }}>
+                      <View style={[styles.gradeRow, { backgroundColor: '#F1F5F9', paddingVertical: 8, paddingHorizontal: 8, borderRadius: 6 }]}>
+                        <TouchableOpacity
+                          onPress={() => {
+                            const allNames = gradeConfigs.map((g) => g.gradeName);
+                            setCheckedGradeNames(checkedGradeNames.length === allNames.length ? [] : allNames);
+                          }}
+                          style={{ width: 28, height: 22, alignItems: 'center', justifyContent: 'center' }}
+                        >
+                          <View style={[styles.checkbox, checkedGradeNames.length === gradeConfigs.length && gradeConfigs.length > 0 && styles.checkboxChecked]}>
+                            {checkedGradeNames.length === gradeConfigs.length && gradeConfigs.length > 0 ? <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '900' }}>✓</Text> : null}
+                          </View>
+                        </TouchableOpacity>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 120 }}>Grade / Course</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 95 }}>Sections *</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 85 }}>Max Intake *</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 95 }}>Medium *</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 105 }}>Tuition Fee (₹) *</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 110 }}>Admission Fee (₹) *</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 105 }}>Transport Fee (₹)</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 100 }}>Library Fee (₹)</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 46 }}>Action</Text>
+                      </View>
+
+                      {gradeConfigs.map((gc, idx) => {
+                        const isChecked = checkedGradeNames.includes(gc.gradeName);
+                        return (
+                        <View key={gc.gradeName} style={[styles.gradeRow, { paddingHorizontal: 8 }]}>
+                          <TouchableOpacity
+                            onPress={() =>
+                              setCheckedGradeNames((prev) =>
+                                isChecked ? prev.filter((n) => n !== gc.gradeName) : [...prev, gc.gradeName]
+                              )
+                            }
+                            style={{ width: 28, height: 24, alignItems: 'center', justifyContent: 'center' }}
+                          >
+                            <View style={[styles.checkbox, isChecked && styles.checkboxChecked]}>
+                              {isChecked ? <Text style={{ color: '#FFFFFF', fontSize: 11, fontWeight: '900' }}>✓</Text> : null}
+                            </View>
+                          </TouchableOpacity>
+                          <Text style={{ fontSize: 13, fontWeight: '800', color: '#0F172A', width: 120 }}>{gc.gradeName}</Text>
+                          <TextInput
+                            style={[styles.input, webInputReset, { width: 95 }]}
+                            value={Array.isArray(gc.sections) ? gc.sections.join(', ') : String(gc.sections || '')}
+                            onChangeText={(v) =>
+                              setGradeConfigs((prev) =>
+                                prev.map((r, i) => (i === idx ? { ...r, sections: v.split(',').map((s) => s.trim()).filter(Boolean) } : r))
+                              )
+                            }
+                            placeholder="A, B, C"
+                            placeholderTextColor="#94A3B8"
+                          />
+                          <TextInput
+                            style={[styles.input, webInputReset, { width: 85 }]}
+                            value={gc.maxIntake === '' || gc.maxIntake === undefined ? '' : String(gc.maxIntake)}
+                            onChangeText={(v) =>
+                              setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, maxIntake: v === '' ? '' : Number(v.replace(/\D/g, '')) } : r)))
+                            }
+                            keyboardType="numeric"
+                            placeholder="40"
+                            placeholderTextColor="#94A3B8"
+                          />
+                          <TextInput
+                            style={[styles.input, webInputReset, { width: 95 }]}
+                            value={String(gc.medium || '')}
+                            onChangeText={(v) =>
+                              setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, medium: v } : r)))
+                            }
+                            placeholder="English"
+                            placeholderTextColor="#94A3B8"
+                          />
+                          <TextInput
+                            style={[styles.input, webInputReset, { width: 105 }]}
+                            value={gc.tuitionFee === '' || gc.tuitionFee === undefined ? '' : String(gc.tuitionFee)}
+                            onChangeText={(v) =>
+                              setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, tuitionFee: v === '' ? '' : Number(v.replace(/\D/g, '')) } : r)))
+                            }
+                            keyboardType="numeric"
+                            placeholder="e.g. 45000"
+                            placeholderTextColor="#94A3B8"
+                          />
+                          <TextInput
+                            style={[styles.input, webInputReset, { width: 110 }]}
+                            value={gc.admissionFee === '' || gc.admissionFee === undefined ? '' : String(gc.admissionFee)}
+                            onChangeText={(v) =>
+                              setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, admissionFee: v === '' ? '' : Number(v.replace(/\D/g, '')) } : r)))
+                            }
+                            keyboardType="numeric"
+                            placeholder="e.g. 10000"
+                            placeholderTextColor="#94A3B8"
+                          />
+                          <TextInput
+                            style={[styles.input, webInputReset, { width: 105 }]}
+                            value={gc.transportFee === '' || gc.transportFee === undefined ? '' : String(gc.transportFee)}
+                            onChangeText={(v) =>
+                              setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, transportFee: v === '' ? '' : Number(v.replace(/\D/g, '')) } : r)))
+                            }
+                            keyboardType="numeric"
+                            placeholder="e.g. 12000"
+                            placeholderTextColor="#94A3B8"
+                          />
+                          <TextInput
+                            style={[styles.input, webInputReset, { width: 100 }]}
+                            value={gc.libraryFee === '' || gc.libraryFee === undefined ? '' : String(gc.libraryFee)}
+                            onChangeText={(v) =>
+                              setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, libraryFee: v === '' ? '' : Number(v.replace(/\D/g, '')) } : r)))
+                            }
+                            keyboardType="numeric"
+                            placeholder="e.g. 2500"
+                            placeholderTextColor="#94A3B8"
+                          />
+                          <TouchableOpacity
+                            style={[styles.removeBtn, { width: 34, marginLeft: 6 }]}
+                            onPress={() => {
+                              setSelectedGrades((prev) => prev.filter((g) => g !== gc.gradeName));
+                              setCheckedGradeNames((prev) => prev.filter((g) => g !== gc.gradeName));
+                              setGradeConfigs((prev) => prev.filter((_, i) => i !== idx));
+                            }}
+                          >
+                            <Text style={{ fontSize: 12, fontWeight: '800', color: '#DC2626' }}>✕</Text>
+                          </TouchableOpacity>
+                        </View>
+                      );
+                      })}
                     </View>
-                  ))}
+                  </ScrollView>
                 </View>
 
                 <View style={styles.sectionBox}>
@@ -1616,6 +1944,8 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                   <BellScheduleEditor
                     periods={bellSchedule}
                     onChange={(next) => setBellSchedule(next as any)}
+                    bellIntervalMinutes={bellIntervalMinutes}
+                    onChangeInterval={setBellIntervalMinutes}
                   />
                 </View>
               </>
@@ -1628,13 +1958,13 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                   <Text style={{ fontSize: 12, color: '#64748B' }}>
                     Create a dedicated Branch Admin login scoped strictly to this campus, or leave blank to skip.
                   </Text>
-                  {provisionedAdminEmail ? (
-                    <View style={{ backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 10 }}>
+                  {provisionedAdmins.map((adm) => (
+                    <View key={adm.email} style={{ backgroundColor: '#DCFCE7', borderWidth: 1, borderColor: '#86EFAC', borderRadius: 8, padding: 10 }}>
                       <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#15803D' }}>
-                        ✓ Branch Admin provisioned: {provisionedAdminEmail}
+                        ✓ Branch Admin provisioned: {adm.fullName} ({adm.email})
                       </Text>
                     </View>
-                  ) : null}
+                  ))}
                   {adminInlineMsg && !adminInlineMsg.ok ? (
                     <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 8, padding: 10 }}>
                       <Text style={{ fontSize: 12, fontWeight: '700', color: '#DC2626' }}>⚠️ {adminInlineMsg.text}</Text>
@@ -1643,36 +1973,34 @@ export function SuperAdminWizardModal({ visible, isFirstBranch = false, onClose,
                   <View style={styles.row2}>
                     <View style={styles.col}>
                       <Text style={styles.label}>Admin Full Name</Text>
-                      <TextInput editable={!provisionedAdminEmail} style={[styles.input, webInputReset]} value={adminFullName} onChangeText={setAdminFullName} placeholder="e.g., Rajesh Kulkarni" placeholderTextColor="#94A3B8" />
+                      <TextInput style={[styles.input, webInputReset]} value={adminFullName} onChangeText={setAdminFullName} placeholder="e.g., Rajesh Kulkarni" placeholderTextColor="#94A3B8" />
                     </View>
                     <View style={styles.col}>
                       <Text style={styles.label}>Official Email</Text>
-                      <TextInput editable={!provisionedAdminEmail} style={[styles.input, webInputReset]} value={adminEmail} onChangeText={setAdminEmail} placeholder="e.g., admin.campus@skanda.edu.in" placeholderTextColor="#94A3B8" autoCapitalize="none" />
+                      <TextInput style={[styles.input, webInputReset]} value={adminEmail} onChangeText={setAdminEmail} placeholder="e.g., admin.campus@skanda.edu.in" placeholderTextColor="#94A3B8" autoCapitalize="none" />
                     </View>
                   </View>
                   <View style={styles.row3}>
                     <View style={styles.col}>
                       <Text style={styles.label}>10-Digit Phone</Text>
-                      <TextInput editable={!provisionedAdminEmail} style={[styles.input, webInputReset]} value={adminPhone} onChangeText={(v) => setAdminPhone(v.replace(/\D/g, '').slice(0, 10))} placeholder="e.g., 9845012345" placeholderTextColor="#94A3B8" keyboardType="numeric" maxLength={10} />
+                      <TextInput style={[styles.input, webInputReset]} value={adminPhone} onChangeText={(v) => setAdminPhone(v.replace(/\D/g, '').slice(0, 10))} placeholder="e.g., 9845012345" placeholderTextColor="#94A3B8" keyboardType="phone-pad" maxLength={10} />
                     </View>
                     <View style={styles.col}>
-                      <PasswordInput label="Temporary Password" editable={!provisionedAdminEmail} value={adminPassword} onChangeText={setAdminPassword} placeholder="Min 8 characters" placeholderTextColor="#94A3B8" autoComplete="new-password" />
+                      <PasswordInput label="Temporary Password" value={adminPassword} onChangeText={setAdminPassword} placeholder="Min 8 characters" placeholderTextColor="#94A3B8" autoComplete="new-password" />
                     </View>
                     <View style={styles.col}>
-                      <PasswordInput label="Confirm Password" editable={!provisionedAdminEmail} value={adminConfirmPassword} onChangeText={setAdminConfirmPassword} placeholder="Re-enter password" placeholderTextColor="#94A3B8" autoComplete="new-password" />
+                      <PasswordInput label="Confirm Password" value={adminConfirmPassword} onChangeText={setAdminConfirmPassword} placeholder="Re-enter password" placeholderTextColor="#94A3B8" autoComplete="new-password" />
                     </View>
                   </View>
-                  {!provisionedAdminEmail && (
-                    <TouchableOpacity
-                      disabled={provisioningAdmin}
-                      onPress={handleProvisionAdminNow}
-                      style={[styles.quickBtn, { alignSelf: 'flex-start', opacity: provisioningAdmin ? 0.6 : 1 }]}
-                    >
-                      <Text style={styles.quickBtnText}>
-                        {provisioningAdmin ? 'Creating Branch Admin...' : 'Create Branch Admin Account'}
-                      </Text>
-                    </TouchableOpacity>
-                  )}
+                  <TouchableOpacity
+                    disabled={provisioningAdmin}
+                    onPress={handleProvisionAdminNow}
+                    style={[styles.quickBtn, { alignSelf: 'flex-start', opacity: provisioningAdmin ? 0.6 : 1 }]}
+                  >
+                    <Text style={styles.quickBtnText}>
+                      {provisioningAdmin ? 'Creating Branch Admin...' : '+ Create Branch Admin Account'}
+                    </Text>
+                  </TouchableOpacity>
                 </View>
 
                 <View style={styles.sectionBox}>
@@ -1912,6 +2240,33 @@ const styles = StyleSheet.create({
   calendarBtn: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, padding: 8, backgroundColor: '#F8FAFC' },
   dropdownBox: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, backgroundColor: '#FFFFFF', marginTop: 4, maxHeight: 160 },
   dropdownPanel: { borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, backgroundColor: '#FFFFFF', marginTop: 4, padding: 8 },
+  floatingDropdown: {
+    position: 'absolute',
+    top: '100%',
+    left: 0,
+    right: 0,
+    zIndex: 9999,
+    maxHeight: 220,
+    backgroundColor: '#FFFFFF',
+    borderRadius: 10,
+    borderWidth: 1,
+    borderColor: '#CBD5E1',
+    marginTop: 4,
+    ...(Platform.OS === 'web'
+      ? ({ boxShadow: '0 10px 25px rgba(15, 23, 42, 0.14)' } as any)
+      : { elevation: 8 })
+  },
+  checkbox: {
+    width: 18,
+    height: 18,
+    borderRadius: 4,
+    borderWidth: 1.5,
+    borderColor: '#94A3B8',
+    backgroundColor: '#FFFFFF',
+    alignItems: 'center',
+    justifyContent: 'center'
+  },
+  checkboxChecked: { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' },
   dropdownItem: { paddingHorizontal: 12, paddingVertical: 8, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' },
   dropdownItemText: { fontSize: 13, color: '#0F172A', fontWeight: '600' },
   dropdownItemActive: { backgroundColor: '#EFF6FF' },

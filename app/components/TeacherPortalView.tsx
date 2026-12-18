@@ -1,6 +1,9 @@
 import React, { useState, useEffect } from 'react';
 import { View, Text, TextInput, TouchableOpacity, StyleSheet, ScrollView, Modal, Platform } from 'react-native';
 import { useAuth } from '../context/AuthContext';
+import { usePageSearch } from '../context/PageSearchContext';
+import { useAppDispatch } from '../store/hooks';
+import { fetchTeacherPortalData } from '../store/slices/teacherSlice';
 import api from '../services/api';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { PortalChrome, SidebarItem } from './PortalChrome';
@@ -74,7 +77,9 @@ function parseAssignmentMeta(rawDesc: string) {
 }
 
 export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTab }) => {
+  const dispatch = useAppDispatch();
   const { portalUser, navigateTo } = useAuth();
+  const { registerPageSearchItems, clearPageSearchItems } = usePageSearch();
   const [activeTab, setActiveTab] = useState(initialTab || 'Dashboard');
 
   useEffect(() => {
@@ -127,9 +132,49 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
   const [classDetailTab, setClassDetailTab] = useState<'Students' | 'Attendance' | 'Homework' | 'Marks' | 'Material'>('Students');
   const [leaveTab, setLeaveTab] = useState<'student' | 'my'>('student');
 
+  useEffect(() => {
+    const items: any[] = [];
+    if (activeTab === 'Homework') {
+      (hwList || []).forEach((h: any) =>
+        items.push({
+          id: `hw-${h.id}`,
+          title: h.title || 'Assignment',
+          subtitle: `${h.subject || ''} • ${h.classOrCourse || ''}`,
+          badge: 'HOMEWORK',
+          category: 'Homework',
+          onSelect: () => setActiveTab('Homework')
+        })
+      );
+    } else if (activeTab === 'Notices') {
+      (teacherData?.notices || []).forEach((n: any) =>
+        items.push({
+          id: `nt-${n.id}`,
+          title: n.title || 'Notice',
+          subtitle: n.body || '',
+          badge: 'NOTICE',
+          category: 'Notices',
+          onSelect: () => setActiveTab('Notices')
+        })
+      );
+    } else {
+      (teacherData?.students || []).slice(0, 40).forEach((st: any) =>
+        items.push({
+          id: `tstu-${st.id}`,
+          title: st.fullName || 'Student',
+          subtitle: `${st.classOrCourse || ''} ${st.section ? `Sec ${st.section}` : ''}`,
+          badge: 'STUDENT',
+          category: 'Students',
+          onSelect: () => setActiveTab('Attendance')
+        })
+      );
+    }
+    registerPageSearchItems(items);
+    return () => clearPageSearchItems();
+  }, [activeTab, hwList, teacherData]);
+
   const refreshTeacherView = async () => {
     try {
-      const res = await api.getTeacherPortalView();
+      const res = await dispatch(fetchTeacherPortalData()).unwrap();
       if (res) {
         setTeacherData(res);
         setHwList(res.assignments || []);
@@ -281,16 +326,16 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
                 {teacherData?.teacher?.branch?.name || 'Skanda International School'} • Department: {teacherData?.teacher?.department || 'Academics'}
               </Text>
               <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 10 }}>
-                <TouchableOpacity style={s.primaryBtn} onPress={() => setActiveTab('Attendance')}>
+                <TouchableOpacity style={s.primaryBtn} onPress={() => { setActiveTab('Attendance'); navigateTo('/teacher/attendance'); }}>
                   <Text style={s.primaryBtnText}>📅 Mark Attendance</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={s.primaryBtn} onPress={() => setActiveTab('Homework')}>
+                <TouchableOpacity style={s.primaryBtn} onPress={() => { setActiveTab('Homework'); navigateTo('/teacher/homework'); }}>
                   <Text style={s.primaryBtnText}>📝 Post Homework</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={s.secondaryBtn} onPress={() => setActiveTab('StudyMaterial')}>
+                <TouchableOpacity style={s.secondaryBtn} onPress={() => { setActiveTab('StudyMaterial'); navigateTo('/teacher/study-material'); }}>
                   <Text style={s.secondaryBtnText}>📖 Study Material</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={s.secondaryBtn} onPress={() => setActiveTab('ExamsMarks')}>
+                <TouchableOpacity style={s.secondaryBtn} onPress={() => { setActiveTab('ExamsMarks'); navigateTo('/teacher/marks'); }}>
                   <Text style={s.secondaryBtnText}>📊 Marks & AI Paper</Text>
                 </TouchableOpacity>
               </View>

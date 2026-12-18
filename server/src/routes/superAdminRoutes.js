@@ -17,8 +17,12 @@ router.use(requireRole('SUPER_ADMIN'));
  * List all branches with student/user counts
  */
 router.get('/branches', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
+    const rawBranch = String(req.query.branchId || '').trim();
+    const isScoped = rawBranch && rawBranch.toUpperCase() !== 'ALL';
     const branches = await prisma.branch.findMany({
+      where: isScoped ? { OR: [{ id: rawBranch }, { code: rawBranch }] } : undefined,
       orderBy: { createdAt: 'asc' },
       include: {
         academicYears: true,
@@ -32,6 +36,16 @@ router.get('/branches', async (req, res) => {
     return res.status(500).json({ success: false, message: 'Failed to load branches.' });
   }
 });
+
+function isValidOfficialPhone(raw) {
+  const d = String(raw || '').replace(/\D/g, '');
+  return /^[2-9]\d{9}$/.test(d) && !/^(\d)\1{9}$/.test(d);
+}
+
+function isValidIndianMobile(raw) {
+  const d = String(raw || '').replace(/\D/g, '');
+  return /^[6-9]\d{9}$/.test(d) && !/^(\d)\1{9}$/.test(d);
+}
 
 function mapInstitutionMode(institutionType, fallbackMode) {
   const t = String(institutionType || '').toUpperCase();
@@ -161,6 +175,10 @@ router.get('/branches/:id', async (req, res) => {
         gradesOrCourses: true,
         feeStructures: true,
         academicYears: true,
+        users: {
+          where: { role: 'ADMIN', isActive: true },
+          select: { id: true, fullName: true, email: true, mobile: true, role: true, isActive: true, branchId: true }
+        },
         _count: {
           select: { users: true, students: true, applications: true, syllabi: true, gradesOrCourses: true }
         }
@@ -169,7 +187,12 @@ router.get('/branches/:id', async (req, res) => {
     if (!branch) {
       return res.status(404).json({ success: false, message: 'Branch not found.' });
     }
-    return res.json({ success: true, branch });
+    const branchAdmins = (branch.users || []).map((u) => ({
+      ...u,
+      phone: u.mobile || ''
+    }));
+    const { users: _u, ...branchRest } = branch;
+    return res.json({ success: true, branch: { ...branchRest, branchAdmins } });
   } catch (err) {
     console.error('GET /super-admin/branches/:id error:', err);
     return res.status(500).json({ success: false, message: 'Failed to load branch details.' });
@@ -247,8 +270,8 @@ router.post('/branches', async (req, res) => {
     if (cleanPincode && !/^\d{6}$/.test(cleanPincode)) {
       return res.status(400).json({ success: false, message: 'Pincode must be a valid 6-digit number.' });
     }
-    if (cleanPhone && !/^\d{10}$/.test(cleanPhone)) {
-      return res.status(400).json({ success: false, message: 'Official Phone must be a valid 10-digit number.' });
+    if (cleanPhone && !isValidOfficialPhone(cleanPhone)) {
+      return res.status(400).json({ success: false, message: 'Official Phone must be a valid 10-digit number (digits 2-9 start, no repeating digits).' });
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return res.status(400).json({ success: false, message: 'Please provide a valid Branch Email address.' });
@@ -312,10 +335,10 @@ router.post('/branches', async (req, res) => {
       const admEmail = String(branchAdmin.email || '').trim().toLowerCase();
       const admPhone = String(branchAdmin.phone || '').replace(/\D/g, '');
       const admPass = String(branchAdmin.password || '');
-      if (!String(branchAdmin.fullName || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(admEmail) || !/^\d{10}$/.test(admPhone) || admPass.length < 8) {
+      if (!String(branchAdmin.fullName || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(admEmail) || !isValidIndianMobile(admPhone) || admPass.length < 8) {
         return res.status(400).json({
           success: false,
-          message: 'Branch Admin requires Full Name, valid Email, 10-digit Phone, and Password (min 8 chars).'
+          message: 'Branch Admin requires Full Name, valid Email, valid 10-digit Indian mobile (starts 6-9), and Password (min 8 chars).'
         });
       }
       const dupUser = await prisma.user.findFirst({
@@ -711,8 +734,8 @@ router.put('/branches/:id', async (req, res) => {
     const resolvedPhoneInput = officialPhone !== undefined ? officialPhone : phone;
     if (resolvedPhoneInput !== undefined && String(resolvedPhoneInput || '').trim() !== '') {
       const cleanPh = String(resolvedPhoneInput || '').replace(/\D/g, '');
-      if (!/^\d{10}$/.test(cleanPh)) {
-        return res.status(400).json({ success: false, message: 'Official Phone must be a valid 10-digit number.' });
+      if (!isValidOfficialPhone(cleanPh)) {
+        return res.status(400).json({ success: false, message: 'Official Phone must be a valid 10-digit number (no repeating dummy digits).' });
       }
     }
     const resolvedEmailInput = branchEmail !== undefined ? branchEmail : email;
@@ -836,10 +859,10 @@ router.put('/branches/:id', async (req, res) => {
       const admEmail = String(branchAdmin.email || '').trim().toLowerCase();
       const admPhone = String(branchAdmin.phone || '').replace(/\D/g, '');
       const admPass = String(branchAdmin.password || '');
-      if (!String(branchAdmin.fullName || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(admEmail) || !/^\d{10}$/.test(admPhone) || admPass.length < 8) {
+      if (!String(branchAdmin.fullName || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(admEmail) || !isValidIndianMobile(admPhone) || admPass.length < 8) {
         return res.status(400).json({
           success: false,
-          message: 'Branch Admin requires Full Name, valid Email, 10-digit Phone, and Password (min 8 chars).'
+          message: 'Branch Admin requires Full Name, valid Email, valid 10-digit Indian mobile (starts 6-9), and Password (min 8 chars).'
         });
       }
       const dupUser = await prisma.user.findFirst({
@@ -1143,36 +1166,80 @@ router.post('/branches/:id/fee-structures', async (req, res) => {
  * GET /api/super-admin/users
  * List Branch Admins, Scoped Sub-Admins, and Staff (optionally filtered by branchId)
  */
-router.get('/users', async (req, res) => {
+function safeJsonParse(val, fallback = null) {
+  if (val === null || val === undefined) return fallback;
+  if (typeof val === 'object') return val;
+  if (typeof val === 'string') {
+    try {
+      return JSON.parse(val);
+    } catch {
+      return fallback;
+    }
+  }
+  return fallback;
+}
+
+const VALID_STAFF_ROLES = [
+  'ADMIN',
+  'ACCOUNTANT',
+  'ADMISSION_OFFICER',
+  'EXAM_CONTROLLER',
+  'LIBRARIAN',
+  'TRANSPORT_MANAGER',
+  'DRIVER',
+  'HOSTEL_WARDEN',
+  'LAB_ASSISTANT',
+  'ACTIVITY_COORDINATOR',
+  'SECURITY_GUARD',
+  'PLACEMENT_OFFICER',
+  'TEACHER'
+];
+
+const handleListSuperAdminUsers = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
-    const { branchId } = req.query;
+    const rawCandidate = req.query.branchId ?? req.headers['x-branch-id'] ?? '';
+    const rawBranch = String(rawCandidate).trim();
+    const isAllBranches =
+      !rawBranch ||
+      ['all', 'null', 'undefined'].includes(rawBranch.toLowerCase());
+
+    let effectiveBranchId = null;
+    if (!isAllBranches) {
+      const br = await prisma.branch.findFirst({
+        where: { OR: [{ id: rawBranch }, { code: rawBranch }] },
+        select: { id: true }
+      });
+      if (!br) {
+        return res.json({ success: true, users: [] });
+      }
+      effectiveBranchId = br.id;
+    }
+
     const users = await prisma.user.findMany({
       where: {
-        ...(branchId ? { branchId } : {}),
-        role: {
-          in: [
-            'ADMIN',
-            'ACCOUNTANT',
-            'ADMISSION_OFFICER',
-            'EXAM_CONTROLLER',
-            'LIBRARIAN',
-            'TRANSPORT_MANAGER',
-            'HOSTEL_WARDEN',
-            'TEACHER'
-          ]
-        }
+        ...(effectiveBranchId ? { branchId: effectiveBranchId } : {}),
+        role: { in: VALID_STAFF_ROLES }
       },
-      include: { branch: { select: { id: true, name: true, code: true } } },
+      include: { branch: { select: { id: true, name: true, code: true, city: true } } },
       orderBy: { createdAt: 'desc' }
     });
+
     return res.json({
       success: true,
-      users: users.map(({ passwordHash, ...rest }) => rest)
+      users: users.map(({ passwordHash, resetOtp, resetOtpExpiresAt, permissions, ...rest }) => ({
+        ...rest,
+        permissions: safeJsonParse(permissions, {})
+      }))
     });
   } catch (error) {
+    console.error('[GET /super-admin/users] error:', error);
     return res.status(500).json({ success: false, message: 'Failed to load staff users.' });
   }
-});
+};
+
+router.get('/users', handleListSuperAdminUsers);
+router.get('/admins', handleListSuperAdminUsers);
 
 /**
  * POST /api/super-admin/users
@@ -1210,10 +1277,11 @@ router.post('/users', async (req, res) => {
         message: 'Assigned campus branch is required for branch-scoped roles.'
       });
     }
-    if (mobile && !/^\d{10}$/.test(String(mobile).replace(/\D/g, ''))) {
+    const rawMob = mobile ?? req.body?.phone;
+    if (rawMob && !isValidIndianMobile(rawMob)) {
       return res.status(400).json({
         success: false,
-        message: 'Phone number must be exactly 10 digits.'
+        message: 'Phone number must be a valid 10-digit Indian mobile number (starts with 6-9).'
       });
     }
     if (password && password.length < 8) {
@@ -1458,12 +1526,57 @@ router.put('/fee-structures/:id', async (req, res) => {
  */
 async function handleUpdateAdminUser(req, res) {
   try {
-    const { fullName, email, mobile, phone, role, branchId, permissions, isActive, password } = req.body || {};
+    const targetId = req.params.adminId || req.params.id;
+    const {
+      fullName,
+      email,
+      mobile,
+      phone,
+      role,
+      branchId,
+      permissions,
+      isActive,
+      password,
+      newPassword,
+      confirmPassword
+    } = req.body || {};
+
+    const existingUser = await prisma.user.findUnique({ where: { id: targetId } });
+    if (!existingUser) {
+      return res.status(404).json({ success: false, message: 'Admin user not found.' });
+    }
+    if (req.params.branchId && existingUser.branchId !== req.params.branchId) {
+      return res.status(403).json({ success: false, message: 'Admin does not belong to this branch.' });
+    }
+
     const updateData = {};
-    if (fullName !== undefined) updateData.fullName = String(fullName).trim();
-    if (email !== undefined) updateData.email = String(email).trim().toLowerCase();
+    if (fullName !== undefined) {
+      const cleanName = String(fullName).trim();
+      if (cleanName.length < 2) {
+        return res.status(400).json({ success: false, message: 'Full Name must be at least 2 characters.' });
+      }
+      updateData.fullName = cleanName;
+    }
+    if (email !== undefined) {
+      const cleanEmail = String(email).trim().toLowerCase();
+      if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+        return res.status(400).json({ success: false, message: 'Please enter a valid Official Email address.' });
+      }
+      const dupEmail = await prisma.user.findFirst({
+        where: { email: cleanEmail, NOT: { id: targetId } },
+        select: { id: true }
+      });
+      if (dupEmail) {
+        return res.status(409).json({ success: false, message: 'Another account with this email already exists.' });
+      }
+      updateData.email = cleanEmail;
+    }
     if (mobile !== undefined || phone !== undefined) {
-      updateData.mobile = String(mobile ?? phone ?? '').trim() || null;
+      const rawPhone = String(mobile ?? phone ?? '').replace(/\D/g, '');
+      if (!isValidIndianMobile(rawPhone)) {
+        return res.status(400).json({ success: false, message: 'Phone must be a valid 10-digit Indian mobile number (starts with 6-9).' });
+      }
+      updateData.mobile = rawPhone;
     }
     if (role !== undefined) updateData.role = role;
     if (branchId !== undefined) {
@@ -1471,15 +1584,22 @@ async function handleUpdateAdminUser(req, res) {
     }
     if (permissions !== undefined) updateData.permissions = permissions;
     if (isActive !== undefined) updateData.isActive = !!isActive;
-    if (password !== undefined && String(password).trim().length > 0) {
-      if (String(password).length < 6) {
-        return res.status(400).json({ success: false, message: 'Password must be at least 6 characters.' });
+
+    const rawPwd = newPassword !== undefined ? newPassword : password;
+    if (rawPwd !== undefined && String(rawPwd).trim().length > 0) {
+      const pwdStr = String(rawPwd);
+      if (pwdStr.length < 8) {
+        return res.status(400).json({ success: false, message: 'Password must be at least 8 characters.' });
       }
-      updateData.passwordHash = await bcrypt.hash(String(password), 10);
+      if (confirmPassword !== undefined && pwdStr !== String(confirmPassword)) {
+        return res.status(400).json({ success: false, message: 'New Password and Confirm New Password do not match.' });
+      }
+      updateData.passwordHash = await bcrypt.hash(pwdStr, 10);
+      updateData.mustChangePassword = false;
     }
 
     const updated = await prisma.user.update({
-      where: { id: req.params.id },
+      where: { id: targetId },
       data: updateData,
       include: { branch: { select: { id: true, name: true, code: true } } }
     });
@@ -1497,15 +1617,16 @@ async function handleUpdateAdminUser(req, res) {
     }
 
     const { passwordHash: _, ...rest } = updated;
-    return res.json({ success: true, user: rest });
+    return res.json({ success: true, user: { ...rest, phone: rest.mobile || '' } });
   } catch (error) {
     console.error('Update user error:', error);
-    return res.status(500).json({ success: false, message: error?.message || 'Failed to update user.' });
+    return res.status(500).json({ success: false, message: 'Failed to update admin user.' });
   }
 }
 
 router.put('/users/:id', handleUpdateAdminUser);
 router.put('/admins/:id', handleUpdateAdminUser);
+router.put('/branches/:branchId/admins/:adminId', handleUpdateAdminUser);
 
 /**
  * DELETE /api/super-admin/grades/:id
@@ -1583,8 +1704,8 @@ router.delete('/users/:id', async (req, res) => {
   }
 });
 
-// In-memory Global Governance Settings store (persisted across requests)
-let globalGovernanceSettings = {
+const DEFAULT_GOVERNANCE_SETTINGS = {
+  activeAcademicYear: '2026-2027',
   sessionStartMonth: 'June 2026',
   sessionEndMonth: 'March 2027',
   maxFailedAttempts: 5,
@@ -1609,14 +1730,218 @@ let globalGovernanceSettings = {
   }
 };
 
-router.get('/global-settings', async (req, res) => {
-  return res.json({ success: true, settings: globalGovernanceSettings });
-});
+function formatSystemSettingRow(row, fallback = DEFAULT_GOVERNANCE_SETTINGS) {
+  if (!row) return { ...fallback };
+  return {
+    activeAcademicYear: row.activeAcademicYear || fallback.activeAcademicYear,
+    sessionStartMonth: row.sessionStartMonth || fallback.sessionStartMonth,
+    sessionEndMonth: row.sessionEndMonth || fallback.sessionEndMonth,
+    maxFailedAttempts: Number.isFinite(row.maxFailedAttempts) ? row.maxFailedAttempts : fallback.maxFailedAttempts,
+    lockoutMinutes: Number.isFinite(row.lockoutMinutes) ? row.lockoutMinutes : fallback.lockoutMinutes,
+    inactivityTimeoutMinutes: Number.isFinite(row.inactivityTimeoutMinutes)
+      ? row.inactivityTimeoutMinutes
+      : fallback.inactivityTimeoutMinutes,
+    forcePasswordResetFirstLogin:
+      typeof row.forcePasswordResetFirstLogin === 'boolean'
+        ? row.forcePasswordResetFirstLogin
+        : fallback.forcePasswordResetFirstLogin,
+    collegeAttendanceThresholdPct: Number.isFinite(row.collegeAttendanceThresholdPct)
+      ? row.collegeAttendanceThresholdPct
+      : fallback.collegeAttendanceThresholdPct,
+    teacherAttendanceEditHours: Number.isFinite(row.teacherAttendanceEditHours)
+      ? row.teacherAttendanceEditHours
+      : fallback.teacherAttendanceEditHours,
+    defaultLateFeePerDay: Number.isFinite(row.defaultLateFeePerDay)
+      ? row.defaultLateFeePerDay
+      : fallback.defaultLateFeePerDay,
+    paymentPriorityOrder: row.paymentPriorityOrder || fallback.paymentPriorityOrder,
+    enabledLanguages: Array.isArray(row.enabledLanguagesJson)
+      ? row.enabledLanguagesJson
+      : fallback.enabledLanguages,
+    dltSenderId: row.dltSenderId || fallback.dltSenderId,
+    whatsappGatewayEnabled:
+      typeof row.whatsappGatewayEnabled === 'boolean'
+        ? row.whatsappGatewayEnabled
+        : fallback.whatsappGatewayEnabled,
+    modules: {
+      ...fallback.modules,
+      ...(row.modulesJson && typeof row.modulesJson === 'object' ? row.modulesJson : {})
+    }
+  };
+}
 
-router.put('/global-settings', async (req, res) => {
-  globalGovernanceSettings = { ...globalGovernanceSettings, ...(req.body || {}) };
-  return res.json({ success: true, settings: globalGovernanceSettings, message: 'Global governance settings saved.' });
-});
+async function resolveSettingsScope(req) {
+  const rawBranch = String(req.query.branchId || req.body?.branchId || req.headers['x-branch-id'] || '').trim();
+  if (!rawBranch || rawBranch.toUpperCase() === 'ALL') {
+    return { isAll: true, branchId: null, scopeKey: 'GLOBAL', branch: null };
+  }
+  const branch = await prisma.branch.findFirst({
+    where: { OR: [{ id: rawBranch }, { code: rawBranch }] },
+    select: { id: true, code: true, name: true }
+  });
+  if (!branch) {
+    return { notFound: true, rawBranch };
+  }
+  return { isAll: false, branchId: branch.id, scopeKey: `BRANCH:${branch.id}`, branch };
+}
+
+const handleGetSettings = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const scope = await resolveSettingsScope(req);
+    if (scope.notFound) {
+      return res.status(404).json({ success: false, message: 'Selected branch not found.' });
+    }
+    const globalRow = await prisma.systemSetting.findUnique({ where: { scopeKey: 'GLOBAL' } });
+    const globalFormatted = formatSystemSettingRow(globalRow, DEFAULT_GOVERNANCE_SETTINGS);
+
+    if (scope.isAll) {
+      return res.json({
+        success: true,
+        scopeKey: 'GLOBAL',
+        branchId: null,
+        branch: null,
+        isBranchOverride: false,
+        settings: globalFormatted
+      });
+    }
+
+    const branchRow = await prisma.systemSetting.findUnique({ where: { scopeKey: scope.scopeKey } });
+    const mergedSettings = formatSystemSettingRow(branchRow, globalFormatted);
+    return res.json({
+      success: true,
+      scopeKey: scope.scopeKey,
+      branchId: scope.branchId,
+      branch: scope.branch,
+      isBranchOverride: Boolean(branchRow),
+      settings: mergedSettings
+    });
+  } catch (error) {
+    console.error('GET /super-admin/settings error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to load governance settings.' });
+  }
+};
+
+const handlePutSettings = async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  try {
+    const scope = await resolveSettingsScope(req);
+    if (scope.notFound) {
+      return res.status(404).json({ success: false, message: 'Selected branch not found.' });
+    }
+    const body = req.body || {};
+
+    const toInt = (val, fallback, min = 0) => {
+      if (val === undefined || val === null || val === '') return fallback;
+      const n = Number(val);
+      return Number.isFinite(n) && n >= min ? Math.round(n) : fallback;
+    };
+
+    const existingRow = await prisma.systemSetting.findUnique({ where: { scopeKey: scope.scopeKey } });
+    const globalRow = scope.isAll ? existingRow : await prisma.systemSetting.findUnique({ where: { scopeKey: 'GLOBAL' } });
+    const base = formatSystemSettingRow(existingRow, formatSystemSettingRow(globalRow, DEFAULT_GOVERNANCE_SETTINGS));
+
+    const nextActiveYear = String(body.activeAcademicYear ?? base.activeAcademicYear).trim() || base.activeAcademicYear;
+    const nextStartMonth = String(body.sessionStartMonth ?? base.sessionStartMonth).trim() || base.sessionStartMonth;
+    const nextEndMonth = String(body.sessionEndMonth ?? base.sessionEndMonth).trim() || base.sessionEndMonth;
+    const nextMaxFailed = toInt(body.maxFailedAttempts ?? body.maxFailedLoginAttempts, base.maxFailedAttempts, 1);
+    const nextLockout = toInt(body.lockoutMinutes ?? body.lockoutDurationMinutes, base.lockoutMinutes, 1);
+    const nextInactivity = toInt(body.inactivityTimeoutMinutes, base.inactivityTimeoutMinutes, 5);
+    const nextForceReset =
+      typeof (body.forcePasswordResetFirstLogin ?? body.forcePasswordResetOnFirstLogin) === 'boolean'
+        ? Boolean(body.forcePasswordResetFirstLogin ?? body.forcePasswordResetOnFirstLogin)
+        : base.forcePasswordResetFirstLogin;
+    const nextThreshold = toInt(
+      body.collegeAttendanceThresholdPct ?? body.attendanceShortageThreshold,
+      base.collegeAttendanceThresholdPct,
+      1
+    );
+    const nextEditHours = toInt(
+      body.teacherAttendanceEditHours ?? body.teacherAttendanceEditWindowHours,
+      base.teacherAttendanceEditHours,
+      1
+    );
+    const nextLateFee = toInt(body.defaultLateFeePerDay ?? body.defaultLateFeeRule, base.defaultLateFeePerDay, 0);
+    const nextPriority =
+      String(body.paymentPriorityOrder ?? body.partialPaymentPriorityOrder ?? base.paymentPriorityOrder).trim() ||
+      base.paymentPriorityOrder;
+    const nextLanguages = Array.isArray(body.enabledLanguages)
+      ? body.enabledLanguages.map((l) => String(l).trim()).filter(Boolean)
+      : base.enabledLanguages;
+    const nextDlt = String(body.dltSenderId ?? body.smsDltDefaults ?? base.dltSenderId).trim() || base.dltSenderId;
+    const nextWhatsapp =
+      typeof (body.whatsappGatewayEnabled ?? body.whatsappGatewayDefaults) === 'boolean'
+        ? Boolean(body.whatsappGatewayEnabled ?? body.whatsappGatewayDefaults)
+        : base.whatsappGatewayEnabled;
+    const rawMods = body.modules || body.enabledModules;
+    const nextModules = {
+      ...base.modules,
+      ...(rawMods && typeof rawMods === 'object' ? rawMods : {})
+    };
+
+    const dataPayload = {
+      scopeKey: scope.scopeKey,
+      branchId: scope.branchId,
+      activeAcademicYear: nextActiveYear,
+      sessionStartMonth: nextStartMonth,
+      sessionEndMonth: nextEndMonth,
+      maxFailedAttempts: nextMaxFailed,
+      lockoutMinutes: nextLockout,
+      inactivityTimeoutMinutes: nextInactivity,
+      forcePasswordResetFirstLogin: nextForceReset,
+      collegeAttendanceThresholdPct: nextThreshold,
+      teacherAttendanceEditHours: nextEditHours,
+      defaultLateFeePerDay: nextLateFee,
+      paymentPriorityOrder: nextPriority,
+      enabledLanguagesJson: nextLanguages,
+      dltSenderId: nextDlt,
+      whatsappGatewayEnabled: nextWhatsapp,
+      modulesJson: nextModules,
+      updatedBy: req.user?.email || req.user?.id || 'SUPER_ADMIN'
+    };
+
+    const saved = await prisma.$transaction(async (tx) => {
+      return tx.systemSetting.upsert({
+        where: { scopeKey: scope.scopeKey },
+        create: dataPayload,
+        update: dataPayload
+      });
+    });
+
+    recordAuditEvent({
+      actor: req.user?.fullName || 'Super Admin',
+      role: req.user?.role || 'SUPER_ADMIN',
+      branch: scope.branch?.code || 'GLOBAL',
+      branchId: scope.branchId,
+      module: 'Governance Settings',
+      action: scope.isAll
+        ? 'Updated Global Governance Settings'
+        : `Updated Branch Governance Settings for ${scope.branch?.name || scope.branchId}`,
+      status: 'SUCCESS'
+    });
+
+    const formatted = formatSystemSettingRow(saved, DEFAULT_GOVERNANCE_SETTINGS);
+    return res.json({
+      success: true,
+      scopeKey: scope.scopeKey,
+      branchId: scope.branchId,
+      branch: scope.branch,
+      isBranchOverride: !scope.isAll,
+      settings: formatted,
+      message: scope.isAll
+        ? 'Global settings saved successfully.'
+        : `Settings saved successfully for ${scope.branch?.name || 'selected branch'}.`
+    });
+  } catch (error) {
+    console.error('PUT /super-admin/settings error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to save governance settings.' });
+  }
+};
+
+router.get('/settings', handleGetSettings);
+router.put('/settings', handlePutSettings);
+router.get('/global-settings', handleGetSettings);
+router.put('/global-settings', handlePutSettings);
 
 router.post('/reopen-year', async (req, res) => {
   try {
@@ -1676,6 +2001,7 @@ function recordAuditEvent({ actor, role, branch, branchId, institutionType = 'AL
  * Live Cross-Branch Analytics & Audit Trail
  */
 router.get('/audit-analytics', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const { branchId, institutionType = 'ALL', fromDate, toDate, category, actionCategory } = req.query;
     const effectiveCategory = category || actionCategory || 'All';
@@ -1731,13 +2057,6 @@ router.get('/audit-analytics', async (req, res) => {
       ...dateRangeWhere
     };
     const branchFilter = effectiveBranchId ? { branchId: effectiveBranchId } : {};
-
-    console.log('[audit-analytics] query:', req.query, 'where:', {
-      effectiveBranchId,
-      studentWhere,
-      appWhere,
-      dateRangeWhere
-    });
 
     const [students, feeInvoices, feeTransactions, applications, attendanceRecords, recentUsers] = await Promise.all([
       prisma.studentProfile.findMany({ where: studentWhere, select: { id: true, institutionType: true, branchId: true } }),

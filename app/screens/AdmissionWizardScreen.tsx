@@ -12,6 +12,8 @@ import {
   View,
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
+import { useAppDispatch } from '../store/hooks';
+import { setAdmissionStep } from '../store/slices/admissionsSlice';
 import api from '../services/api';
 import { PublicHeader } from '../components/PublicHeader';
 import { StudentHeader } from '../components/StudentHeader';
@@ -60,9 +62,14 @@ const COMPETITIVE_EXAM_MAP: Record<string, string[]> = {
 const webNoOutline = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {};
 
 export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }) => {
+  const dispatch = useAppDispatch();
   const { user, application, updateApplicationLocally, navigateTo } = useAuth();
 
   const [currentStep, setCurrentStep] = useState<number>(Math.min(8, Math.max(1, initialStep)));
+
+  useEffect(() => {
+    dispatch(setAdmissionStep(currentStep));
+  }, [currentStep, dispatch]);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [banner, setBanner] = useState<{ text: string; type: 'success' | 'error' | 'info' } | null>(null);

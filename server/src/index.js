@@ -1,4 +1,5 @@
-require('dotenv').config();
+const path = require('path');
+require('dotenv').config({ path: path.resolve(__dirname, '../.env') });
 if (!process.env.DATABASE_URL && process.env.DB_HOST && process.env.DB_USER && process.env.DB_NAME) {
   const dbPort = process.env.DB_PORT || '3306';
   const dbPass = encodeURIComponent(process.env.DB_PASSWORD || '');
@@ -6,7 +7,6 @@ if (!process.env.DATABASE_URL && process.env.DB_HOST && process.env.DB_USER && p
 }
 const express = require('express');
 const cors = require('cors');
-const path = require('path');
 const os = require('os');
 const authRoutes = require('./routes/authRoutes');
 const applicationRoutes = require('./routes/applicationRoutes');

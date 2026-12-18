@@ -11,6 +11,17 @@ import {
   Platform
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
+import { usePageSearch } from '../context/PageSearchContext';
+import { useAppDispatch } from '../store/hooks';
+import {
+  setAcademicSetup,
+  setAdmissionsList,
+  setAttendanceRecords as setReduxAttendanceRecords,
+  setExamsList,
+  setFeesList,
+  setLeavesList,
+  setNoticesList as setReduxNoticesList
+} from '../store/slices/branchAdminSlice';
 import api, { notifyBranchResourceChanged, subscribeBranchResourceChanged } from '../services/api';
 import { borderRadius, spacing, shadows } from '../theme/theme';
 import { SchoolLogoBadge } from '../components/SchoolLogoBadge';
@@ -97,7 +108,9 @@ const ADMIN_TAB_TO_SLUG: Record<string, string> = {
 };
 
 export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initialTab }) => {
+  const dispatch = useAppDispatch();
   const { portalUser, portalLogout, activeBranchId, navigateTo } = useAuth();
+  const { registerPageSearchItems, clearPageSearchItems } = usePageSearch();
   const [lang, setLang] = useState<'EN' | 'HI' | 'KN'>('EN');
   const [activeTab, setActiveTab] = useState<AdminTab>(
     initialTab ||
@@ -452,6 +465,85 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
   const [cmsTitle, setCmsTitle] = useState('');
   const [cmsBody, setCmsBody] = useState('');
 
+  useEffect(() => {
+    if (activeTab === 'admissions') {
+      registerPageSearchItems(
+        (applications || []).map((a: any) => ({
+          id: `adm-${a.id}`,
+          title: a.studentDetails?.firstName
+            ? `${a.studentDetails.firstName} ${a.studentDetails.lastName || ''}`.trim()
+            : a.applicantUser?.fullName || a.applicationNo || 'Applicant',
+          subtitle: `${a.applicationNo || ''} • ${a.classOrCourse || ''} • ${a.applicantUser?.mobile || a.parentDetails?.mobile || ''}`,
+          badge: a.status || 'DRAFT',
+          category: 'Admissions',
+          onSelect: () => {
+            setAdmSearch(a.applicationNo || a.applicantUser?.fullName || '');
+          }
+        }))
+      );
+    } else if (activeTab === 'attendance') {
+      registerPageSearchItems(
+        (attendanceRecords || []).map((r: any) => ({
+          id: `att-${r.studentId || r.id}`,
+          title: r.studentName || 'Student',
+          subtitle: `${r.classOrCourse || ''} ${r.section ? `Sec ${r.section}` : ''} • ${r.status || 'UNMARKED'}`,
+          badge: r.status || 'UNMARKED',
+          category: 'Attendance',
+          onSelect: () => setOverrideTarget(r)
+        }))
+      );
+    } else if (activeTab === 'exams') {
+      registerPageSearchItems(
+        (exams || []).map((ex: any) => ({
+          id: `ex-${ex.id}`,
+          title: ex.name || 'Exam',
+          subtitle: `${ex.classOrCourse || ''} • ${ex.startDate || ex.examDate || ''}`,
+          badge: ex.examCategory || 'EXAM',
+          category: 'Exams',
+          onSelect: () => openAdminEdit('exam', ex)
+        }))
+      );
+    } else if (activeTab === 'fees') {
+      registerPageSearchItems(
+        (invoices || []).map((inv: any) => ({
+          id: `fee-${inv.id}`,
+          title: `${inv.invoiceNo || inv.id} — ${inv.student?.fullName || 'Student'}`,
+          subtitle: `Due: ₹${inv.totalDue ?? 0} • ${inv.status || 'PENDING'}`,
+          badge: inv.status || 'PENDING',
+          category: 'Fees',
+          onSelect: () => openAdminEdit('fee', inv)
+        }))
+      );
+    } else if (activeTab === 'notices') {
+      registerPageSearchItems(
+        (noticesList || []).map((n: any) => ({
+          id: `not-${n.id}`,
+          title: n.title || 'Notice',
+          subtitle: n.body || '',
+          badge: n.targetAudience || 'NOTICE',
+          category: 'Notices',
+          onSelect: () => openAdminEdit('notice', n)
+        }))
+      );
+    } else if (activeTab === 'leaves') {
+      registerPageSearchItems(
+        (leaves || []).map((lv: any) => ({
+          id: `lv-${lv.id}`,
+          title: lv.requesterName || 'Leave Request',
+          subtitle: `${lv.fromDate || ''} to ${lv.toDate || ''} • ${lv.reason || ''}`,
+          badge: lv.status || 'PENDING',
+          category: 'Leaves',
+          onSelect: () => openAdminEdit('leave', lv)
+        }))
+      );
+    }
+    return () => {
+      if (['admissions', 'attendance', 'exams', 'fees', 'notices', 'leaves'].includes(activeTab)) {
+        clearPageSearchItems();
+      }
+    };
+  }, [activeTab, applications, attendanceRecords, exams, invoices, noticesList, leaves]);
+
   const loadAttendanceData = async (dateVal = attDate, clsVal = attClass, secVal = attSection, stVal = attStatus) => {
     try {
       const res = await api.getBranchAttendance({
@@ -461,6 +553,7 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
         status: stVal
       });
       setAttendanceRecords(res.records || []);
+      dispatch(setReduxAttendanceRecords(res.records || []));
       setAttKpis(res.kpis || null);
       setAttClassSummary(res.classSummary || []);
       setAttLowAttendance(res.lowAttendance || []);
@@ -478,34 +571,42 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
         const kpiRes = await api.getBranchKpis();
         setBranchInfo(kpiRes.branch);
         setKpis(kpiRes.kpis);
+        dispatch(setAcademicSetup(kpiRes.branch));
         if (Array.isArray(kpiRes.recentApplications)) {
           setRecentApplications(kpiRes.recentApplications);
         }
       } else if (tabToLoad === 'admissions') {
         const res = await api.getBranchApplications();
         setApplications(res.applications || []);
+        dispatch(setAdmissionsList(res.applications || []));
       } else if (tabToLoad === 'attendance') {
         const res = await api.getBranchAttendance({ date: attDate });
         setAttendanceRecords(res.records || []);
+        dispatch(setReduxAttendanceRecords(res.records || []));
         setAttKpis(res.kpis || null);
         setAttClassSummary(res.classSummary || []);
         setAttLowAttendance(res.lowAttendance || []);
       } else if (tabToLoad === 'leaves') {
         const res = await api.getBranchLeaves();
         setLeaves(res.leaves || []);
+        dispatch(setLeavesList(res.leaves || []));
       } else if (tabToLoad === 'exams') {
         const res = await api.getBranchExams();
         setExams(res.exams || []);
+        dispatch(setExamsList(res.exams || []));
       } else if (tabToLoad === 'fees') {
         const res = await api.getBranchFees();
         setInvoices(res.invoices || []);
+        dispatch(setFeesList(res.invoices || []));
       } else if (tabToLoad === 'notices') {
         const res = await api.getBranchNotices();
         setNoticesList(res.notices || []);
+        dispatch(setReduxNoticesList(res.notices || []));
       } else if (!branchInfo) {
         const kpiRes = await api.getBranchKpis();
         setBranchInfo(kpiRes.branch);
         setKpis(kpiRes.kpis);
+        dispatch(setAcademicSetup(kpiRes.branch));
         if (Array.isArray(kpiRes.recentApplications)) {
           setRecentApplications(kpiRes.recentApplications);
         }
@@ -1472,9 +1573,6 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
             {['students', 'teachers', 'academic', 'timetable', 'gate', 'reports', 'users', 'settings'].includes(activeTab) && (
               <BranchAdminModules
                 tab={activeTab as any}
-                branchInfo={branchInfo}
-                applications={applications}
-                kpis={kpis}
                 onNotify={setNotice}
                 onReload={() => loadTabData(activeTab, true)}
                 onNavigate={navigateTo}

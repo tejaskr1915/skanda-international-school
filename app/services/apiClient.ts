@@ -1,4 +1,5 @@
 import { getApiBaseUrl } from '../config/api';
+import { getStoreActiveBranchId, getStoreToken } from '../store/apiBridge';
 import {
   clearToken,
   getActiveBranchId,
@@ -61,14 +62,17 @@ async function executeRequest<T = any>(
   };
 
   if (!skipAuth) {
-    const token = await getToken();
+    const token = getStoreToken() || (await getToken());
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }
   }
 
-  const resolvedBranchId = branchId !== undefined ? branchId : await getActiveBranchId();
-  if (resolvedBranchId) {
+  const resolvedBranchId =
+    branchId !== undefined
+      ? branchId
+      : getStoreActiveBranchId() || (await getActiveBranchId());
+  if (resolvedBranchId && resolvedBranchId !== 'ALL') {
     headers['x-branch-id'] = resolvedBranchId;
   }
 

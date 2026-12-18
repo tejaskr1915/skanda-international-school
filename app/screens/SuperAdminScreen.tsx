@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import {
   View,
   Text,
@@ -11,13 +11,17 @@ import {
   Platform
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
+import { usePageSearch } from '../context/PageSearchContext';
 import api from '../services/api';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
+import { fetchBranches } from '../store/slices/branchSlice';
+import { fetchStaffUsers } from '../store/slices/superAdminSlice';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { SchoolLogoBadge } from '../components/SchoolLogoBadge';
 import { AnimatedHoverCard, AnimatedButton } from '../components/AnimatedUI';
 import { PortalChrome, SidebarItem } from '../components/PortalChrome';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
-import { SuperAdminWizardModal } from '../components/SuperAdminWizardModal';
+import { CREATE_BRANCH_DRAFT_KEY, SuperAdminWizardModal } from '../components/SuperAdminWizardModal';
 import { HoverCard } from '../components/HoverCard';
 import { EditBranchWorkspaceModal } from '../components/EditBranchWorkspaceModal';
 import { BranchDetailWorkspace } from '../components/BranchDetailWorkspace';
@@ -71,7 +75,10 @@ const SUPER_TAB_TO_SLUG: Record<string, string> = {
 export const SuperAdminScreen: React.FC<{
   initialTab?: 'Dashboard' | 'Branches' | 'AdminAccounts' | 'GlobalSettings' | 'AuditLogs';
 }> = ({ initialTab }) => {
-  const { portalUser, portalLogout, activeBranchId, switchBranch, navigateTo } = useAuth();
+  const dispatch = useAppDispatch();
+  const storeBranches = useAppSelector((s) => s.branch.branches);
+  const storeStaffUsers = useAppSelector((s) => s.superAdmin.staffUsers);
+  const { portalUser, portalLogout, activeBranchId, activeSuperAdminBranchId, switchBranch, switchSuperAdminBranch, navigateTo } = useAuth();
   const [superTab, setSuperTab] = useState<'Dashboard' | 'Branches' | 'AdminAccounts' | 'GlobalSettings' | 'AuditLogs'>(
     initialTab || 'Dashboard'
   );
@@ -94,6 +101,8 @@ export const SuperAdminScreen: React.FC<{
 
   // Create Branch Modal
   const [newBranchModal, setNewBranchModal] = useState(false);
+  const [wizardInitialStep, setWizardInitialStep] = useState<1 | 2 | 3>(1);
+  const [editInitialTab, setEditInitialTab] = useState<'IDENTITY' | 'ACADEMICS' | 'OPERATIONS'>('IDENTITY');
   const [branchModalError, setBranchModalError] = useState('');
   const [nbCode, setNbCode] = useState('');
   const [nbName, setNbName] = useState('');
@@ -344,35 +353,144 @@ export const SuperAdminScreen: React.FC<{
   const [branchDrilldownId, setBranchDrilldownId] = useState<string | null>(null);
   const [branchModeFilter, setBranchModeFilter] = useState<'ALL' | 'SCHOOL' | 'COLLEGE' | 'BOTH'>('ALL');
   const [dashboardStats, setDashboardStats] = useState<{ metrics: any; events: any[] }>({ metrics: {}, events: [] });
+  const { registerPageSearchItems, clearPageSearchItems } = usePageSearch();
+
+  useEffect(() => {
+    if (superTab === 'Branches' || superTab === 'Dashboard') {
+      registerPageSearchItems(
+        (branches || []).map((b: any) => ({
+          id: `branch-${b.id}`,
+          title: `${b.name} (${b.code})`,
+          subtitle: `${b.city || ''}${b.state ? `, ${b.state}` : ''} • ${b.institutionMode || 'SCHOOL'}`,
+          badge: b.isMainBranch || b.branchType === 'MAIN' ? 'MAIN' : 'SUB',
+          category: 'Branches',
+          keywords: `${b.name} ${b.code} ${b.city || ''} ${b.institutionMode || ''} ${b.branchType || ''}`,
+          onSelect: () => {
+            setSuperTab('Branches');
+            setBranchDrilldownId(b.id);
+            handleSelectBranch(b.id);
+          }
+        }))
+      );
+    } else if (superTab === 'AdminAccounts') {
+      registerPageSearchItems(
+        (staffUsers || []).map((u: any) => ({
+          id: `staff-${u.id}`,
+          title: u.fullName || u.email,
+          subtitle: `${u.email} • ${u.mobile || '—'} • ${u.branch?.code || 'ALL'}`,
+          badge: u.role,
+          category: 'Admin Accounts',
+          keywords: `${u.fullName || ''} ${u.email || ''} ${u.mobile || ''} ${u.role || ''} ${u.branch?.code || ''}`,
+          onSelect: () => {
+            openEditModal('user', u);
+          }
+        }))
+      );
+    } else if (superTab === 'AuditLogs') {
+      registerPageSearchItems(
+        (dashboardStats?.events || []).map((ev: any, idx: number) => ({
+          id: `audit-${ev.id || idx}`,
+          title: ev.action || 'Audit Event',
+          subtitle: `${ev.actor || 'System'} • ${ev.module || ''}`,
+          badge: ev.status || 'LOG',
+          category: 'Audit Logs',
+          onSelect: () => {
+            setSuperTab('AuditLogs');
+          }
+        }))
+      );
+    } else {
+      clearPageSearchItems();
+    }
+    return () => clearPageSearchItems();
+  }, [superTab, branches, staffUsers, dashboardStats]);
+
+  const dashboardAnalyticsLoadedRef = useRef(false);
+  const dashboardAnalyticsInFlightRef = useRef(false);
+
+  useEffect(() => {
+    if (storeBranches.length > 0) setBranches(storeBranches);
+  }, [storeBranches]);
+
+  useEffect(() => {
+    setStaffUsers(storeStaffUsers);
+  }, [storeStaffUsers]);
 
   const loadAll = async (branchIdToUse?: string) => {
     setLoading(true);
+    setNotice((prev) => (prev && !prev.startsWith('✅') ? '' : prev));
     try {
-      const bRes = await api.getBranches();
-      const list = bRes.branches || [];
+      const list = await dispatch(fetchBranches(undefined)).unwrap();
       setBranches(list);
-      const targetId = branchIdToUse || selectedBranchId || (list[0]?.id ?? '');
-      if (targetId) {
-        setSelectedBranchId(targetId);
-        switchBranch(targetId);
-        const [cfgRes, usrRes] = await Promise.all([
-          api.getBranchConfig(targetId),
-          api.getStaffUsers(targetId)
+      const effectiveScope = branchIdToUse || activeSuperAdminBranchId || 'ALL';
+      if (effectiveScope && effectiveScope !== 'ALL') {
+        setSelectedBranchId(effectiveScope);
+        switchBranch(effectiveScope);
+        const [cfgRes, usrList] = await Promise.all([
+          api.getBranchConfig(effectiveScope),
+          dispatch(fetchStaffUsers(effectiveScope)).unwrap()
         ]);
         setBranchConfig(cfgRes.config);
-        setStaffUsers(usrRes.users || []);
+        setStaffUsers(usrList || []);
+      } else {
+        setSelectedBranchId('');
+        const usrList = await dispatch(fetchStaffUsers('ALL')).unwrap();
+        setStaffUsers(usrList || []);
       }
-      api
-        .getAuditAnalytics({})
-        .then((aRes) => {
-          if (aRes) setDashboardStats({ metrics: aRes.metrics || {}, events: aRes.events || [] });
-        })
-        .catch(() => {});
     } catch (e: any) {
-      setNotice(e.message || 'Failed to load Super Admin data.');
+      setNotice(e?.message || (typeof e === 'string' ? e : 'Failed to load Super Admin data.'));
     } finally {
       setLoading(false);
     }
+  };
+
+  useEffect(() => {
+    if (superTab !== 'Dashboard') return;
+    if (dashboardAnalyticsLoadedRef.current || dashboardAnalyticsInFlightRef.current) return;
+    dashboardAnalyticsInFlightRef.current = true;
+    api
+      .getAuditAnalytics({ branchId: activeSuperAdminBranchId || 'ALL', institutionType: 'ALL', category: 'All', actionCategory: 'All' })
+      .then((aRes) => {
+        dashboardAnalyticsLoadedRef.current = true;
+        if (aRes) setDashboardStats({ metrics: aRes.metrics || {}, events: aRes.events || [] });
+      })
+      .catch(() => {})
+      .finally(() => {
+        dashboardAnalyticsInFlightRef.current = false;
+      });
+  }, [superTab, activeSuperAdminBranchId]);
+
+  const handleHeaderBranchSwitch = async (branchId: string) => {
+    const nextScope = branchId && branchId !== 'ALL' ? branchId : 'ALL';
+    switchSuperAdminBranch(nextScope);
+    if (nextScope === 'ALL') {
+      setSelectedBranchId('');
+      setBranchDrilldownId(null);
+      setStBranchId(branches[0]?.id || '');
+    } else {
+      setSelectedBranchId(nextScope);
+      setStBranchId(nextScope);
+    }
+    try {
+      const usrRes = await api.getStaffUsers(nextScope);
+      setStaffUsers(usrRes.users || []);
+      setNotice((prev) => (prev && !prev.startsWith('✅') ? '' : prev));
+      if (nextScope !== 'ALL') {
+        const cfgRes = await api.getBranchConfig(nextScope);
+        setBranchConfig(cfgRes.config);
+      }
+      if (superTab === 'Dashboard') {
+        dashboardAnalyticsLoadedRef.current = false;
+        const aRes = await api.getAuditAnalytics({
+          branchId: nextScope,
+          institutionType: 'ALL',
+          category: 'All',
+          actionCategory: 'All'
+        });
+        dashboardAnalyticsLoadedRef.current = true;
+        if (aRes) setDashboardStats({ metrics: aRes.metrics || {}, events: aRes.events || [] });
+      }
+    } catch {}
   };
 
   useEffect(() => {
@@ -382,6 +500,7 @@ export const SuperAdminScreen: React.FC<{
   const handleSelectBranch = (id: string) => {
     setSelectedBranchId(id);
     switchBranch(id);
+    switchSuperAdminBranch(id);
     loadAll(id);
   };
 
@@ -463,11 +582,67 @@ export const SuperAdminScreen: React.FC<{
     }
   };
 
+  // Restore Create Branch / Edit Branch modal state across browser refresh
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const params = new URLSearchParams(window.location.search || '');
+    const cbParam = params.get('createBranch');
+    const stepParam = Number(params.get('step'));
+    let hasSavedDraft = false;
+    let savedStep: 1 | 2 | 3 = 1;
+    try {
+      const raw = window.sessionStorage?.getItem(CREATE_BRANCH_DRAFT_KEY);
+      if (raw) {
+        const parsed = JSON.parse(raw);
+        if (parsed && typeof parsed === 'object') {
+          hasSavedDraft = true;
+          if (parsed.step === 1 || parsed.step === 2 || parsed.step === 3) savedStep = parsed.step;
+        }
+      }
+    } catch {}
+
+    if (cbParam === '1' || hasSavedDraft) {
+      const resolvedStep: 1 | 2 | 3 =
+        stepParam === 1 || stepParam === 2 || stepParam === 3 ? stepParam : savedStep;
+      setWizardInitialStep(resolvedStep);
+      setNewBranchModal(true);
+    }
+  }, []);
+
+  useEffect(() => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined' || branches.length === 0 || editBranchWorkspace) return;
+    const params = new URLSearchParams(window.location.search || '');
+    const ebId = params.get('editBranch');
+    if (ebId) {
+      const found = branches.find((b: any) => b.id === ebId);
+      if (found) {
+        const tabParam = params.get('tab');
+        const resolvedTab =
+          tabParam === '2' ? 'ACADEMICS' : tabParam === '3' ? 'OPERATIONS' : 'IDENTITY';
+        setEditInitialTab(resolvedTab);
+        setEditBranchWorkspace(found);
+      }
+    }
+  }, [branches]);
+
+  const updateBranchModalUrl = (query: Record<string, string | null>) => {
+    if (Platform.OS !== 'web' || typeof window === 'undefined') return;
+    const url = new URL(window.location.href);
+    Object.entries(query).forEach(([k, v]) => {
+      if (v === null) url.searchParams.delete(k);
+      else url.searchParams.set(k, v);
+    });
+    window.history.replaceState({}, '', `${url.pathname}${url.search}`);
+  };
+
   return (
     <PortalChrome
       portalTitle="Super Admin"
       sidebarItems={SUPER_SIDEBAR}
       activeTab={superTab}
+      branches={branches}
+      activeBranchId={activeSuperAdminBranchId}
+      onSwitchBranch={handleHeaderBranchSwitch}
       onSelectTab={(tab) => {
         setSuperTab(tab as any);
         if (tab === 'AdminAccounts') setActiveSection('staff');
@@ -498,16 +673,38 @@ export const SuperAdminScreen: React.FC<{
       )}
 
       {superTab === 'GlobalSettings' && (
-        <GlobalSettingsPanel branches={branches} onNotify={setNotice} />
+        <GlobalSettingsPanel onNotify={setNotice} />
       )}
 
       {superTab === 'AuditLogs' && (
-        <AuditAnalyticsPanel branches={branches} />
+        <AuditAnalyticsPanel />
       )}
 
-      {superTab === 'Dashboard' && (
+      {superTab === 'Dashboard' && (() => {
+        const scopedBranches =
+          activeSuperAdminBranchId && activeSuperAdminBranchId !== 'ALL'
+            ? branches.filter((b) => b.id === activeSuperAdminBranchId)
+            : branches;
+        const activeBranchObj =
+          activeSuperAdminBranchId && activeSuperAdminBranchId !== 'ALL'
+            ? branches.find((b) => b.id === activeSuperAdminBranchId)
+            : null;
+        return (
         <ScrollView style={styles.body} contentContainerStyle={{ paddingBottom: 48 }}>
           <View style={styles.contentWrap}>
+            {activeBranchObj && (
+              <View style={{ backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#BFDBFE', borderRadius: 10, paddingHorizontal: 14, paddingVertical: 10, flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8 }}>
+                <Text style={{ fontSize: 12.5, fontWeight: '800', color: '#1E3A8A' }}>
+                  🏫 Scoped to Branch: {activeBranchObj.name} ({activeBranchObj.code})
+                </Text>
+                <TouchableOpacity
+                  onPress={() => handleHeaderBranchSwitch('ALL')}
+                  style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: '#FFFFFF', borderWidth: 1, borderColor: '#93C5FD' }}
+                >
+                  <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#1D4ED8' }}>Switch to All Branches</Text>
+                </TouchableOpacity>
+              </View>
+            )}
             {/* Top KPI Row (4 Cards) */}
             <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
               <HoverCard
@@ -517,13 +714,13 @@ export const SuperAdminScreen: React.FC<{
                   navigateTo('/super-admin/branches');
                 }}
               >
-                <Text style={styles.cardMeta}>Total Campuses / Branches</Text>
-                <Text style={{ fontSize: 24, fontWeight: '900', color: colors.brandDark }}>{branches.length}</Text>
+                <Text style={styles.cardMeta}>{activeBranchObj ? 'Selected Campus' : 'Total Campuses / Branches'}</Text>
+                <Text style={{ fontSize: 24, fontWeight: '900', color: colors.brandDark }}>{scopedBranches.length}</Text>
               </HoverCard>
               <HoverCard style={[styles.card, { flex: 1, minWidth: 180, marginBottom: 0 }]}>
-                <Text style={styles.cardMeta}>Total Enrolled Students (All)</Text>
+                <Text style={styles.cardMeta}>{activeBranchObj ? 'Enrolled Students (Branch)' : 'Total Enrolled Students (All)'}</Text>
                 <Text style={{ fontSize: 24, fontWeight: '900', color: colors.brandPrimary }}>
-                  {branches.reduce((acc, b) => acc + (b._count?.students || 0), 0)}
+                  {scopedBranches.reduce((acc, b) => acc + (b._count?.students || 0), 0)}
                 </Text>
               </HoverCard>
               <HoverCard
@@ -533,9 +730,9 @@ export const SuperAdminScreen: React.FC<{
                   navigateTo('/super-admin/admins');
                 }}
               >
-                <Text style={styles.cardMeta}>Total Branch Admins & Staff</Text>
+                <Text style={styles.cardMeta}>{activeBranchObj ? 'Branch Admins & Staff' : 'Total Branch Admins & Staff'}</Text>
                 <Text style={{ fontSize: 24, fontWeight: '900', color: colors.brandDark }}>
-                  {branches.reduce((acc, b) => acc + (b._count?.users || 0), 0)}
+                  {scopedBranches.reduce((acc, b) => acc + (b._count?.users || 0), 0)}
                 </Text>
               </HoverCard>
               <HoverCard
@@ -552,7 +749,9 @@ export const SuperAdminScreen: React.FC<{
 
             {/* Cross-Branch Comparative Performance Table */}
             <View style={styles.card}>
-              <Text style={styles.cardTitle}>📊 Cross-Branch Comparative Performance</Text>
+              <Text style={styles.cardTitle}>
+                {activeBranchObj ? `📊 Branch Performance — ${activeBranchObj.name}` : '📊 Cross-Branch Comparative Performance'}
+              </Text>
               <View style={{ flexDirection: 'row', backgroundColor: '#EFF6FF', padding: 10, borderRadius: 8, marginBottom: 6 }}>
                 <Text style={{ flex: 2, fontSize: 12, fontWeight: '800', color: '#1E3A8A' }}>Branch Name</Text>
                 <Text style={{ flex: 1, fontSize: 12, fontWeight: '800', color: '#1E3A8A' }}>Mode</Text>
@@ -561,7 +760,7 @@ export const SuperAdminScreen: React.FC<{
                 <Text style={{ flex: 1, fontSize: 12, fontWeight: '800', color: '#1E3A8A' }}>Attendance</Text>
                 <Text style={{ flex: 1, fontSize: 12, fontWeight: '800', color: '#1E3A8A' }}>Fees Collected</Text>
               </View>
-              {branches.map((b) => (
+              {scopedBranches.map((b) => (
                 <View key={b.id} style={{ flexDirection: 'row', paddingVertical: 10, paddingHorizontal: 10, borderBottomWidth: 1, borderBottomColor: '#E2E8F0', alignItems: 'center' }}>
                   <Text style={{ flex: 2, fontSize: 12, fontWeight: '700', color: '#0F172A' }}>{b.name} ({b.code})</Text>
                   <Text style={{ flex: 1, fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>{b.institutionMode}</Text>
@@ -627,7 +826,8 @@ export const SuperAdminScreen: React.FC<{
             </View>
           </View>
         </ScrollView>
-      )}
+        );
+      })()}
 
       {(superTab === 'Branches' || superTab === 'AdminAccounts') && (loading ? (
         <View style={styles.centerBox}>
@@ -638,7 +838,21 @@ export const SuperAdminScreen: React.FC<{
           {superTab === 'Branches' && !branchDrilldownId && (
             <View style={styles.contentWrap}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 4 }}>
-                <Text style={styles.cardTitle}>🏫 All Campus Branches</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  <Text style={styles.cardTitle}>
+                    {activeSuperAdminBranchId && activeSuperAdminBranchId !== 'ALL'
+                      ? '🏫 Selected Campus Branch'
+                      : '🏫 All Campus Branches'}
+                  </Text>
+                  {activeSuperAdminBranchId && activeSuperAdminBranchId !== 'ALL' && (
+                    <TouchableOpacity
+                      onPress={() => handleHeaderBranchSwitch('ALL')}
+                      style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD' }}
+                    >
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#1D4ED8' }}>Show All Branches</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
                 <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
                   {branches.length > 0 && (
                     <>
@@ -708,6 +922,7 @@ export const SuperAdminScreen: React.FC<{
               ) : (
                 <View style={styles.gridRow}>
                   {branches
+                    .filter((b) => !activeSuperAdminBranchId || activeSuperAdminBranchId === 'ALL' || b.id === activeSuperAdminBranchId)
                     .filter((b) => branchModeFilter === 'ALL' || b.institutionMode === branchModeFilter)
                     .map((b) => (
                   <TouchableOpacity
@@ -1038,9 +1253,15 @@ export const SuperAdminScreen: React.FC<{
       <SuperAdminWizardModal
         visible={newBranchModal}
         isFirstBranch={branches.length === 0}
-        onClose={() => setNewBranchModal(false)}
+        initialStep={wizardInitialStep}
+        onStepChange={(s) => updateBranchModalUrl({ createBranch: '1', step: String(s) })}
+        onClose={() => {
+          setNewBranchModal(false);
+          updateBranchModalUrl({ createBranch: null, step: null });
+        }}
         onCreated={async (branch) => {
           setNewBranchModal(false);
+          updateBranchModalUrl({ createBranch: null, step: null });
           setNotice(`✅ Completed 3-step setup for ${branch.name} (${branch.code}).`);
           setBranchDrilldownId(branch.id);
           await loadAll(branch.id);
@@ -1051,9 +1272,19 @@ export const SuperAdminScreen: React.FC<{
       <EditBranchWorkspaceModal
         visible={Boolean(editBranchWorkspace)}
         branch={editBranchWorkspace}
-        onClose={() => setEditBranchWorkspace(null)}
+        initialTab={editInitialTab}
+        onTabChange={(t) => {
+          if (!editBranchWorkspace?.id) return;
+          const tabNum = t === 'ACADEMICS' ? '2' : t === 'OPERATIONS' ? '3' : '1';
+          updateBranchModalUrl({ editBranch: editBranchWorkspace.id, tab: tabNum });
+        }}
+        onClose={() => {
+          setEditBranchWorkspace(null);
+          updateBranchModalUrl({ editBranch: null, tab: null });
+        }}
         onSaved={async (updatedBranch) => {
           setEditBranchWorkspace(null);
+          updateBranchModalUrl({ editBranch: null, tab: null });
           setNotice(`✅ Saved configuration for ${updatedBranch.name} (${updatedBranch.code})`);
           setBranchDrilldownId(updatedBranch.id);
           await loadAll(updatedBranch.id);

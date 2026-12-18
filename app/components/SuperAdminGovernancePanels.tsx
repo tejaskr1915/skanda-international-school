@@ -1,18 +1,37 @@
-import React, { useState, useEffect } from 'react';
+import React, { useCallback, useEffect, useState } from 'react';
 import { View, Text, TextInput, TouchableOpacity, ScrollView, StyleSheet, Platform, Alert } from 'react-native';
 import api from '../services/api';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
+import {
+  fetchAuditAnalytics,
+  fetchGlobalSettings,
+  saveGlobalSettings
+} from '../store/slices/superAdminSlice';
 import { DateInput } from './DateInput';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 
-export const GlobalSettingsPanel: React.FC<{ branches: any[]; onNotify: (msg: string) => void }> = ({
-  branches,
-  onNotify
-}) => {
-  const [selectedBranchId, setSelectedBranchId] = useState(branches[0]?.id || '');
+export const GlobalSettingsPanel: React.FC<{
+  onNotify?: (msg: string) => void;
+}> = ({ onNotify }) => {
+  const dispatch = useAppDispatch();
+  const branches = useAppSelector((s) => s.branch.branches);
+  const activeBranchId = useAppSelector((s) => s.branch.activeSuperAdminBranchId) || 'ALL';
+  const activeBranch =
+    activeBranchId !== 'ALL' ? branches.find((b) => b.id === activeBranchId) || null : null;
+  const storeSettings = useAppSelector((s) => s.superAdmin.settings);
+  const loadingSettings = useAppSelector((s) => s.superAdmin.loadingFlags.settings);
+  const savingSettings = useAppSelector((s) => s.superAdmin.loadingFlags.savingSettings);
+
+  const isBranchScoped = Boolean(activeBranchId && activeBranchId !== 'ALL');
+  const [selectedBranchId, setSelectedBranchId] = useState(
+    isBranchScoped ? activeBranchId : (branches[0]?.id || '')
+  );
   const [closedYear, setClosedYear] = useState('2025-2026');
   const [reopenReason, setReopenReason] = useState('');
+  const [saveBanner, setSaveBanner] = useState<{ ok: boolean; text: string } | null>(null);
 
   const [settings, setSettings] = useState<any>({
+    activeAcademicYear: '2026-2027',
     sessionStartMonth: 'June 2026',
     sessionEndMonth: 'March 2027',
     maxFailedAttempts: 5,
@@ -38,13 +57,21 @@ export const GlobalSettingsPanel: React.FC<{ branches: any[]; onNotify: (msg: st
   });
 
   useEffect(() => {
-    api
-      .getGlobalSettings()
-      .then((res) => {
-        if (res?.settings) setSettings(res.settings);
-      })
-      .catch(() => {});
-  }, []);
+    if (isBranchScoped) {
+      setSelectedBranchId(activeBranchId);
+    }
+  }, [activeBranchId, isBranchScoped]);
+
+  useEffect(() => {
+    if (storeSettings) {
+      setSettings(storeSettings);
+    }
+  }, [storeSettings]);
+
+  useEffect(() => {
+    setSaveBanner(null);
+    void dispatch(fetchGlobalSettings(activeBranchId));
+  }, [activeBranchId, dispatch]);
 
   const toggleLanguage = (lang: string) => {
     const cur: string[] = settings.enabledLanguages || [];
@@ -62,17 +89,26 @@ export const GlobalSettingsPanel: React.FC<{ branches: any[]; onNotify: (msg: st
   };
 
   const handleSaveSettings = async () => {
+    if (savingSettings) return;
+    setSaveBanner(null);
     try {
-      const res = await api.saveGlobalSettings(settings);
-      onNotify(`✅ ${res.message || 'Global governance settings saved.'}`);
+      const res = await dispatch(saveGlobalSettings({ payload: settings, branchId: activeBranchId })).unwrap();
+      if (res?.settings) {
+        setSettings(res.settings);
+      }
+      const msg = res?.message || 'Settings saved successfully.';
+      setSaveBanner({ ok: true, text: msg });
+      onNotify?.(`✅ ${msg}`);
     } catch (e: any) {
-      onNotify(`⚠️ ${e.message || 'Failed to save global settings.'}`);
+      const errMsg = typeof e === 'string' ? e : e?.message || 'Failed to save settings.';
+      setSaveBanner({ ok: false, text: errMsg });
+      onNotify?.(`⚠️ ${errMsg}`);
     }
   };
 
   const handleReopenYear = async () => {
     if (!reopenReason.trim()) {
-      onNotify('⚠️ Mandatory audit reason is required to reopen a closed academic year.');
+      onNotify?.('⚠️ Mandatory audit reason is required to reopen a closed academic year.');
       return;
     }
     try {
@@ -82,14 +118,38 @@ export const GlobalSettingsPanel: React.FC<{ branches: any[]; onNotify: (msg: st
         reason: reopenReason.trim()
       });
       setReopenReason('');
-      onNotify(`✅ ${res.message}`);
+      onNotify?.(`✅ ${res.message}`);
     } catch (e: any) {
-      onNotify(`⚠️ ${e.message || 'Failed to reopen academic year.'}`);
+      onNotify?.(`⚠️ ${e.message || 'Failed to reopen academic year.'}`);
     }
   };
 
   return (
     <View style={{ gap: 14 }}>
+      {/* Active Scope Banner */}
+      <View
+        style={{
+          backgroundColor: isBranchScoped ? '#EFF6FF' : '#F8FAFC',
+          borderWidth: 1,
+          borderColor: isBranchScoped ? '#93C5FD' : '#CBD5E1',
+          borderRadius: 10,
+          paddingHorizontal: 14,
+          paddingVertical: 10,
+          flexDirection: 'row',
+          justifyContent: 'space-between',
+          alignItems: 'center',
+          flexWrap: 'wrap',
+          gap: 8
+        }}
+      >
+        <Text style={{ fontSize: 13, fontWeight: '800', color: isBranchScoped ? '#1D4ED8' : '#0F172A' }}>
+          {isBranchScoped && activeBranch
+            ? `🏫 Viewing Settings for: ${activeBranch.name} (${activeBranch.code})`
+            : '🌐 Viewing Global Settings (All Branches)'}
+        </Text>
+        {loadingSettings ? <Text style={{ fontSize: 11.5, color: '#64748B', fontWeight: '700' }}>Loading...</Text> : null}
+      </View>
+
       {/* Card 1: Academic Session & Rollover Governance */}
       <View style={s.card}>
         <Text style={s.cardTitle}>1. Academic Session & Rollover Governance</Text>
@@ -269,58 +329,85 @@ export const GlobalSettingsPanel: React.FC<{ branches: any[]; onNotify: (msg: st
           })}
         </View>
 
-        <TouchableOpacity style={[s.primaryBtn, { alignSelf: 'flex-start', marginTop: 8 }]} onPress={handleSaveSettings}>
-          <Text style={s.primaryBtnText}>Save Global Settings</Text>
+        {saveBanner && (
+          <View
+            style={{
+              backgroundColor: saveBanner.ok ? '#ECFDF5' : '#FEF2F2',
+              borderWidth: 1,
+              borderColor: saveBanner.ok ? '#86EFAC' : '#FECACA',
+              borderRadius: 8,
+              padding: 10,
+              marginTop: 4
+            }}
+          >
+            <Text style={{ fontSize: 12.5, fontWeight: '700', color: saveBanner.ok ? '#15803D' : '#DC2626' }}>
+              {saveBanner.ok ? '✅ ' : '⚠️ '}
+              {saveBanner.text}
+            </Text>
+          </View>
+        )}
+
+        <TouchableOpacity
+          style={[s.primaryBtn, { alignSelf: 'flex-start', marginTop: 8, opacity: savingSettings ? 0.7 : 1 }]}
+          onPress={handleSaveSettings}
+          disabled={savingSettings}
+        >
+          <Text style={s.primaryBtnText}>
+            {savingSettings
+              ? 'Saving...'
+              : isBranchScoped
+              ? 'Save Branch Settings'
+              : 'Save Global Settings'}
+          </Text>
         </TouchableOpacity>
       </View>
     </View>
   );
 };
 
-export const AuditAnalyticsPanel: React.FC<{ branches: any[] }> = ({ branches }) => {
-  const [branchId, setBranchId] = useState('ALL');
+export const AuditAnalyticsPanel: React.FC = () => {
+  const dispatch = useAppDispatch();
+  const branches = useAppSelector((s) => s.branch.branches);
+  const activeBranchId = useAppSelector((s) => s.branch.activeSuperAdminBranchId) || 'ALL';
+  const metrics = useAppSelector((s) => s.superAdmin.auditMetrics);
+  const events = useAppSelector((s) => s.superAdmin.auditLogs);
+  const loading = useAppSelector((s) => s.superAdmin.loadingFlags.audit);
+  const storeError = useAppSelector((s) => s.superAdmin.error);
+
+  const [branchId, setBranchId] = useState(activeBranchId || 'ALL');
   const [institutionType, setInstitutionType] = useState<'ALL' | 'SCHOOL' | 'COLLEGE'>('ALL');
   const [fromDate, setFromDate] = useState('2026-01-01');
   const [toDate, setToDate] = useState('2026-12-31');
   const [category, setCategory] = useState('All');
-  const [metrics, setMetrics] = useState<any>({
-    totalStudents: 0,
-    schoolStudents: 0,
-    collegeStudents: 0,
-    feesCollected: 0,
-    feeDues: 0,
-    applicationsCount: 0,
-    enrolledCount: 0,
-    attendancePct: 96
-  });
-  const [events, setEvents] = useState<any[]>([]);
-  const [loading, setLoading] = useState(false);
   const [filterError, setFilterError] = useState('');
 
-  const loadAnalytics = async () => {
-    setLoading(true);
-    setFilterError('');
-    try {
-      const res = await api.getAuditAnalytics({
-        branchId,
-        institutionType,
-        fromDate,
-        toDate,
-        category,
-        actionCategory: category
-      });
-      if (res?.metrics) setMetrics(res.metrics);
-      const list = Array.isArray(res?.logs) ? res.logs : Array.isArray(res?.events) ? res.events : [];
-      setEvents(list);
-    } catch (e: any) {
-      setFilterError(e?.message || 'Failed to load audit analytics.');
-    } finally {
-      setLoading(false);
-    }
-  };
+  useEffect(() => {
+    setBranchId(activeBranchId || 'ALL');
+  }, [activeBranchId]);
 
   useEffect(() => {
-    loadAnalytics();
+    if (storeError) setFilterError(storeError);
+  }, [storeError]);
+
+  const loadAnalytics = useCallback(
+    (force = false) => {
+      setFilterError('');
+      void dispatch(
+        fetchAuditAnalytics({
+          branchId,
+          institutionType,
+          fromDate,
+          toDate,
+          category,
+          force
+        })
+      );
+    },
+    [dispatch, branchId, institutionType, fromDate, toDate, category]
+  );
+
+  useEffect(() => {
+    loadAnalytics(false);
   }, [branchId, institutionType, category]);
 
   const handleExportCsv = () => {
@@ -351,7 +438,7 @@ export const AuditAnalyticsPanel: React.FC<{ branches: any[] }> = ({ branches })
             </TouchableOpacity>
             <TouchableOpacity
               style={[s.primaryBtn, { minWidth: 128, minHeight: 38, justifyContent: 'center', alignItems: 'center' }, loading && { opacity: 0.75 }]}
-              onPress={loadAnalytics}
+              onPress={() => loadAnalytics(true)}
               disabled={loading}
             >
               <Text style={s.primaryBtnText}>Apply Filters</Text>
