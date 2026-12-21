@@ -28,6 +28,26 @@ router.use(
 );
 router.use(enforceBranchScope);
 
+async function assertClassIntakeCapacity(tx, branchId, className) {
+  if (!branchId || !className) return;
+  const gradeCfg = await tx.branchGradeOrCourse.findFirst({
+    where: { branchId, name: className }
+  });
+  if (!gradeCfg || !gradeCfg.seatCapacity || gradeCfg.seatCapacity <= 0) return;
+  const sectionsCount = Array.isArray(gradeCfg.sections) && gradeCfg.sections.length > 0 ? gradeCfg.sections.length : 1;
+  const capacityLimit = gradeCfg.seatCapacity * sectionsCount;
+  const enrolledCount = await tx.studentProfile.count({
+    where: { branchId, classOrCourse: className }
+  });
+  if (enrolledCount >= capacityLimit) {
+    const capErr = new Error(
+      `Intake capacity reached for ${className} (${enrolledCount}/${capacityLimit} seats filled). Increase intake in Branch Configuration to enroll more students.`
+    );
+    capErr.statusCode = 400;
+    throw capErr;
+  }
+}
+
 /**
  * GET /api/branch-admin/kpis
  * Executive Campus KPI Dashboard scoped to assigned branchId
@@ -207,23 +227,6 @@ router.post('/applications/:id/convert', requireModulePermission('admissions', '
       parentDetails.email && parentDetails.email !== app.applicantUser.email
         ? parentDetails.email.toLowerCase()
         : `parent.${app.applicationNo.toLowerCase().replace(/[^a-z0-9]/g, '')}.${uniqueSuffix}@skanda.edu.in`;
-
-async function assertClassIntakeCapacity(tx, branchId, className) {
-  const gradeCfg = await tx.branchGradeOrCourse.findFirst({
-    where: { branchId, name: className }
-  });
-  if (!gradeCfg || !gradeCfg.seatCapacity || gradeCfg.seatCapacity <= 0) return;
-  const enrolledCount = await tx.studentProfile.count({
-    where: { branchId, classOrCourse: className }
-  });
-  if (enrolledCount >= gradeCfg.seatCapacity) {
-    const capErr = new Error(
-      `Intake capacity reached for ${className} (${enrolledCount}/${gradeCfg.seatCapacity} seats filled). Update intake in Branch Configuration to enroll more students.`
-    );
-    capErr.statusCode = 400;
-    throw capErr;
-  }
-}
 
     const result = await prisma.$transaction(async (tx) => {
       const lockedApp = await tx.application.findUnique({ where: { id: app.id } });
@@ -1359,6 +1362,7 @@ async function createStaffOrTeacherHandler(req, res) {
 }
 
 router.get('/config', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const branchId = await resolveBranchId(req);
     if (!branchId) return res.status(400).json({ success: false, message: 'No branch assigned.' });
@@ -2102,29 +2106,42 @@ router.post('/timetable/save', handleSaveTimetable);
  * Persist sessions, grading scale, passing %, working days, term dates & holidays
  */
 router.put('/academic-setup', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const branchId = await resolveBranchId(req);
     const {
       activeAcademicYear,
       workingDays,
       termDates,
+      terms,
+      termStructure,
       holidays,
       gradingScale,
       passingPercentage,
+      minPassingPercent,
       gradeThresholds
     } = req.body || {};
 
     const branch = await prisma.branch.findUnique({ where: { id: branchId } });
     if (!branch) return res.status(404).json({ success: false, message: 'Branch not found.' });
 
+    const resolvedPassing =
+      passingPercentage !== undefined
+        ? passingPercentage
+        : minPassingPercent !== undefined
+        ? minPassingPercent
+        : undefined;
+
     const existingAc = branch.academicConfig && typeof branch.academicConfig === 'object' ? branch.academicConfig : {};
     const nextAc = {
       ...existingAc,
       ...(workingDays ? { workingDays } : {}),
       ...(termDates ? { termDates } : {}),
+      ...(Array.isArray(terms) ? { terms } : {}),
+      ...(termStructure ? { termStructure } : {}),
       ...(Array.isArray(holidays) ? { holidays } : {}),
       ...(gradingScale ? { gradingScale } : {}),
-      ...(passingPercentage !== undefined ? { passingPercentage: Number(passingPercentage) || 35 } : {}),
+      ...(resolvedPassing !== undefined ? { passingPercentage: Number(resolvedPassing) || 35, minPassingPercent: Number(resolvedPassing) || 35 } : {}),
       ...(Array.isArray(gradeThresholds) ? { gradeThresholds } : {})
     };
 
@@ -2132,6 +2149,8 @@ router.put('/academic-setup', async (req, res) => {
       where: { id: branchId },
       data: {
         ...(activeAcademicYear ? { activeAcademicYear: String(activeAcademicYear).trim() } : {}),
+        ...(termStructure ? { termStructure } : {}),
+        ...(Array.isArray(terms) ? { termsJson: terms } : {}),
         academicConfig: nextAc
       }
     });

@@ -123,12 +123,20 @@ export const DateInput: React.FC<DateInputProps> = ({
 };
 
 const styles = StyleSheet.create({
-  wrap: { marginBottom: 4 },
+  wrap: {
+    marginBottom: 4,
+    width: '100%',
+    minWidth: 0,
+    ...(Platform.OS === 'web' ? ({ boxSizing: 'border-box' } as any) : {})
+  },
   label: { fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 },
   req: { color: '#DC2626', fontWeight: '800' },
   inputBox: {
     flexDirection: 'row',
     alignItems: 'center',
+    width: '100%',
+    minWidth: 0,
+    overflow: 'hidden',
     backgroundColor: '#FFFFFF',
     borderWidth: 1,
     borderColor: '#CBD5E1',
@@ -136,17 +144,19 @@ const styles = StyleSheet.create({
     paddingHorizontal: 12,
     minHeight: 42,
     position: 'relative',
+    ...(Platform.OS === 'web' ? ({ boxSizing: 'border-box' } as any) : {})
   },
   inputBoxErr: { borderColor: '#DC2626', backgroundColor: '#FEF2F2' },
   inputBoxDisabled: { opacity: 0.65, backgroundColor: '#F1F5F9' },
   input: {
     flex: 1,
+    minWidth: 0,
     fontSize: 13.5,
     color: '#0F172A',
     paddingVertical: 10,
     paddingRight: 6,
   },
-  iconWrap: { position: 'relative', width: 28, height: 28, justifyContent: 'center', alignItems: 'center' },
+  iconWrap: { position: 'relative', width: 28, height: 28, flexShrink: 0, justifyContent: 'center', alignItems: 'center' },
   iconBtn: { padding: 4, borderRadius: 6 },
   errText: { fontSize: 11.5, fontWeight: '700', color: '#DC2626', marginTop: 4 },
 });

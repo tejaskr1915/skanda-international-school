@@ -72,6 +72,41 @@ const SUPER_TAB_TO_SLUG: Record<string, string> = {
   AuditLogs: 'audit-logs'
 };
 
+const INTERNAL_PERM_KEYS = new Set([
+  'assignedclass',
+  'assignedsection',
+  'subjects',
+  'qualification',
+  'joiningdate',
+  'salary',
+  'isclassteacher'
+]);
+
+function formatPermissionSummary(permissions: any): string {
+  let list: string[] = [];
+  if (typeof permissions === 'string') {
+    try {
+      permissions = JSON.parse(permissions);
+    } catch {
+      permissions = [];
+    }
+  }
+  if (Array.isArray(permissions)) {
+    list = permissions
+      .map((p) => String(p || '').trim())
+      .filter((p) => p && !/^\d+$/.test(p) && !INTERNAL_PERM_KEYS.has(p.toLowerCase()));
+  } else if (permissions && typeof permissions === 'object') {
+    list = Object.entries(permissions)
+      .filter(([k, v]) => Boolean(v) && !/^\d+$/.test(k) && !INTERNAL_PERM_KEYS.has(k.toLowerCase()))
+      .map(([k]) => k);
+  }
+  list = Array.from(new Set(list));
+  if (list.length === 0) return 'Role Default';
+  const pretty = list.map((m) => m.charAt(0).toUpperCase() + m.slice(1));
+  if (pretty.length <= 2) return pretty.join(', ');
+  return `${pretty.slice(0, 2).join(', ')} +${pretty.length - 2}`;
+}
+
 export const SuperAdminScreen: React.FC<{
   initialTab?: 'Dashboard' | 'Branches' | 'AdminAccounts' | 'GlobalSettings' | 'AuditLogs';
 }> = ({ initialTab }) => {
@@ -1222,7 +1257,7 @@ export const SuperAdminScreen: React.FC<{
                             </View>
                             <View style={styles.permBadge}>
                               <Text style={styles.permBadgeText}>
-                                {Object.keys(u.permissions || {}).join(', ') || 'Role Default'}
+                                {formatPermissionSummary(u.permissions)}
                               </Text>
                             </View>
                             <TouchableOpacity

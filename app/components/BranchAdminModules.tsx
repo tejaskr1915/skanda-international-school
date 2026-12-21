@@ -19,7 +19,7 @@ import { CatalogueOfferingsPanel } from './CatalogueOfferingsPanel';
 import { DateInput } from './DateInput';
 import { usePageSearch } from '../context/PageSearchContext';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
-import { setStudentsList, setTeachersList, setTimetableSlots } from '../store/slices/branchAdminSlice';
+import { setAcademicSetup, setStudentsList, setTeachersList, setTimetableSlots } from '../store/slices/branchAdminSlice';
 
 interface BranchAdminModulesProps {
   tab: 'students' | 'teachers' | 'academic' | 'timetable' | 'gate' | 'reports' | 'users' | 'settings';
@@ -256,6 +256,19 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
         .then((r) => {
           const cfg = r?.config || null;
           setBranchCfg(cfg);
+          const br = cfg?.branch;
+          const ac = (br?.academicConfig && typeof br.academicConfig === 'object' ? br.academicConfig : {}) as any;
+          if (br?.activeAcademicYear) setAcSession(br.activeAcademicYear);
+          if (ac.gradingScale) setAcGradingScale(ac.gradingScale);
+          if (ac.passingPercentage !== undefined || ac.minPassingPercent !== undefined) {
+            setAcPassingPct(String(ac.passingPercentage ?? ac.minPassingPercent));
+          }
+          if (ac.workingDays === 'MON_FRI' || ac.workingDays === 'MON_SAT') {
+            setAcWorkingDays(ac.workingDays);
+          }
+          if (ac.termDates?.term1) setAcTerm1(String(ac.termDates.term1));
+          if (ac.termDates?.term2) setAcTerm2(String(ac.termDates.term2));
+          if (Array.isArray(ac.holidays)) setAcHolidays(ac.holidays);
           if (cfg?.gradesOrCourses?.length > 0) {
             setNsClass(cfg.gradesOrCourses[0].name);
             setStAssignedClass(cfg.gradesOrCourses[0].name);
@@ -1601,17 +1614,26 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 </TouchableOpacity>
               </View>
             ))}
-            <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginTop: 6, alignItems: 'flex-end' }}>
-              <View style={{ flex: 1, minWidth: 150 }}>
+            <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap', marginTop: 6, alignItems: 'flex-end' }}>
+              <View style={{ flex: 2, minWidth: 200 }}>
                 <Text style={s.label}>Holiday Name</Text>
                 <TextInput style={s.input} placeholder="e.g. Republic Day" placeholderTextColor="#94A3B8" value={newHolidayName} onChangeText={setNewHolidayName} />
               </View>
-              <DateInput label="Holiday Date" value={newHolidayDate} onChangeText={setNewHolidayDate} containerStyle={{ width: 165 }} />
+              <DateInput label="Holiday Date" value={newHolidayDate} onChangeText={setNewHolidayDate} containerStyle={{ flex: 1, minWidth: 180 }} />
               <TouchableOpacity
-                style={s.outlineBtn}
+                style={[s.outlineBtn, { minHeight: 42, justifyContent: 'center' }]}
                 onPress={() => {
-                  if (!newHolidayName.trim() || !newHolidayDate.trim()) return;
-                  setAcHolidays((prev) => [...prev, { name: newHolidayName.trim(), date: newHolidayDate.trim() }]);
+                  const hName = newHolidayName.trim();
+                  const hDate = newHolidayDate.trim();
+                  if (!hName) {
+                    onNotify('⚠️ Please enter a Holiday Name.');
+                    return;
+                  }
+                  if (!/^\d{4}-\d{2}-\d{2}$/.test(hDate)) {
+                    onNotify('⚠️ Please select or enter a valid Holiday Date (YYYY-MM-DD).');
+                    return;
+                  }
+                  setAcHolidays((prev) => [...prev, { name: hName, date: hDate }]);
                   setNewHolidayName('');
                   setNewHolidayDate('');
                 }}
@@ -1623,16 +1645,20 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
               style={[s.primaryBtn, { alignSelf: 'flex-start', marginTop: 10 }]}
               onPress={async () => {
                 try {
-                  await api.saveAcademicSetup({
+                  const res = await api.saveAcademicSetup({
                     activeAcademicYear: acSession.trim(),
                     workingDays: acWorkingDays,
                     termDates: { term1: acTerm1.trim(), term2: acTerm2.trim() },
                     holidays: acHolidays,
                     gradingScale: acGradingScale,
-                    passingPercentage: Number(acPassingPct) || 35
+                    passingPercentage: Number(acPassingPct) || 35,
+                    minPassingPercent: Number(acPassingPct) || 35
                   });
+                  if (res?.branch) {
+                    dispatch(setAcademicSetup(res.branch));
+                  }
                   onNotify('✅ Academic Setup & Calendar saved to MySQL.');
-                  if (branchId) api.getBranchConfig(branchId).then((r) => setBranchCfg(r?.config || null));
+                  if (branchId) api.getBranchAcademicConfig().then((r) => setBranchCfg(r?.config || null));
                 } catch (e: any) {
                   onNotify(`⚠️ ${e.message || 'Failed to save academic setup.'}`);
                 }
