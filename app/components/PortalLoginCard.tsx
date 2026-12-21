@@ -10,6 +10,7 @@ import {
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import api from '../services/api';
+import { useAppSelector } from '../store/hooks';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { SchoolLogoBadge } from './SchoolLogoBadge';
 import { PasswordInput } from './PasswordInput';
@@ -35,6 +36,7 @@ export const PortalLoginCard: React.FC<PortalLoginCardProps> = ({
   onClose,
   showBackToWebsite = true
 }) => {
+  const hasSuperAdminInStore = useAppSelector((s) => s.auth.hasSuperAdmin);
   const { portalLogin, navigateTo, currentRoute } = useAuth();
 
   const detectInitialTab = (): PortalLoginTab => {
@@ -73,6 +75,7 @@ export const PortalLoginCard: React.FC<PortalLoginCardProps> = ({
   }, [initialTab, currentRoute]);
 
   useEffect(() => {
+    if (hasSuperAdminInStore === true) return;
     api
       .getBootstrapStatus()
       .then((res) => {
@@ -82,7 +85,7 @@ export const PortalLoginCard: React.FC<PortalLoginCardProps> = ({
         }
       })
       .catch(() => {});
-  }, []);
+  }, [hasSuperAdminInStore]);
 
   const idLabel =
     roleTab === 'STUDENT_PARENT'
@@ -285,8 +288,19 @@ const styles = StyleSheet.create({
     gap: 4,
     marginBottom: spacing.md
   },
-  tabBtn: { flex: 1, paddingVertical: 9, borderRadius: borderRadius.sm, alignItems: 'center' },
-  tabBtnActive: { backgroundColor: colors.brandPrimary },
+  tabBtn: {
+    flex: 1,
+    paddingVertical: 9,
+    borderRadius: borderRadius.sm,
+    alignItems: 'center',
+    borderWidth: 0,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {})
+  },
+  tabBtnActive: {
+    backgroundColor: colors.brandPrimary,
+    borderWidth: 0,
+    ...(Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {})
+  },
   tabText: { fontSize: 12, fontWeight: '700', color: colors.brandDark },
   tabTextActive: { color: '#FFFFFF' },
   subToggleRow: { flexDirection: 'row', gap: 8, marginBottom: spacing.md },

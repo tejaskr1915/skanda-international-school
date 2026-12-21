@@ -36,6 +36,7 @@ export interface AuthState {
   role: string | null;
   isAuthenticated: boolean;
   isAuthHydrating: boolean;
+  hasSuperAdmin: boolean | null;
   mustChangePassword: boolean;
   passwordPromptSkippedForSession: boolean;
   loginError: string | null;
@@ -53,6 +54,7 @@ const initialState: AuthState = {
   role: null,
   isAuthenticated: false,
   isAuthHydrating: true,
+  hasSuperAdmin: null,
   mustChangePassword: false,
   passwordPromptSkippedForSession: false,
   loginError: null,
@@ -162,6 +164,9 @@ const authSlice = createSlice({
   reducers: {
     setCurrentRoute(state, action: PayloadAction<string>) {
       state.currentRoute = action.payload;
+    },
+    setHasSuperAdmin(state, action: PayloadAction<boolean>) {
+      state.hasSuperAdmin = action.payload;
     },
     setLanguageState(state, action: PayloadAction<string>) {
       state.language = action.payload;
@@ -296,6 +301,7 @@ const authSlice = createSlice({
 
 export const {
   setCurrentRoute,
+  setHasSuperAdmin,
   setLanguageState,
   setAuthSessionState,
   updateApplicationState,

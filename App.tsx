@@ -2,8 +2,8 @@ import React, { useEffect, useState } from 'react';
 import { StyleSheet, View, SafeAreaView, StatusBar, Platform, ActivityIndicator } from 'react-native';
 import { Provider } from 'react-redux';
 import { store } from './app/store';
-import { useAppDispatch } from './app/store/hooks';
-import { hydrateAuthSession } from './app/store/slices/authSlice';
+import { useAppDispatch, useAppSelector } from './app/store/hooks';
+import { hydrateAuthSession, setHasSuperAdmin } from './app/store/slices/authSlice';
 import { hydrateBranchState } from './app/store/slices/branchSlice';
 import { AuthProvider, useAuth } from './app/context/AuthContext';
 import { PageSearchProvider } from './app/context/PageSearchContext';
@@ -38,8 +38,8 @@ import { colors } from './app/theme/theme';
 
 const MainNavigator: React.FC = () => {
   const dispatch = useAppDispatch();
+  const hasSuperAdmin = useAppSelector((s) => s.auth.hasSuperAdmin);
   const { currentRoute, application, user, portalUser, isAuthHydrated, navigateTo } = useAuth();
-  const [hasSuperAdmin, setHasSuperAdmin] = useState<boolean | null>(null);
 
   useEffect(() => {
     void dispatch(hydrateAuthSession());
@@ -70,21 +70,22 @@ const MainNavigator: React.FC = () => {
   }, []);
 
   useEffect(() => {
+    if (hasSuperAdmin === true) return;
     api
       .getBootstrapStatus()
       .then((res) => {
-        if (typeof res?.hasSuperAdmin === 'boolean') setHasSuperAdmin(res.hasSuperAdmin);
-        else setHasSuperAdmin(true);
+        if (typeof res?.hasSuperAdmin === 'boolean') dispatch(setHasSuperAdmin(res.hasSuperAdmin));
+        else dispatch(setHasSuperAdmin(true));
       })
-      .catch(() => setHasSuperAdmin(true));
-  }, [currentRoute]);
+      .catch(() => dispatch(setHasSuperAdmin(true)));
+  }, [currentRoute, hasSuperAdmin, dispatch]);
 
   const renderCurrentScreen = () => {
     const routePath = (currentRoute || '/').split('?')[0];
 
     // 0. Credential-Gated Super Admin Setup & Auto-Redirect when hasSuperAdmin === false
     if (routePath === '/setup-super-admin') {
-      return <SetupSuperAdminScreen onSetupComplete={() => setHasSuperAdmin(true)} />;
+      return <SetupSuperAdminScreen onSetupComplete={() => dispatch(setHasSuperAdmin(true))} />;
     }
     const isPortalOrAuthRoute =
       routePath === '/login' ||
