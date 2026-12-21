@@ -37,6 +37,151 @@ router.get('/branches', async (req, res) => {
   }
 });
 
+router.post('/branches/main', async (req, res) => {
+  try {
+    const {
+      name,
+      code,
+      phone,
+      email,
+      address,
+      city,
+      state,
+      pincode,
+      branchAdmin
+    } = req.body || {};
+    const cleanName = String(name || '').trim();
+    const cleanCode = String(code || '').replace(/\s+/g, '').toUpperCase();
+    const cleanPhone = String(phone || '').replace(/\D/g, '');
+    const cleanEmail = String(email || '').trim().toLowerCase();
+    const cleanAddress = String(address || '').trim();
+    const cleanCity = String(city || '').trim();
+    const cleanState = String(state || '').trim();
+    const cleanPincode = String(pincode || '').replace(/\D/g, '');
+
+    if (cleanName.length < 2) {
+      return res.status(400).json({ success: false, message: 'Main branch name must be at least 2 characters.' });
+    }
+    if (!/^[A-Z0-9-]+$/.test(cleanCode)) {
+      return res.status(400).json({ success: false, message: 'Branch code must contain only letters, numbers, and hyphens.' });
+    }
+    if (!cleanCity) {
+      return res.status(400).json({ success: false, message: 'City is required.' });
+    }
+    if (cleanAddress.length > 500) {
+      return res.status(400).json({ success: false, message: 'Address must be 500 characters or fewer.' });
+    }
+    if (cleanPincode && !/^\d{6}$/.test(cleanPincode)) {
+      return res.status(400).json({ success: false, message: 'Pincode must be a valid 6-digit number.' });
+    }
+    if (cleanPhone && !isValidOfficialPhone(cleanPhone)) {
+      return res.status(400).json({ success: false, message: 'Contact phone must be a valid 10-digit number.' });
+    }
+    if (cleanEmail && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
+      return res.status(400).json({ success: false, message: 'Please provide a valid contact email address.' });
+    }
+
+    const existing = await prisma.branch.findFirst({
+      where: { OR: [{ code: cleanCode }, { name: cleanName }] },
+      select: { id: true }
+    });
+    if (existing) {
+      return res.status(409).json({ success: false, message: 'A branch with this name or code already exists.' });
+    }
+
+    const existingMain = await prisma.branch.findFirst({
+      where: { OR: [{ isMainBranch: true }, { branchType: 'MAIN' }] },
+      select: { id: true }
+    });
+    if (existingMain) {
+      return res.status(409).json({ success: false, message: 'A main branch already exists.' });
+    }
+
+    let adminDetails = null;
+    if (branchAdmin) {
+      const adminName = String(branchAdmin.fullName || '').trim();
+      const adminEmail = String(branchAdmin.email || '').trim().toLowerCase();
+      const adminPhone = String(branchAdmin.phone || '').replace(/\D/g, '');
+      const adminPassword = String(branchAdmin.password || '');
+      if (!adminName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail) || !isValidIndianMobile(adminPhone) || adminPassword.length < 8) {
+        return res.status(400).json({
+          success: false,
+          message: 'Admin requires a name, valid email, valid 10-digit Indian mobile number, and password of at least 8 characters.'
+        });
+      }
+      const duplicateAdmin = await prisma.user.findFirst({
+        where: { OR: [{ email: adminEmail }, { mobile: adminPhone }] },
+        select: { id: true }
+      });
+      if (duplicateAdmin) {
+        return res.status(409).json({ success: false, message: 'An account with this admin email or phone already exists.' });
+      }
+      adminDetails = { adminName, adminEmail, adminPhone, adminPassword };
+    }
+
+    const created = await prisma.$transaction(async (tx) => {
+      const mainAlreadyExists = await tx.branch.findFirst({
+        where: { OR: [{ isMainBranch: true }, { branchType: 'MAIN' }] },
+        select: { id: true }
+      });
+      if (mainAlreadyExists) return null;
+
+      const branch = await tx.branch.create({
+        data: {
+          name: cleanName,
+          code: cleanCode,
+          city: cleanCity,
+          state: cleanState || null,
+          pincode: cleanPincode || null,
+          address: cleanAddress || null,
+          phone: cleanPhone || null,
+          email: cleanEmail || null,
+          institutionType: 'MULTI_LEVEL',
+          institutionMode: 'BOTH',
+          isMainBranch: true,
+          branchType: 'MAIN',
+          setupCompleted: true
+        }
+      });
+
+      if (adminDetails) {
+        await tx.user.create({
+          data: {
+            fullName: adminDetails.adminName,
+            email: adminDetails.adminEmail,
+            mobile: adminDetails.adminPhone,
+            passwordHash: await bcrypt.hash(adminDetails.adminPassword, 10),
+            role: 'ADMIN',
+            branchId: branch.id,
+            mustChangePassword: true,
+            isActive: true
+          }
+        });
+      }
+      return branch;
+    });
+
+    if (!created) {
+      return res.status(409).json({ success: false, message: 'A main branch already exists.' });
+    }
+
+    recordAuditEvent({
+      actor: req.portalUser?.fullName || 'Super Admin',
+      role: 'SUPER_ADMIN',
+      branch: created.code,
+      branchId: created.id,
+      module: 'Branch Config',
+      action: `Created main branch ${created.name} (${created.code})`,
+      status: 'CREATED'
+    });
+
+    return res.status(201).json({ success: true, branch: created });
+  } catch (error) {
+    console.error('Create main branch error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to create main branch.' });
+  }
+});
+
 function isValidOfficialPhone(raw) {
   const d = String(raw || '').replace(/\D/g, '');
   return /^[2-9]\d{9}$/.test(d) && !/^(\d)\1{9}$/.test(d);
@@ -235,6 +380,7 @@ router.post('/branches', async (req, res) => {
       whatsappBranchTag,
       academicConfig,
       operationalConfig,
+      parentBranchId,
       branchAdmin
     } = req.body || {};
 
@@ -386,12 +532,36 @@ router.post('/branches', async (req, res) => {
     const created = await prisma.$transaction(async (tx) => {
       const existingBranchCount = await tx.branch.count();
       const isMain = existingBranchCount === 0;
+      let resolvedParentBranchId = null;
+
+      if (!isMain) {
+        const mainBranchWhere = { OR: [{ isMainBranch: true }, { branchType: 'MAIN' }] };
+        if (parentBranchId) {
+          const selectedParent = await tx.branch.findFirst({
+            where: { id: String(parentBranchId).trim(), ...mainBranchWhere },
+            select: { id: true }
+          });
+          if (!selectedParent) return { error: 'invalid-parent' };
+          resolvedParentBranchId = selectedParent.id;
+        } else {
+          const availableMainBranches = await tx.branch.findMany({
+            where: mainBranchWhere,
+            select: { id: true },
+            orderBy: { createdAt: 'asc' }
+          });
+          if (availableMainBranches.length > 1) return { error: 'parent-required' };
+          if (availableMainBranches.length === 1) resolvedParentBranchId = availableMainBranches[0].id;
+          else return { error: 'main-required' };
+        }
+      }
+
       const branch = await tx.branch.create({
         data: {
           code: cleanCode,
           name: cleanName,
           isMainBranch: isMain,
           branchType: isMain ? 'MAIN' : 'SUB',
+          parentBranchId: resolvedParentBranchId,
           institutionType: String(institutionType).toUpperCase(),
           institutionMode: resolvedInstMode,
           affiliationNo: cleanAffiliation || normalizedBoards[0]?.licenceNumber || null,
@@ -500,6 +670,16 @@ router.post('/branches', async (req, res) => {
 
       return branch;
     });
+
+    if (created?.error === 'invalid-parent') {
+      return res.status(400).json({ success: false, message: 'Select a valid MAIN branch for this sub branch.' });
+    }
+    if (created?.error === 'parent-required') {
+      return res.status(400).json({ success: false, message: 'Select the MAIN branch that owns this sub branch.' });
+    }
+    if (created?.error === 'main-required') {
+      return res.status(400).json({ success: false, message: 'Create a MAIN branch before creating a sub branch.' });
+    }
 
     recordAuditEvent({
       actor: req.portalUser?.fullName || 'Super Admin',
@@ -1439,10 +1619,17 @@ router.delete('/branches/:branchId/syllabi/:id', async (req, res) => {
  */
 router.delete('/branches/:id', async (req, res) => {
   try {
-    const [studentsCount, feesCount] = await Promise.all([
+    const [studentsCount, feesCount, subBranchesCount] = await Promise.all([
       prisma.studentProfile.count({ where: { branchId: req.params.id } }),
-      prisma.feeInvoice.count({ where: { branchId: req.params.id } })
+      prisma.feeInvoice.count({ where: { branchId: req.params.id } }),
+      prisma.branch.count({ where: { parentBranchId: req.params.id } })
     ]);
+    if (subBranchesCount > 0) {
+      return res.status(409).json({
+        success: false,
+        message: 'Cannot delete a MAIN branch while it has sub branches. Move or delete its sub branches first.'
+      });
+    }
     if (studentsCount > 0 || feesCount > 0) {
       return res.status(409).json({
         success: false,

@@ -140,6 +140,9 @@ model Branch {
   maxStudentBookLimit Int      @default(3)
   maxFacultyBookLimit Int      @default(5)
   libraryFinePerDay   Int      @default(10)
+  isMainBranch        Boolean  @default(false)
+  branchType          String   @default("SUB") @db.VarChar(16)
+  parentBranchId      String?  @db.Char(36)
   isActive            Boolean  @default(true)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -157,7 +160,10 @@ model Branch {
   transportVehicles TransportVehicle[]
   transportRoutes   TransportRoute[]
   hostelBlocks      HostelBlock[]
+  parentBranch      Branch?   @relation("BranchHierarchy", fields: [parentBranchId], references: [id], onDelete: Restrict)
+  subBranches       Branch[]  @relation("BranchHierarchy")
 
+  @@index([parentBranchId])
   @@map("branches")
 }
 

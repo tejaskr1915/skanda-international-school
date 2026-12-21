@@ -22,6 +22,7 @@ import { AnimatedHoverCard, AnimatedButton } from '../components/AnimatedUI';
 import { PortalChrome, SidebarItem } from '../components/PortalChrome';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { CREATE_BRANCH_DRAFT_KEY, SuperAdminWizardModal } from '../components/SuperAdminWizardModal';
+import { CreateMainBranchModal } from '../components/CreateMainBranchModal';
 import { HoverCard } from '../components/HoverCard';
 import { EditBranchWorkspaceModal } from '../components/EditBranchWorkspaceModal';
 import { BranchDetailWorkspace } from '../components/BranchDetailWorkspace';
@@ -101,6 +102,7 @@ export const SuperAdminScreen: React.FC<{
 
   // Create Branch Modal
   const [newBranchModal, setNewBranchModal] = useState(false);
+  const [createMainBranchModal, setCreateMainBranchModal] = useState(false);
   const [wizardInitialStep, setWizardInitialStep] = useState<1 | 2 | 3>(1);
   const [editInitialTab, setEditInitialTab] = useState<'IDENTITY' | 'ACADEMICS' | 'OPERATIONS'>('IDENTITY');
   const [branchModalError, setBranchModalError] = useState('');
@@ -351,7 +353,23 @@ export const SuperAdminScreen: React.FC<{
   const [provisionError, setProvisionError] = useState('');
   const [provisionHover, setProvisionHover] = useState(false);
   const [branchDrilldownId, setBranchDrilldownId] = useState<string | null>(null);
+  const [selectedMainBranchId, setSelectedMainBranchId] = useState<string | null>(null);
   const [branchModeFilter, setBranchModeFilter] = useState<'ALL' | 'SCHOOL' | 'COLLEGE' | 'BOTH'>('ALL');
+  const mainBranches = branches.filter((b) => b.isMainBranch || b.branchType === 'MAIN');
+  const mainBranch = mainBranches[0] || branches[0] || null;
+  const selectedMainBranch = mainBranches.find((b) => b.id === selectedMainBranchId) || null;
+  const subBranches = selectedMainBranch
+    ? branches.filter((b) => b.parentBranchId === selectedMainBranch.id)
+    : [];
+  const visibleBranchCards = selectedMainBranch
+    ? subBranches.filter((b) => branchModeFilter === 'ALL' || b.institutionMode === branchModeFilter)
+    : activeSuperAdminBranchId && activeSuperAdminBranchId !== 'ALL'
+      ? branches.filter((b) => b.id === activeSuperAdminBranchId)
+      : mainBranches.length
+        ? mainBranches
+        : mainBranch
+          ? [mainBranch]
+          : [];
   const [dashboardStats, setDashboardStats] = useState<{ metrics: any; events: any[] }>({ metrics: {}, events: [] });
   const { registerPageSearchItems, clearPageSearchItems } = usePageSearch();
 
@@ -367,6 +385,7 @@ export const SuperAdminScreen: React.FC<{
           keywords: `${b.name} ${b.code} ${b.city || ''} ${b.institutionMode || ''} ${b.branchType || ''}`,
           onSelect: () => {
             setSuperTab('Branches');
+            setSelectedMainBranchId(null);
             setBranchDrilldownId(b.id);
             handleSelectBranch(b.id);
           }
@@ -466,9 +485,11 @@ export const SuperAdminScreen: React.FC<{
     if (nextScope === 'ALL') {
       setSelectedBranchId('');
       setBranchDrilldownId(null);
+      setSelectedMainBranchId(null);
       setStBranchId(branches[0]?.id || '');
     } else {
       setSelectedBranchId(nextScope);
+      setSelectedMainBranchId(null);
       setStBranchId(nextScope);
     }
     try {
@@ -649,6 +670,7 @@ export const SuperAdminScreen: React.FC<{
         else if (tab === 'Branches') {
           setActiveSection('studio');
           setBranchDrilldownId(null);
+          setSelectedMainBranchId(null);
         }
         navigateTo(`/super-admin/${SUPER_TAB_TO_SLUG[tab] || 'dashboard'}`);
       }}
@@ -839,12 +861,22 @@ export const SuperAdminScreen: React.FC<{
             <View style={styles.contentWrap}>
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 4 }}>
                 <View style={{ flexDirection: 'row', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+                  {selectedMainBranch && (
+                    <TouchableOpacity
+                      onPress={() => setSelectedMainBranchId(null)}
+                      style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD' }}
+                    >
+                      <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#1D4ED8' }}>← Main Branches</Text>
+                    </TouchableOpacity>
+                  )}
                   <Text style={styles.cardTitle}>
-                    {activeSuperAdminBranchId && activeSuperAdminBranchId !== 'ALL'
+                    {selectedMainBranch
+                      ? `🏫 Sub Branches under ${selectedMainBranch.name}`
+                      : activeSuperAdminBranchId && activeSuperAdminBranchId !== 'ALL'
                       ? '🏫 Selected Campus Branch'
                       : '🏫 All Campus Branches'}
                   </Text>
-                  {activeSuperAdminBranchId && activeSuperAdminBranchId !== 'ALL' && (
+                  {!selectedMainBranch && activeSuperAdminBranchId && activeSuperAdminBranchId !== 'ALL' && (
                     <TouchableOpacity
                       onPress={() => handleHeaderBranchSwitch('ALL')}
                       style={{ paddingHorizontal: 10, paddingVertical: 5, borderRadius: 8, backgroundColor: '#EFF6FF', borderWidth: 1, borderColor: '#93C5FD' }}
@@ -854,7 +886,7 @@ export const SuperAdminScreen: React.FC<{
                   )}
                 </View>
                 <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center', flexWrap: 'wrap' }}>
-                  {branches.length > 0 && (
+                  {selectedMainBranch && (
                     <>
                       <View style={styles.segmentedFilterBar}>
                         <Text style={styles.segmentedFilterLabel}>Filter:</Text>
@@ -874,9 +906,14 @@ export const SuperAdminScreen: React.FC<{
                         })}
                       </View>
                       <AnimatedButton style={styles.newBranchBtn} onPress={() => setNewBranchModal(true)}>
-                        <Text style={styles.newBranchBtnText}>+ Create Branch</Text>
+                        <Text style={styles.newBranchBtnText}>+ Create Sub Branch</Text>
                       </AnimatedButton>
                     </>
+                  )}
+                  {!selectedMainBranch && mainBranches.length === 0 && branches.length > 0 && (
+                    <AnimatedButton style={styles.newBranchBtn} onPress={() => setCreateMainBranchModal(true)}>
+                      <Text style={styles.newBranchBtnText}>+ Create Main Branch</Text>
+                    </AnimatedButton>
                   )}
                 </View>
               </View>
@@ -906,34 +943,80 @@ export const SuperAdminScreen: React.FC<{
                   >
                     <Text style={{ fontSize: 40 }}>🏫</Text>
                     <Text style={{ fontSize: 18, fontWeight: '900', color: '#0F172A', textAlign: 'center' }}>
-                      No branches, schools, or colleges added yet
+                      No main branch added yet
                     </Text>
                     <Text style={{ fontSize: 13, color: '#64748B', textAlign: 'center', lineHeight: 20 }}>
-                      Create your first school or college campus to start configuring boards, classes, fees, and portals.
+                      Create the main branch first. You can add its sub branches after setup.
                     </Text>
                     <AnimatedButton
                       style={[styles.newBranchBtn, { marginTop: 8, paddingHorizontal: 22, paddingVertical: 11 }]}
-                      onPress={() => setNewBranchModal(true)}
+                      onPress={() => setCreateMainBranchModal(true)}
                     >
-                      <Text style={styles.newBranchBtnText}>+ Create Branch</Text>
+                      <Text style={styles.newBranchBtnText}>+ Create Main Branch</Text>
                     </AnimatedButton>
                   </View>
                 </View>
               ) : (
                 <View style={styles.gridRow}>
-                  {branches
-                    .filter((b) => !activeSuperAdminBranchId || activeSuperAdminBranchId === 'ALL' || b.id === activeSuperAdminBranchId)
-                    .filter((b) => branchModeFilter === 'ALL' || b.institutionMode === branchModeFilter)
-                    .map((b) => (
+                  {selectedMainBranch && visibleBranchCards.length === 0 && (
+                    <View style={[styles.halfCard, { minWidth: 300 }]}>
+                      <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>
+                        {subBranches.length ? 'No sub branches match this filter.' : 'No sub branches yet.'}
+                      </Text>
+                      <Text style={styles.cardMeta}>Create a sub branch under {selectedMainBranch.name} to get started.</Text>
+                    </View>
+                  )}
+                  {visibleBranchCards.map((b) => (
                   <TouchableOpacity
                     key={b.id}
                     style={[styles.halfCard, { minWidth: 300, borderColor: selectedBranchId === b.id ? '#1D4ED8' : '#E2E8F0', borderWidth: selectedBranchId === b.id ? 2 : 1 }]}
                     onPress={() => {
-                      setBranchDrilldownId(b.id);
-                      handleSelectBranch(b.id);
+                      if (b.isMainBranch || b.branchType === 'MAIN') {
+                        setSelectedMainBranchId(b.id);
+                      } else {
+                        setBranchDrilldownId(b.id);
+                        handleSelectBranch(b.id);
+                      }
                     }}
                     activeOpacity={0.85}
                   >
+                    {b.isMainBranch || b.branchType === 'MAIN' ? (
+                      <>
+                        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6, flexWrap: 'wrap' }}>
+                          <Text style={{ fontSize: 15, fontWeight: '900', color: '#0F172A', flex: 1 }}>
+                            {b.name} ({b.code})
+                          </Text>
+                          <View style={{ backgroundColor: '#1D4ED8', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
+                            <Text style={{ fontSize: 10, fontWeight: '800', color: '#FFFFFF' }}>MAIN BRANCH</Text>
+                          </View>
+                        </View>
+                        <Text style={styles.cardMeta}>
+                          📍 {b.city}{b.address ? ` • ${b.address}` : ''} • {b.isActive !== false ? '🟢 Active' : '🔴 Inactive'}
+                        </Text>
+                        <View style={{ backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', padding: 12, marginTop: 12 }}>
+                          <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>
+                            {branches.filter((child) => child.parentBranchId === b.id).length} Sub Branches
+                          </Text>
+                          {branches.filter((child) => child.parentBranchId === b.id).length ? (
+                            <View style={{ gap: 5, marginTop: 6 }}>
+                              {branches.filter((child) => child.parentBranchId === b.id).map((child) => (
+                                <Text key={child.id} style={{ fontSize: 12, color: '#475569', lineHeight: 19 }}>
+                                  • {child.name} ({child.code}){child.city ? ` — ${child.city}` : ''}
+                                </Text>
+                              ))}
+                            </View>
+                          ) : (
+                            <Text style={{ fontSize: 12, color: '#475569', marginTop: 5, lineHeight: 19 }}>
+                              No sub branches yet.
+                            </Text>
+                          )}
+                        </View>
+                        <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginTop: 10 }}>
+                          Open Sub Branches ➜
+                        </Text>
+                      </>
+                    ) : (
+                    <>
                     <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6, flexWrap: 'wrap' }}>
                       <Text style={{ fontSize: 15, fontWeight: '900', color: '#0F172A', flex: 1 }}>
                         {b.name} ({b.code})
@@ -982,6 +1065,8 @@ export const SuperAdminScreen: React.FC<{
                     <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginTop: 10 }}>
                       Open Full Branch Workspace ➜
                     </Text>
+                    </>
+                    )}
                   </TouchableOpacity>
                 ))}
                 </View>
@@ -1253,6 +1338,8 @@ export const SuperAdminScreen: React.FC<{
       <SuperAdminWizardModal
         visible={newBranchModal}
         isFirstBranch={branches.length === 0}
+        mainBranches={mainBranches}
+        initialParentBranchId={selectedMainBranchId || undefined}
         initialStep={wizardInitialStep}
         onStepChange={(s) => updateBranchModalUrl({ createBranch: '1', step: String(s) })}
         onClose={() => {
@@ -1263,8 +1350,28 @@ export const SuperAdminScreen: React.FC<{
           setNewBranchModal(false);
           updateBranchModalUrl({ createBranch: null, step: null });
           setNotice(`✅ Completed 3-step setup for ${branch.name} (${branch.code}).`);
-          setBranchDrilldownId(branch.id);
-          await loadAll(branch.id);
+          const createdMain = branch.isMainBranch || branch.branchType === 'MAIN' || branches.length === 0;
+          if (createdMain) {
+            setSelectedMainBranchId(branch.id);
+            setBranchDrilldownId(null);
+            await loadAll('ALL');
+          } else {
+            setSelectedMainBranchId(branch.parentBranchId || selectedMainBranchId || mainBranch?.id || null);
+            setBranchDrilldownId(branch.id);
+            await loadAll(branch.id);
+          }
+        }}
+      />
+
+      <CreateMainBranchModal
+        visible={createMainBranchModal}
+        onClose={() => setCreateMainBranchModal(false)}
+        onCreated={async (branch) => {
+          setCreateMainBranchModal(false);
+          setNotice(`✅ Main branch ${branch.name} (${branch.code}) created.`);
+          setSelectedMainBranchId(null);
+          setBranchDrilldownId(null);
+          await loadAll('ALL');
         }}
       />
 

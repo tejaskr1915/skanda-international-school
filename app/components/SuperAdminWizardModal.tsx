@@ -37,6 +37,8 @@ export const CREATE_BRANCH_DRAFT_KEY = 'skanda_create_branch_draft_v1';
 interface Props {
   visible: boolean;
   isFirstBranch?: boolean;
+  mainBranches?: Array<{ id: string; name: string; code: string }>;
+  initialParentBranchId?: string;
   initialStep?: 1 | 2 | 3;
   onStepChange?: (step: 1 | 2 | 3) => void;
   onClose: () => void;
@@ -142,11 +144,14 @@ const webInputReset = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) 
 export function SuperAdminWizardModal({
   visible,
   isFirstBranch = false,
+  mainBranches = [],
+  initialParentBranchId,
   initialStep,
   onStepChange,
   onClose,
   onCreated,
 }: Props) {
+  const defaultParentBranchId = initialParentBranchId || mainBranches[0]?.id || '';
   const wizardScrollRef = useRef<ScrollView>(null);
   const [step, setStep] = useState<1 | 2 | 3>(initialStep || 1);
   const hydratedDraftRef = useRef(false);
@@ -163,6 +168,7 @@ export function SuperAdminWizardModal({
   }, [step, visible]);
   const [maxUnlockedStep, setMaxUnlockedStep] = useState<1 | 2 | 3>(1);
   const [createdBranchId, setCreatedBranchId] = useState<string | null>(null);
+  const [parentBranchId, setParentBranchId] = useState(defaultParentBranchId);
 
   // Step 1: Core Campus Identity, Location, Contact & IST Timings (UC-BR-01)
   const [name, setName] = useState('');
@@ -249,10 +255,16 @@ export function SuperAdminWizardModal({
     return () => document.removeEventListener('keydown', onKey);
   }, []);
 
+  useEffect(() => {
+    if (!visible) return;
+    setParentBranchId(defaultParentBranchId);
+  }, [visible, defaultParentBranchId]);
+
   const resetForm = () => {
     setStep(1);
     setMaxUnlockedStep(1);
     setCreatedBranchId(null);
+    setParentBranchId(defaultParentBranchId);
     setName('');
     setCode('');
     setCampusActive(true);
@@ -360,6 +372,7 @@ export function SuperAdminWizardModal({
             if (d.createdBranchId !== undefined) setCreatedBranchId(d.createdBranchId);
             if (typeof d.name === 'string') setName(d.name);
             if (typeof d.code === 'string') setCode(d.code);
+            if (typeof d.parentBranchId === 'string') setParentBranchId(d.parentBranchId);
             if (typeof d.campusActive === 'boolean') setCampusActive(d.campusActive);
             if (d.institutionType) setInstitutionType(d.institutionType);
             if (typeof d.city === 'string') setCity(d.city);
@@ -419,6 +432,7 @@ export function SuperAdminWizardModal({
             step,
             maxUnlockedStep,
             createdBranchId,
+            parentBranchId,
             name,
             code,
             campusActive,
@@ -472,6 +486,7 @@ export function SuperAdminWizardModal({
     step,
     maxUnlockedStep,
     createdBranchId,
+    parentBranchId,
     name,
     code,
     campusActive,
@@ -726,6 +741,9 @@ export function SuperAdminWizardModal({
 
   const validateStep1Fields = (): Record<string, string> => {
     const errs: Record<string, string> = {};
+    if (!isFirstBranch && mainBranches.length > 0 && !parentBranchId) {
+      errs.parentBranchId = 'Select the MAIN branch that owns this sub branch.';
+    }
     if (!name.trim()) errs.name = 'Branch Name is required.';
     else if (name.trim().length < 2) errs.name = 'Branch Name must be at least 2 characters.';
     if (!code.trim() || !/^[A-Z0-9-]+$/.test(code.trim()) || code.trim().length < 2) {
@@ -779,6 +797,7 @@ export function SuperAdminWizardModal({
       const payload = {
         name: name.trim(),
         code: cleanCode,
+        parentBranchId: parentBranchId || undefined,
         campusActive,
         isActive: campusActive,
         institutionType,
@@ -1137,6 +1156,38 @@ export function SuperAdminWizardModal({
                       />
                     </View>
                   </View>
+                  {mainBranches.length > 1 && (
+                    <View style={{ marginBottom: 14 }}>
+                      <Text style={styles.label}>Parent MAIN Branch <Text style={styles.req}>*</Text></Text>
+                      <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                        {mainBranches.map((main) => {
+                          const active = parentBranchId === main.id;
+                          return (
+                            <TouchableOpacity
+                              key={main.id}
+                              onPress={() => {
+                                setParentBranchId(main.id);
+                                if (fieldErrors.parentBranchId) setFieldErrors((prev) => ({ ...prev, parentBranchId: '' }));
+                              }}
+                              style={{
+                                paddingHorizontal: 12,
+                                paddingVertical: 8,
+                                borderRadius: 8,
+                                borderWidth: 1,
+                                borderColor: active ? '#1D4ED8' : '#CBD5E1',
+                                backgroundColor: active ? '#EFF6FF' : '#FFFFFF'
+                              }}
+                            >
+                              <Text style={{ fontSize: 12, fontWeight: '700', color: active ? '#1D4ED8' : '#334155' }}>
+                                {main.name} ({main.code})
+                              </Text>
+                            </TouchableOpacity>
+                          );
+                        })}
+                      </View>
+                      {fieldErrors.parentBranchId ? <Text style={styles.fieldErrText}>{fieldErrors.parentBranchId}</Text> : null}
+                    </View>
+                  )}
                   <View style={styles.row2}>
                     <View style={styles.col}>
                       <Text style={styles.label}>Branch Name <Text style={styles.req}>*</Text></Text>

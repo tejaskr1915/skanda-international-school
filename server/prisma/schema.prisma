@@ -171,6 +171,7 @@ model Branch {
   setupCompleted        Boolean  @default(false)
   isMainBranch        Boolean  @default(false)
   branchType          String   @default("SUB") @db.VarChar(16) // MAIN | SUB
+  parentBranchId      String?  @db.Char(36)
   isActive            Boolean  @default(true)
   createdAt           DateTime @default(now())
   updatedAt           DateTime @updatedAt
@@ -191,7 +192,10 @@ model Branch {
   curriculumSubjectMappings CurriculumSubjectMapping[]
   academicOfferings         BranchAcademicOffering[]
   systemSetting             SystemSetting?
+  parentBranch              Branch?  @relation("BranchHierarchy", fields: [parentBranchId], references: [id], onDelete: Restrict)
+  subBranches               Branch[] @relation("BranchHierarchy")
 
+  @@index([parentBranchId])
   @@map("branches")
 }
 

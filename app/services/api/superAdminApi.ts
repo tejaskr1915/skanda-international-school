@@ -20,6 +20,10 @@ export const superAdminApi = {
     return apiClient.post('/super-admin/branches', payload);
   },
 
+  async createMainBranch(payload: any) {
+    return apiClient.post('/super-admin/branches/main', payload);
+  },
+
   async createCompleteBranch(payload: any) {
     return apiClient.post('/super-admin/branches/complete', payload);
   },

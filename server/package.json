@@ -4,8 +4,11 @@
   "description": "",
   "main": "index.js",
   "scripts": {
+    "prestart": "prisma generate --schema prisma/schema.prisma",
     "start": "node src/server.js",
+    "predev": "prisma generate --schema prisma/schema.prisma",
     "dev": "nodemon src/server.js",
+    "db:push": "prisma db push --schema prisma/schema.prisma && prisma generate --schema prisma/schema.prisma",
     "seed": "node prisma/seed.js",
     "seed:catalogue": "node prisma/seedCatalogue.js",
     "setup:credentials": "node scripts/createSetupCredentials.js",

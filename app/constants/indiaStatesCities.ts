@@ -2,7 +2,7 @@ export const INDIA_STATES_AND_UTS: Array<{ name: string; type: 'STATE' | 'UT'; c
   {
     name: 'Andhra Pradesh',
     type: 'STATE',
-    cities: ['Visakhapatnam', 'Vijayawada', 'Guntur', 'Nellore', 'Kurnool', 'Tirupati', 'Rajahmundry', 'Kakinada', 'Kadapa', 'Anantapur', 'Eluru', 'Ongole', 'Vizianagaram', 'Srikakulam', 'Chittoor', 'Machilipatnam', 'Prakasam', 'Other']
+    cities: ['Visakhapatnam', 'Vijayawada', 'Guntur', 'Nellore', 'Kurnool', 'Tirupati', 'Rajahmundry', 'Kakinada', 'Kadapa', 'Anantapur', 'Eluru', 'Ongole', 'Vizianagaram', 'Srikakulam', 'Chittoor', 'Machilipatnam', 'Amaravati', 'Anakapalle', 'Mangalagiri', 'Tenali', 'Hindupur', 'Proddatur', 'Nandyal', 'Prakasam', 'Other']
   },
   {
     name: 'Arunachal Pradesh',
@@ -53,8 +53,8 @@ export const INDIA_STATES_AND_UTS: Array<{ name: string; type: 'STATE' | 'UT'; c
     name: 'Karnataka',
     type: 'STATE',
     cities: [
-      'Bengaluru', 'Mysuru', 'Mangaluru', 'Hubballi-Dharwad', 'Belagavi', 'Kalaburagi',
-      'Davanagere', 'Ballari', 'Vijayapura', 'Shivamogga', 'Tumakuru', 'Raichur',
+      'Bengaluru', 'Bangalore', 'Mysuru', 'Mangaluru', 'Hubballi-Dharwad', 'Belagavi', 'Kalaburagi',
+      'Davanagere', 'Ballari', 'Vijayapura', 'Shivamogga', 'Tumakuru', 'Tumkur', 'Nelamangala', 'Raichur',
       'Bidar', 'Hosapete', 'Gadag-Betageri', 'Robertsonpet (KGF)', 'Hassan', 'Bhadravati',
       'Chitradurga', 'Udupi', 'Kolar', 'Mandya', 'Chikkamagaluru', 'Gangavathi',
       'Bagalkot', 'Ranebennuru', 'Ramanagara', 'Chikkaballapur', 'Yadgir', 'Haveri',
