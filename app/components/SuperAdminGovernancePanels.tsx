@@ -34,13 +34,13 @@ export const GlobalSettingsPanel: React.FC<{
     activeAcademicYear: '2026-2027',
     sessionStartMonth: 'June 2026',
     sessionEndMonth: 'March 2027',
-    maxFailedAttempts: 5,
-    lockoutMinutes: 15,
-    inactivityTimeoutMinutes: 30,
+    maxFailedAttempts: '5',
+    lockoutMinutes: '15',
+    inactivityTimeoutMinutes: '30',
     forcePasswordResetFirstLogin: true,
-    collegeAttendanceThresholdPct: 75,
-    teacherAttendanceEditHours: 24,
-    defaultLateFeePerDay: 50,
+    collegeAttendanceThresholdPct: '75',
+    teacherAttendanceEditHours: '24',
+    defaultLateFeePerDay: '50',
     paymentPriorityOrder: 'Fines -> Tuition -> Transport -> Hostel',
     enabledLanguages: ['English', 'Hindi', 'Kannada'],
     dltSenderId: 'SKANDA',
@@ -55,6 +55,7 @@ export const GlobalSettingsPanel: React.FC<{
       placements: true
     }
   });
+  const hydratedScopeRef = React.useRef<string | null>(null);
 
   useEffect(() => {
     if (isBranchScoped) {
@@ -63,12 +64,23 @@ export const GlobalSettingsPanel: React.FC<{
   }, [activeBranchId, isBranchScoped]);
 
   useEffect(() => {
-    if (storeSettings) {
-      setSettings(storeSettings);
-    }
-  }, [storeSettings]);
+    if (!storeSettings) return;
+    const scopeKey = `${activeBranchId || 'ALL'}:${JSON.stringify(storeSettings)}`;
+    if (hydratedScopeRef.current === scopeKey) return;
+    hydratedScopeRef.current = scopeKey;
+    setSettings({
+      ...storeSettings,
+      maxFailedAttempts: String(storeSettings.maxFailedAttempts ?? 5),
+      lockoutMinutes: String(storeSettings.lockoutMinutes ?? 15),
+      inactivityTimeoutMinutes: String(storeSettings.inactivityTimeoutMinutes ?? 30),
+      collegeAttendanceThresholdPct: String(storeSettings.collegeAttendanceThresholdPct ?? 75),
+      teacherAttendanceEditHours: String(storeSettings.teacherAttendanceEditHours ?? 24),
+      defaultLateFeePerDay: String(storeSettings.defaultLateFeePerDay ?? 50)
+    });
+  }, [storeSettings, activeBranchId]);
 
   useEffect(() => {
+    hydratedScopeRef.current = null;
     setSaveBanner(null);
     void dispatch(fetchGlobalSettings(activeBranchId));
   }, [activeBranchId, dispatch]);
@@ -91,10 +103,29 @@ export const GlobalSettingsPanel: React.FC<{
   const handleSaveSettings = async () => {
     if (savingSettings) return;
     setSaveBanner(null);
+    const payload = {
+      ...settings,
+      maxFailedAttempts: Math.max(1, Number(settings.maxFailedAttempts) || 5),
+      lockoutMinutes: Math.max(1, Number(settings.lockoutMinutes) || 15),
+      inactivityTimeoutMinutes: Math.max(5, Number(settings.inactivityTimeoutMinutes) || 30),
+      collegeAttendanceThresholdPct: Math.max(1, Math.min(100, Number(settings.collegeAttendanceThresholdPct) || 75)),
+      teacherAttendanceEditHours: Math.max(1, Number(settings.teacherAttendanceEditHours) || 24),
+      defaultLateFeePerDay: Math.max(0, Number(settings.defaultLateFeePerDay) || 0)
+    };
     try {
-      const res = await dispatch(saveGlobalSettings({ payload: settings, branchId: activeBranchId })).unwrap();
+      const res = await dispatch(saveGlobalSettings({ payload, branchId: activeBranchId })).unwrap();
       if (res?.settings) {
-        setSettings(res.settings);
+        const saved = {
+          ...res.settings,
+          maxFailedAttempts: String(res.settings.maxFailedAttempts ?? 5),
+          lockoutMinutes: String(res.settings.lockoutMinutes ?? 15),
+          inactivityTimeoutMinutes: String(res.settings.inactivityTimeoutMinutes ?? 30),
+          collegeAttendanceThresholdPct: String(res.settings.collegeAttendanceThresholdPct ?? 75),
+          teacherAttendanceEditHours: String(res.settings.teacherAttendanceEditHours ?? 24),
+          defaultLateFeePerDay: String(res.settings.defaultLateFeePerDay ?? 50)
+        };
+        hydratedScopeRef.current = `${activeBranchId || 'ALL'}:${JSON.stringify(res.settings)}`;
+        setSettings(saved);
       }
       const msg = res?.message || 'Settings saved successfully.';
       setSaveBanner({ ok: true, text: msg });
@@ -165,27 +196,54 @@ export const GlobalSettingsPanel: React.FC<{
             </TouchableOpacity>
           ))}
         </View>
-        <View style={s.row2}>
-          <View style={{ flex: 1 }}>
-            <Text style={s.label}>Closed Academic Year</Text>
-            <TextInput style={s.input} value={closedYear} onChangeText={setClosedYear} />
-          </View>
-          <View style={{ flex: 1 }}>
-            <Text style={s.label}>Global Session Window</Text>
+        <View style={s.row3}>
+          <View style={{ flex: 1, minWidth: 160 }}>
+            <Text style={s.label}>Active Academic Year</Text>
             <TextInput
               style={s.input}
-              value={`${settings.sessionStartMonth} - ${settings.sessionEndMonth}`}
+              placeholder="e.g. 2026-2027"
+              placeholderTextColor="#94A3B8"
+              value={String(settings.activeAcademicYear ?? '')}
+              onChangeText={(v) => setSettings({ ...settings, activeAcademicYear: v })}
+            />
+          </View>
+          <View style={{ flex: 1, minWidth: 160 }}>
+            <Text style={s.label}>Session Start Month</Text>
+            <TextInput
+              style={s.input}
+              placeholder="e.g. June 2026"
+              placeholderTextColor="#94A3B8"
+              value={String(settings.sessionStartMonth ?? '')}
               onChangeText={(v) => setSettings({ ...settings, sessionStartMonth: v })}
             />
           </View>
+          <View style={{ flex: 1, minWidth: 160 }}>
+            <Text style={s.label}>Session End Month</Text>
+            <TextInput
+              style={s.input}
+              placeholder="e.g. March 2027"
+              placeholderTextColor="#94A3B8"
+              value={String(settings.sessionEndMonth ?? '')}
+              onChangeText={(v) => setSettings({ ...settings, sessionEndMonth: v })}
+            />
+          </View>
         </View>
-        <Text style={s.label}>Mandatory Audit Reason *</Text>
-        <TextInput
-          style={s.input}
-          value={reopenReason}
-          onChangeText={setReopenReason}
-          placeholder="e.g. Board mark revaluation correction approved by Principal..."
-        />
+        <View style={s.row2}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.label}>Closed Academic Year (to Reopen)</Text>
+            <TextInput style={s.input} placeholder="e.g. 2025-2026" placeholderTextColor="#94A3B8" value={closedYear} onChangeText={setClosedYear} />
+          </View>
+          <View style={{ flex: 1 }}>
+            <Text style={s.label}>Mandatory Audit Reason *</Text>
+            <TextInput
+              style={s.input}
+              value={reopenReason}
+              onChangeText={setReopenReason}
+              placeholder="e.g. Board mark revaluation correction approved..."
+              placeholderTextColor="#94A3B8"
+            />
+          </View>
+        </View>
         <TouchableOpacity style={[s.primaryBtn, { alignSelf: 'flex-start' }]} onPress={handleReopenYear}>
           <Text style={s.primaryBtnText}>Reopen Closed Academic Year</Text>
         </TouchableOpacity>
@@ -200,8 +258,10 @@ export const GlobalSettingsPanel: React.FC<{
             <TextInput
               style={s.input}
               keyboardType="numeric"
-              value={String(settings.maxFailedAttempts)}
-              onChangeText={(v) => setSettings({ ...settings, maxFailedAttempts: Number(v) || 5 })}
+              placeholder="e.g. 5"
+              placeholderTextColor="#94A3B8"
+              value={String(settings.maxFailedAttempts ?? '')}
+              onChangeText={(v) => setSettings({ ...settings, maxFailedAttempts: v.replace(/\D/g, '') })}
             />
           </View>
           <View style={{ flex: 1, minWidth: 160 }}>
@@ -209,8 +269,10 @@ export const GlobalSettingsPanel: React.FC<{
             <TextInput
               style={s.input}
               keyboardType="numeric"
-              value={String(settings.lockoutMinutes)}
-              onChangeText={(v) => setSettings({ ...settings, lockoutMinutes: Number(v) || 15 })}
+              placeholder="e.g. 15"
+              placeholderTextColor="#94A3B8"
+              value={String(settings.lockoutMinutes ?? '')}
+              onChangeText={(v) => setSettings({ ...settings, lockoutMinutes: v.replace(/\D/g, '') })}
             />
           </View>
           <View style={{ flex: 1, minWidth: 160 }}>
@@ -218,8 +280,10 @@ export const GlobalSettingsPanel: React.FC<{
             <TextInput
               style={s.input}
               keyboardType="numeric"
-              value={String(settings.inactivityTimeoutMinutes)}
-              onChangeText={(v) => setSettings({ ...settings, inactivityTimeoutMinutes: Number(v) || 30 })}
+              placeholder="e.g. 30"
+              placeholderTextColor="#94A3B8"
+              value={String(settings.inactivityTimeoutMinutes ?? '')}
+              onChangeText={(v) => setSettings({ ...settings, inactivityTimeoutMinutes: v.replace(/\D/g, '') })}
             />
           </View>
         </View>
@@ -242,8 +306,10 @@ export const GlobalSettingsPanel: React.FC<{
             <TextInput
               style={s.input}
               keyboardType="numeric"
-              value={String(settings.collegeAttendanceThresholdPct)}
-              onChangeText={(v) => setSettings({ ...settings, collegeAttendanceThresholdPct: Number(v) || 75 })}
+              placeholder="e.g. 75"
+              placeholderTextColor="#94A3B8"
+              value={String(settings.collegeAttendanceThresholdPct ?? '')}
+              onChangeText={(v) => setSettings({ ...settings, collegeAttendanceThresholdPct: v.replace(/\D/g, '') })}
             />
           </View>
           <View style={{ flex: 1, minWidth: 160 }}>
@@ -251,8 +317,10 @@ export const GlobalSettingsPanel: React.FC<{
             <TextInput
               style={s.input}
               keyboardType="numeric"
-              value={String(settings.teacherAttendanceEditHours)}
-              onChangeText={(v) => setSettings({ ...settings, teacherAttendanceEditHours: Number(v) || 24 })}
+              placeholder="e.g. 24"
+              placeholderTextColor="#94A3B8"
+              value={String(settings.teacherAttendanceEditHours ?? '')}
+              onChangeText={(v) => setSettings({ ...settings, teacherAttendanceEditHours: v.replace(/\D/g, '') })}
             />
           </View>
           <View style={{ flex: 1, minWidth: 160 }}>
@@ -260,8 +328,10 @@ export const GlobalSettingsPanel: React.FC<{
             <TextInput
               style={s.input}
               keyboardType="numeric"
-              value={String(settings.defaultLateFeePerDay)}
-              onChangeText={(v) => setSettings({ ...settings, defaultLateFeePerDay: Number(v) || 50 })}
+              placeholder="e.g. 50"
+              placeholderTextColor="#94A3B8"
+              value={String(settings.defaultLateFeePerDay ?? '')}
+              onChangeText={(v) => setSettings({ ...settings, defaultLateFeePerDay: v.replace(/\D/g, '') })}
             />
           </View>
         </View>

@@ -340,30 +340,45 @@ export const TransportWorkspace: React.FC<TransportWorkspaceProps> = ({ mode, st
 
           <AnimatedHoverCard style={styles.card}>
             <Text style={styles.cardTitle}>Register Bus & Driver</Text>
-            <View style={styles.formGrid}>
-              <View style={{ minWidth: 160, flex: 1 }}>
-                <Text style={styles.fieldLabel}>Bus Number *</Text>
-                <TextInput style={styles.input} placeholder="e.g. BUS-BLR-03" placeholderTextColor="#94A3B8" value={busNumber} onChangeText={setBusNumber} />
+            <View style={{ gap: 16, marginBottom: 16 }}>
+              <View style={styles.formRow3}>
+                <View style={styles.gridCol}>
+                  <Text style={styles.fieldLabel}>Bus Number *</Text>
+                  <TextInput style={[styles.input, styles.webNoOutline]} placeholder="e.g. BUS-BLR-03" placeholderTextColor="#94A3B8" value={busNumber} onChangeText={setBusNumber} />
+                </View>
+                <View style={styles.gridCol}>
+                  <Text style={styles.fieldLabel}>Registration No. *</Text>
+                  <TextInput style={[styles.input, styles.webNoOutline]} placeholder="e.g. KA-05-SK-2028" placeholderTextColor="#94A3B8" value={registrationNo} onChangeText={setRegistrationNo} />
+                </View>
+                <View style={styles.gridCol}>
+                  <Text style={styles.fieldLabel}>Seat Capacity *</Text>
+                  <TextInput style={[styles.input, styles.webNoOutline]} placeholder="e.g. 40" placeholderTextColor="#94A3B8" value={capacity} onChangeText={(v) => setCapacity(v.replace(/\D/g, ''))} keyboardType="numeric" />
+                </View>
               </View>
-              <View style={{ minWidth: 160, flex: 1 }}>
-                <Text style={styles.fieldLabel}>Registration No. *</Text>
-                <TextInput style={styles.input} placeholder="e.g. KA-05-SK-2028" placeholderTextColor="#94A3B8" value={registrationNo} onChangeText={setRegistrationNo} />
+
+              <View style={styles.formRow3}>
+                <View style={styles.gridCol}>
+                  <Text style={styles.fieldLabel}>Driver Name *</Text>
+                  <TextInput style={[styles.input, styles.webNoOutline]} placeholder="e.g. Ramesh Kumar" placeholderTextColor="#94A3B8" value={driverName} onChangeText={setDriverName} />
+                </View>
+                <View style={styles.gridCol}>
+                  <Text style={styles.fieldLabel}>Driver 10-Digit Phone *</Text>
+                  <TextInput style={[styles.input, styles.webNoOutline]} placeholder="e.g. 9845011223" placeholderTextColor="#94A3B8" value={driverPhone} onChangeText={(v) => setDriverPhone(v.replace(/\D/g, '').slice(0, 10))} keyboardType="numeric" maxLength={10} />
+                </View>
+                <View style={styles.gridCol}>
+                  <DateInput label="Insurance Expiry" required value={insuranceExpiry} onChangeText={setInsuranceExpiry} />
+                </View>
               </View>
-              <View style={{ minWidth: 130, flex: 1 }}>
-                <Text style={styles.fieldLabel}>Seat Capacity *</Text>
-                <TextInput style={styles.input} placeholder="e.g. 40" placeholderTextColor="#94A3B8" value={capacity} onChangeText={(v) => setCapacity(v.replace(/\D/g, ''))} keyboardType="numeric" />
+
+              <View style={styles.formRow3}>
+                <View style={styles.gridCol}>
+                  <DateInput label="Fitness Expiry" required value={fitnessExpiry} onChangeText={setFitnessExpiry} />
+                </View>
+                <View style={styles.gridCol}>
+                  <DateInput label="Driver License Expiry" required value={driverLicenseExpiry} onChangeText={setDriverLicenseExpiry} />
+                </View>
+                <View style={styles.gridCol} />
               </View>
-              <View style={{ minWidth: 160, flex: 1 }}>
-                <Text style={styles.fieldLabel}>Driver Name *</Text>
-                <TextInput style={styles.input} placeholder="e.g. Ramesh Kumar" placeholderTextColor="#94A3B8" value={driverName} onChangeText={setDriverName} />
-              </View>
-              <View style={{ minWidth: 150, flex: 1 }}>
-                <Text style={styles.fieldLabel}>Driver 10-Digit Phone *</Text>
-                <TextInput style={styles.input} placeholder="e.g. 9845011223" placeholderTextColor="#94A3B8" value={driverPhone} onChangeText={(v) => setDriverPhone(v.replace(/\D/g, '').slice(0, 10))} keyboardType="numeric" maxLength={10} />
-              </View>
-              <DateInput label="Insurance Expiry" required value={insuranceExpiry} onChangeText={setInsuranceExpiry} containerStyle={{ minWidth: 160, flex: 1 }} />
-              <DateInput label="Fitness Expiry" required value={fitnessExpiry} onChangeText={setFitnessExpiry} containerStyle={{ minWidth: 160, flex: 1 }} />
-              <DateInput label="Driver License Expiry" required value={driverLicenseExpiry} onChangeText={setDriverLicenseExpiry} containerStyle={{ minWidth: 160, flex: 1 }} />
             </View>
             <View style={{ flexDirection: 'row', gap: 8 }}>
               <AnimatedButton style={styles.primaryBtn} onPress={handleAddVehicle}>
@@ -952,8 +967,13 @@ const styles = StyleSheet.create({
   alertItem: { fontSize: 13, color: '#7F1D1D', marginTop: 2 },
   cardTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A', marginBottom: spacing.sm },
   headerRow: { flexDirection: 'row', flexWrap: 'wrap', justifyContent: 'space-between', alignItems: 'center', gap: spacing.md },
-  formGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: spacing.sm, marginBottom: spacing.sm },
+  formGrid: { flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 16 },
+  formRow3: { flexDirection: 'row', flexWrap: 'wrap', gap: 16 },
+  gridCol: { flex: 1, minWidth: 210 },
+  webNoOutline: Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : {},
   input: {
+    width: '100%',
+    minWidth: 0,
     borderWidth: 1,
     borderColor: '#CBD5E1',
     borderRadius: borderRadius.md,
@@ -961,8 +981,6 @@ const styles = StyleSheet.create({
     paddingVertical: 10,
     fontSize: 14,
     backgroundColor: '#F8FAFC',
-    minWidth: 190,
-    flex: 1,
     marginBottom: spacing.xs
   },
   fieldLabel: { fontSize: 12, fontWeight: '700', color: '#334155', marginBottom: 6 },
@@ -1040,6 +1058,5 @@ const styles = StyleSheet.create({
   etaLive: { backgroundColor: '#DBEAFE' },
   etaPassedText: { color: '#64748B', fontSize: 12, fontWeight: '700' },
   etaLiveText: { color: '#1E40AF', fontSize: 12, fontWeight: '800' },
-  emptyText: { color: '#64748B', fontSize: 13, fontStyle: 'italic' },
-  fieldLabel: { fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }
+  emptyText: { color: '#64748B', fontSize: 13, fontStyle: 'italic' }
 });

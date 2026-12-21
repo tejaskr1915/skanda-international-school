@@ -1359,6 +1359,40 @@ function safeJsonParse(val, fallback = null) {
   return fallback;
 }
 
+const INTERNAL_PERM_META_KEYS = new Set([
+  'assignedclass',
+  'assignedsection',
+  'subjects',
+  'qualification',
+  'joiningdate',
+  'salary',
+  'isclassteacher'
+]);
+
+function normalizePermissionsPayload(raw) {
+  const parsed = safeJsonParse(raw, null);
+  if (!parsed) return [];
+  if (Array.isArray(parsed)) {
+    return Array.from(
+      new Set(
+        parsed
+          .map((item) => String(item || '').trim())
+          .filter((item) => item && !/^\d+$/.test(item) && !INTERNAL_PERM_META_KEYS.has(item.toLowerCase()))
+      )
+    );
+  }
+  if (typeof parsed === 'object') {
+    const modules = [];
+    for (const [k, v] of Object.entries(parsed)) {
+      const cleanKey = String(k || '').trim();
+      if (!cleanKey || /^\d+$/.test(cleanKey) || INTERNAL_PERM_META_KEYS.has(cleanKey.toLowerCase())) continue;
+      if (v) modules.push(cleanKey);
+    }
+    return Array.from(new Set(modules));
+  }
+  return [];
+}
+
 const VALID_STAFF_ROLES = [
   'ADMIN',
   'ACCOUNTANT',
@@ -1409,7 +1443,7 @@ const handleListSuperAdminUsers = async (req, res) => {
       success: true,
       users: users.map(({ passwordHash, resetOtp, resetOtpExpiresAt, permissions, ...rest }) => ({
         ...rest,
-        permissions: safeJsonParse(permissions, {})
+        permissions: normalizePermissionsPayload(permissions)
       }))
     });
   } catch (error) {
@@ -1769,7 +1803,9 @@ async function handleUpdateAdminUser(req, res) {
     if (branchId !== undefined) {
       updateData.branchId = !branchId || branchId === 'ALL' ? null : branchId;
     }
-    if (permissions !== undefined) updateData.permissions = permissions;
+    if (permissions !== undefined) {
+      updateData.permissions = normalizePermissionsPayload(permissions);
+    }
     if (isActive !== undefined) updateData.isActive = !!isActive;
 
     const rawPwd = newPassword !== undefined ? newPassword : password;
@@ -1804,7 +1840,10 @@ async function handleUpdateAdminUser(req, res) {
     }
 
     const { passwordHash: _, ...rest } = updated;
-    return res.json({ success: true, user: { ...rest, phone: rest.mobile || '' } });
+    return res.json({
+      success: true,
+      user: { ...rest, permissions: normalizePermissionsPayload(rest.permissions), phone: rest.mobile || '' }
+    });
   } catch (error) {
     console.error('Update user error:', error);
     return res.status(500).json({ success: false, message: 'Failed to update admin user.' });

@@ -11,7 +11,9 @@ import {
   Platform
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
-import api from '../services/api';
+import api, { clearToken, setActiveBranchId as persistBranchId } from '../services/api';
+import { useAppDispatch } from '../store/hooks';
+import { logoutUser, setHasSuperAdmin as setReduxHasSuperAdmin } from '../store/slices/authSlice';
 import { clearToken, getSetupToken, setActiveBranchId, setSetupToken } from '../services/tokenManager';
 import { SchoolLogoBadge } from '../components/SchoolLogoBadge';
 import { PasswordInput } from '../components/PasswordInput';
@@ -27,6 +29,7 @@ interface SeedableTable {
 }
 
 export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> = ({ onSetupComplete }) => {
+  const dispatch = useAppDispatch();
   const { navigateTo, portalLogout } = useAuth();
 
   // Step 1: Master Credentials Gate
@@ -255,22 +258,17 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
           phone: cleanPhone,
           password
         });
+        dispatch(setReduxHasSuperAdmin(true));
         setHasSuperAdmin(true);
-        const prof = {
-          fullName: res?.user?.fullName || cleanName,
-          email: res?.user?.email || cleanEmail,
-          phone: res?.user?.phone || cleanPhone
-        };
-        setSavedProfile(prof);
-        setFullName(prof.fullName);
-        setEmail(prof.email);
-        setPhone(prof.phone);
-        setIsEditingSuperAdmin(false);
+        onSetupComplete?.();
+        await clearToken();
+        await persistBranchId(null);
+        dispatch(logoutUser());
         setPassword('');
         setConfirmPassword('');
-        onSetupComplete?.();
-        setToast({ type: 'ok', text: '✅ Super Admin account created successfully!' });
-        await fetchTables(setupToken, true);
+        setToast({ type: 'ok', text: '✅ Super Admin account created! Redirecting to Admin Login...' });
+        navigateTo('/login?tab=admin', { replace: true });
+        return;
       } else {
         const payload: any = {
           fullName: cleanName,
