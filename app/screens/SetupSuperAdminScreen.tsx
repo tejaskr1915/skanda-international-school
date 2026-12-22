@@ -11,7 +11,7 @@ import {
   Platform
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
-import api, { clearToken, setActiveBranchId as persistBranchId } from '../services/api';
+import api, { setActiveBranchId as persistBranchId } from '../services/api';
 import { useAppDispatch } from '../store/hooks';
 import { logoutUser, setHasSuperAdmin as setReduxHasSuperAdmin } from '../store/slices/authSlice';
 import { clearToken, getSetupToken, setActiveBranchId, setSetupToken } from '../services/tokenManager';
