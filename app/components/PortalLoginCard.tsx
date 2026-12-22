@@ -128,10 +128,6 @@ export const PortalLoginCard: React.FC<PortalLoginCardProps> = ({
           <SchoolLogoBadge size={44} />
           <View style={{ flex: 1 }}>
             <Text style={styles.brandTitle}>Skanda International School</Text>
-            <Text style={styles.brandSub}>Staff, Admins, Teachers, Parents & Students Portal</Text>
-            <Text style={{ fontSize: 11, color: '#64748B', marginTop: 2 }}>
-              Sign in with your Email, 10-digit Mobile Number, or Student Admission No.
-            </Text>
           </View>
         </View>
         {onClose && (
@@ -209,15 +205,12 @@ export const PortalLoginCard: React.FC<PortalLoginCardProps> = ({
 
       <Text style={styles.label}>Password</Text>
       <PasswordInput
-        containerStyle={{ marginBottom: 4 }}
+        containerStyle={{ marginBottom: 16 }}
         value={password}
         onChangeText={setPassword}
         placeholder="Enter your password"
         placeholderTextColor="#94A3B8"
       />
-      <Text style={styles.helperCaption}>
-        Show/hide password · 5 failed attempts lock login for 15 min
-      </Text>
 
       <TouchableOpacity
         testID="unified-login-submit"
@@ -241,14 +234,9 @@ export const PortalLoginCard: React.FC<PortalLoginCardProps> = ({
         >
           <Text style={styles.linkText}>Forgot password?</Text>
         </TouchableOpacity>
-        {showBackToWebsite && (
-          <TouchableOpacity
-            onPress={() => {
-              if (onClose) onClose();
-              else navigateTo('/');
-            }}
-          >
-            <Text style={styles.mutedLink}>{onClose ? 'Close' : '← Back to website'}</Text>
+        {showBackToWebsite && !onClose && (
+          <TouchableOpacity onPress={() => navigateTo('/')}>
+            <Text style={styles.mutedLink}>← Back to website</Text>
           </TouchableOpacity>
         )}
       </View>

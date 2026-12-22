@@ -322,6 +322,26 @@ router.post('/seed-dummy-data', requireSuperAdminOrSetupToken, async (req, res) 
  */
 router.post('/reset-database', requireSuperAdminOrSetupToken, async (req, res) => {
   try {
+    const { username, password } = req.body || {};
+    const cleanUser = String(username || '').trim();
+    const rawPass = String(password || '');
+    if (!cleanUser || !rawPass) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid username or password. Factory reset cancelled.'
+      });
+    }
+    const cred = await prisma.systemSetupCredential.findFirst({
+      where: { username: cleanUser, isActive: true }
+    });
+    const isMatch = cred && cred.passwordHash ? await bcrypt.compare(rawPass, cred.passwordHash) : false;
+    if (!isMatch) {
+      return res.status(401).json({
+        success: false,
+        message: 'Invalid username or password. Factory reset cancelled.'
+      });
+    }
+
     const tablesRes = await prisma.$queryRawUnsafe(
       `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME != '_prisma_migrations'`
     );

@@ -62,6 +62,7 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
   const [savingAdmin, setSavingAdmin] = useState(false);
 
   // Panel 2: One-Click Dummy Data Seeder
+  const [seederModalOpen, setSeederModalOpen] = useState(false);
   const [tables, setTables] = useState<SeedableTable[]>([]);
   const [selectedMap, setSelectedMap] = useState<Record<string, boolean>>({});
   const [countMap, setCountMap] = useState<Record<string, string>>({});
@@ -72,7 +73,8 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
 
   // Panel 3: One-Click Database Reset (Danger Zone)
   const [resetModalOpen, setResetModalOpen] = useState(false);
-  const [resetConfirmText, setResetConfirmText] = useState('');
+  const [resetUsername, setResetUsername] = useState('');
+  const [resetPassword, setResetPassword] = useState('');
   const [resetting, setResetting] = useState(false);
   const [resetError, setResetError] = useState('');
 
@@ -351,14 +353,15 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
   };
 
   const handleResetDatabase = async () => {
-    if (resetConfirmText.trim() !== 'RESET') {
-      setResetError('Please type RESET exactly to confirm.');
+    const cleanUser = resetUsername.trim();
+    if (!cleanUser || !resetPassword) {
+      setResetError('Username and Password are required to confirm Factory Reset.');
       return;
     }
     setResetting(true);
     setResetError('');
     try {
-      await api.resetDatabase(setupToken);
+      await api.resetDatabase(setupToken, { username: cleanUser, password: resetPassword });
       await setSetupToken(null);
       await setActiveBranchId(null);
       await clearToken();
@@ -376,9 +379,12 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
           'skanda_auth_user'
         ].forEach((k) => window.localStorage.removeItem(k));
       }
+      dispatch(setReduxHasSuperAdmin(false));
+      dispatch(logoutUser());
       portalLogout();
       setResetModalOpen(false);
-      setResetConfirmText('');
+      setResetUsername('');
+      setResetPassword('');
       setUnlocked(false);
       setSetupTokenState('');
       setSetupUser('');
@@ -425,10 +431,6 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
             </View>
           </View>
 
-          <View style={s.stepBadge}>
-            <Text style={s.stepBadgeText}>Step 1 — Master Credentials Authentication</Text>
-          </View>
-
           {!!unlockNotice && (
             <View style={s.okBox}>
               <Text style={s.okText}>{unlockNotice}</Text>
@@ -442,22 +444,22 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
           )}
 
           <View style={{ gap: 10 }}>
-            <Text style={s.label}>Setup Username *</Text>
+            <Text style={s.label}>Username *</Text>
             <TextInput
               style={s.input}
               value={setupUser}
               onChangeText={setSetupUser}
-              placeholder="Enter master setup username"
+              placeholder="Enter username"
               placeholderTextColor="#94A3B8"
               autoCapitalize="none"
               autoComplete="off"
             />
 
-            <Text style={s.label}>Setup Password *</Text>
+            <Text style={s.label}>Password *</Text>
             <PasswordInput
               value={setupPass}
               onChangeText={setSetupPass}
-              placeholder="Enter master setup password"
+              placeholder="Enter password"
               placeholderTextColor="#94A3B8"
               autoComplete="off"
             />
@@ -698,132 +700,32 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
           )}
         </View>
 
-        {/* PANEL 2: One-Click Dummy Data Seeder */}
+        {/* PANEL 2: One-Click Dummy Data Seeder (Compact Card -> Opens Large Modal) */}
         <View style={s.panelCard}>
           <View style={s.panelHeaderRow}>
             <View style={{ flex: 1 }}>
               <Text style={s.panelTitle}>2. One-Click Dummy Data Seeder</Text>
               <Text style={s.panelSub}>
-                Select tables and row counts to insert realistic Indian school/college dummy data in dependency-safe order.
+                Populate realistic Indian school & college dummy data across {tables.length || 0} database tables in dependency-safe order.
               </Text>
             </View>
-            <TouchableOpacity style={s.outlineBtn} onPress={() => fetchTables(setupToken, true)}>
-              <Text style={s.outlineBtnText}>↻ Refresh Counts</Text>
+            <TouchableOpacity
+              style={[s.primaryBtn, { marginTop: 0, paddingHorizontal: 18 }]}
+              onPress={() => {
+                setSeederModalOpen(true);
+                if (tables.length === 0) void fetchTables(setupToken, false);
+              }}
+            >
+              <Text style={s.primaryBtnText}>🌱 One-Click Dummy Data Seeder</Text>
             </TouchableOpacity>
           </View>
-
-          <View style={s.controlsBar}>
-            <View style={{ flexDirection: 'row', gap: 8 }}>
-              <TouchableOpacity style={s.outlineBtn} onPress={handleSelectAll}>
-                <Text style={s.outlineBtnText}>Select All</Text>
-              </TouchableOpacity>
-              <TouchableOpacity style={s.outlineBtn} onPress={handleDeselectAll}>
-                <Text style={s.outlineBtnText}>Deselect All</Text>
-              </TouchableOpacity>
-            </View>
-            <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
-              <View>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Count for All Selected</Text>
-                <TextInput
-                  style={s.bulkInput}
-                  keyboardType="numeric"
-                  value={bulkCount}
-                  onChangeText={setBulkCount}
-                  placeholder="e.g. 10"
-                  placeholderTextColor="#94A3B8"
-                />
-              </View>
-              <TouchableOpacity style={s.applyBtn} onPress={handleApplyBulkCount}>
-                <Text style={s.applyBtnText}>Apply to All</Text>
-              </TouchableOpacity>
-            </View>
-          </View>
-
           {seedSummary && seedSummary.length > 0 && (
             <View style={s.summaryBanner}>
               <Text style={s.summaryTitle}>
-                ✅ Seeding Summary — {seedSummary.reduce((a, b) => a + b.insertedCount, 0)} rows inserted:
+                ✅ Last Seeding Summary — {seedSummary.reduce((a, b) => a + b.insertedCount, 0)} rows inserted
               </Text>
-              <View style={s.summaryChips}>
-                {seedSummary.map((item) => (
-                  <View key={item.tableKey} style={s.summaryChip}>
-                    <Text style={s.summaryChipText}>
-                      {item.label}: +{item.insertedCount} (Now: {item.totalNow})
-                    </Text>
-                  </View>
-                ))}
-              </View>
             </View>
           )}
-
-          {loadingTables && tables.length === 0 ? (
-            <View style={{ paddingVertical: 28, alignItems: 'center', gap: 8 }}>
-              <ActivityIndicator color="#1D4ED8" />
-              <Text style={{ fontSize: 13, color: '#64748B' }}>Loading database tables...</Text>
-            </View>
-          ) : (
-            <ScrollView style={s.checklistScroll} contentContainerStyle={{ gap: 8, paddingBottom: 6 }} nestedScrollEnabled>
-              {tables.map((t) => {
-                const checked = !!selectedMap[t.key];
-                return (
-                  <View key={t.key} style={[s.tableRow, checked && s.tableRowActive]}>
-                    <TouchableOpacity
-                      style={s.rowLeft}
-                      onPress={() => setSelectedMap((prev) => ({ ...prev, [t.key]: !prev[t.key] }))}
-                      activeOpacity={0.75}
-                    >
-                      <View style={[s.checkbox, checked && s.checkboxChecked]}>
-                        {checked && <Text style={s.checkmark}>✓</Text>}
-                      </View>
-                      <View style={{ flex: 1 }}>
-                        <View style={s.labelRow}>
-                          <Text style={s.tableLabel}>{t.label}</Text>
-                          <View style={s.categoryBadge}>
-                            <Text style={s.categoryText}>{t.category}</Text>
-                          </View>
-                          <View style={s.countBadge}>
-                            <Text style={s.countBadgeText}>Current: {t.currentCount}</Text>
-                          </View>
-                        </View>
-                      </View>
-                    </TouchableOpacity>
-                    <View style={[s.rowRight, { flexDirection: 'column', alignItems: 'flex-start', gap: 4 }]}>
-                      <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155' }}>Rows</Text>
-                      <TextInput
-                        style={[s.rowCountInput, !checked && s.rowCountInputDisabled]}
-                        editable={checked && !seeding}
-                        keyboardType="numeric"
-                        value={countMap[t.key] ?? String(t.defaultCount || 5)}
-                        onChangeText={(val) => setCountMap((prev) => ({ ...prev, [t.key]: val }))}
-                        placeholder="e.g. 5"
-                        placeholderTextColor="#94A3B8"
-                      />
-                    </View>
-                  </View>
-                );
-              })}
-            </ScrollView>
-          )}
-
-          <View style={s.seederFooter}>
-            <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569' }}>
-              {selectedTables.length} table(s) selected
-            </Text>
-            <TouchableOpacity
-              style={[s.primaryBtn, { paddingHorizontal: 18 }, (seeding || selectedTables.length === 0) && { opacity: 0.65 }]}
-              onPress={handleSeedDummyData}
-              disabled={seeding || selectedTables.length === 0}
-            >
-              {seeding ? (
-                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
-                  <ActivityIndicator size="small" color="#FFFFFF" />
-                  <Text style={s.primaryBtnText}>Seeding selected tables...</Text>
-                </View>
-              ) : (
-                <Text style={s.primaryBtnText}>Insert Dummy Data into DB</Text>
-              )}
-            </TouchableOpacity>
-          </View>
         </View>
 
         {/* PANEL 3: One-Click Database Reset (Danger Zone) */}
@@ -835,7 +737,8 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
           <TouchableOpacity
             style={s.dangerBtn}
             onPress={() => {
-              setResetConfirmText('');
+              setResetUsername('');
+              setResetPassword('');
               setResetError('');
               setResetModalOpen(true);
             }}
@@ -845,7 +748,164 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
         </View>
       </View>
 
-      {/* RESET Confirmation Modal */}
+      {/* Large One-Click Dummy Data Seeder Modal */}
+      <Modal visible={seederModalOpen} transparent animationType="fade" onRequestClose={() => setSeederModalOpen(false)}>
+        <View style={s.modalBackdrop}>
+          <View
+            style={[
+              s.modalCard,
+              {
+                width: '92%',
+                maxWidth: 960,
+                maxHeight: Platform.OS === 'web' ? ('88vh' as any) : '90%',
+                padding: 20,
+                gap: 12
+              }
+            ]}
+          >
+            <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 12 }}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.panelTitle}>🌱 One-Click Dummy Data Seeder</Text>
+                <Text style={s.panelSub}>
+                  Select tables and row counts to insert realistic Indian school/college dummy data in dependency-safe order.
+                </Text>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                <TouchableOpacity style={s.outlineBtn} onPress={() => fetchTables(setupToken, true)}>
+                  <Text style={s.outlineBtnText}>↻ Refresh Counts</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  onPress={() => setSeederModalOpen(false)}
+                  style={{ width: 32, height: 32, borderRadius: 16, backgroundColor: '#F1F5F9', alignItems: 'center', justifyContent: 'center' }}
+                  accessibilityLabel="Close seeder modal"
+                >
+                  <Text style={{ fontSize: 18, fontWeight: '800', color: '#475569' }}>×</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            <View style={s.controlsBar}>
+              <View style={{ flexDirection: 'row', gap: 8 }}>
+                <TouchableOpacity style={s.outlineBtn} onPress={handleSelectAll}>
+                  <Text style={s.outlineBtnText}>Select All</Text>
+                </TouchableOpacity>
+                <TouchableOpacity style={s.outlineBtn} onPress={handleDeselectAll}>
+                  <Text style={s.outlineBtnText}>Deselect All</Text>
+                </TouchableOpacity>
+              </View>
+              <View style={{ flexDirection: 'row', alignItems: 'flex-end', gap: 8 }}>
+                <View>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Count for All Selected</Text>
+                  <TextInput
+                    style={s.bulkInput}
+                    keyboardType="numeric"
+                    value={bulkCount}
+                    onChangeText={setBulkCount}
+                    placeholder="e.g. 10"
+                    placeholderTextColor="#94A3B8"
+                  />
+                </View>
+                <TouchableOpacity style={s.applyBtn} onPress={handleApplyBulkCount}>
+                  <Text style={s.applyBtnText}>Apply to All</Text>
+                </TouchableOpacity>
+              </View>
+            </View>
+
+            {seedSummary && seedSummary.length > 0 && (
+              <View style={s.summaryBanner}>
+                <Text style={s.summaryTitle}>
+                  ✅ Seeding Summary — {seedSummary.reduce((a, b) => a + b.insertedCount, 0)} rows inserted:
+                </Text>
+                <View style={s.summaryChips}>
+                  {seedSummary.map((item) => (
+                    <View key={item.tableKey} style={s.summaryChip}>
+                      <Text style={s.summaryChipText}>
+                        {item.label}: +{item.insertedCount} (Now: {item.totalNow})
+                      </Text>
+                    </View>
+                  ))}
+                </View>
+              </View>
+            )}
+
+            {loadingTables && tables.length === 0 ? (
+              <View style={{ paddingVertical: 28, alignItems: 'center', gap: 8 }}>
+                <ActivityIndicator color="#1D4ED8" />
+                <Text style={{ fontSize: 13, color: '#64748B' }}>Loading database tables...</Text>
+              </View>
+            ) : (
+              <ScrollView style={{ flex: 1, maxHeight: 420 }} contentContainerStyle={{ gap: 8, paddingBottom: 6 }} nestedScrollEnabled>
+                {tables.map((t) => {
+                  const checked = !!selectedMap[t.key];
+                  return (
+                    <View key={t.key} style={[s.tableRow, checked && s.tableRowActive]}>
+                      <TouchableOpacity
+                        style={s.rowLeft}
+                        onPress={() => setSelectedMap((prev) => ({ ...prev, [t.key]: !prev[t.key] }))}
+                        activeOpacity={0.75}
+                      >
+                        <View style={[s.checkbox, checked && s.checkboxChecked]}>
+                          {checked && <Text style={s.checkmark}>✓</Text>}
+                        </View>
+                        <View style={{ flex: 1 }}>
+                          <View style={s.labelRow}>
+                            <Text style={s.tableLabel}>{t.label}</Text>
+                            <View style={s.categoryBadge}>
+                              <Text style={s.categoryText}>{t.category}</Text>
+                            </View>
+                            <View style={s.countBadge}>
+                              <Text style={s.countBadgeText}>Current: {t.currentCount}</Text>
+                            </View>
+                          </View>
+                        </View>
+                      </TouchableOpacity>
+                      <View style={[s.rowRight, { flexDirection: 'column', alignItems: 'flex-start', gap: 4 }]}>
+                        <Text style={{ fontSize: 12, fontWeight: '600', color: '#334155' }}>Rows</Text>
+                        <TextInput
+                          style={[s.rowCountInput, !checked && s.rowCountInputDisabled]}
+                          editable={checked && !seeding}
+                          keyboardType="numeric"
+                          value={countMap[t.key] ?? String(t.defaultCount || 5)}
+                          onChangeText={(val) => setCountMap((prev) => ({ ...prev, [t.key]: val }))}
+                          placeholder="e.g. 5"
+                          placeholderTextColor="#94A3B8"
+                        />
+                      </View>
+                    </View>
+                  );
+                })}
+              </ScrollView>
+            )}
+
+            <View style={[s.seederFooter, { borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 12 }]}>
+              <Text style={{ fontSize: 12, fontWeight: '700', color: '#475569' }}>
+                {selectedTables.length} table(s) selected
+              </Text>
+              <View style={{ flexDirection: 'row', gap: 10, alignItems: 'center' }}>
+                <TouchableOpacity style={s.outlineBtn} onPress={() => setSeederModalOpen(false)}>
+                  <Text style={s.outlineBtnText}>Close</Text>
+                </TouchableOpacity>
+                <TouchableOpacity
+                  style={[s.primaryBtn, { marginTop: 0, paddingHorizontal: 18 }, (seeding || selectedTables.length === 0) && { opacity: 0.65 }]}
+                  onPress={handleSeedDummyData}
+                  disabled={seeding || selectedTables.length === 0}
+                >
+                  {seeding ? (
+                    <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+                      <ActivityIndicator size="small" color="#FFFFFF" />
+                      <Text style={s.primaryBtnText}>Seeding selected tables...</Text>
+                    </View>
+                  ) : (
+                    <Text style={s.primaryBtnText}>Insert Dummy Data into DB</Text>
+                  )}
+                </TouchableOpacity>
+              </View>
+            </View>
+          </View>
+        </View>
+      </Modal>
+
+      {/* RESET Confirmation Modal (Requires Master Console Credentials) */}
       <Modal visible={resetModalOpen} transparent animationType="fade" onRequestClose={() => setResetModalOpen(false)}>
         <View style={s.modalBackdrop}>
           <View style={s.modalCard}>
@@ -853,26 +913,48 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
               ⚠️ Confirm Factory Reset
             </Text>
             <Text style={{ fontSize: 13, color: '#475569', lineHeight: 19, marginBottom: 12 }}>
-              This will truncate every table in MySQL. Type <Text style={{ fontWeight: '900', color: '#DC2626' }}>RESET</Text> below to confirm.
+              This will truncate every table in MySQL. Enter your Master Console credentials below to authorize factory reset.
             </Text>
             {!!resetError && (
-              <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '700', marginBottom: 8 }}>⚠️ {resetError}</Text>
+              <View style={[s.errBox, { marginBottom: 10 }]}>
+                <Text style={s.errText}>⚠️ {resetError}</Text>
+              </View>
             )}
-            <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>
-              Confirmation Text <Text style={{ color: '#DC2626' }}>*</Text>
-            </Text>
-            <TextInput
-              style={[s.input, { marginBottom: 14, borderColor: '#FCA5A5' }]}
-              value={resetConfirmText}
-              onChangeText={setResetConfirmText}
-              placeholder="e.g. RESET"
-              placeholderTextColor="#94A3B8"
-              autoCapitalize="characters"
-            />
+            <View style={{ gap: 10, marginBottom: 14 }}>
+              <View>
+                <Text style={[s.label, { marginBottom: 6 }]}>
+                  Username <Text style={{ color: '#DC2626' }}>*</Text>
+                </Text>
+                <TextInput
+                  style={[s.input, { borderColor: '#FCA5A5' }]}
+                  value={resetUsername}
+                  onChangeText={setResetUsername}
+                  placeholder="Enter username"
+                  placeholderTextColor="#94A3B8"
+                  autoCapitalize="none"
+                  autoComplete="off"
+                />
+              </View>
+              <View>
+                <Text style={[s.label, { marginBottom: 6 }]}>
+                  Password <Text style={{ color: '#DC2626' }}>*</Text>
+                </Text>
+                <PasswordInput
+                  value={resetPassword}
+                  onChangeText={setResetPassword}
+                  placeholder="Enter password"
+                  placeholderTextColor="#94A3B8"
+                  autoComplete="off"
+                />
+              </View>
+            </View>
             <View style={{ flexDirection: 'row', gap: 10 }}>
               <TouchableOpacity
-                disabled={resetting}
-                style={[s.dangerBtn, { marginTop: 0, opacity: resetting ? 0.65 : 1 }]}
+                disabled={resetting || !resetUsername.trim() || !resetPassword}
+                style={[
+                  s.dangerBtn,
+                  { marginTop: 0, opacity: resetting || !resetUsername.trim() || !resetPassword ? 0.55 : 1 }
+                ]}
                 onPress={handleResetDatabase}
               >
                 <Text style={s.dangerBtnText}>{resetting ? 'Resetting...' : 'Confirm Factory Reset'}</Text>

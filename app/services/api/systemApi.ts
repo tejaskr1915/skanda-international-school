@@ -77,13 +77,17 @@ export const systemApi = {
     return apiClient.post('/system/seed-dummy-data', { selections });
   },
 
-  async resetDatabase(setupToken?: string) {
+  async resetDatabase(
+    setupToken?: string,
+    credentials?: { username: string; password: string }
+  ) {
+    const body = credentials ? { username: credentials.username, password: credentials.password } : undefined;
     const res = setupToken
-      ? await apiClient.post('/system/reset-database', undefined, {
+      ? await apiClient.post('/system/reset-database', body, {
           skipAuth: true,
           headers: setupHeaders(setupToken)
         })
-      : await apiClient.post('/system/reset-database');
+      : await apiClient.post('/system/reset-database', body);
     await setSetupToken(null);
     await clearToken();
     return res;
