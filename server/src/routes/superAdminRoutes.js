@@ -380,9 +380,11 @@ router.post('/branches', async (req, res) => {
       whatsappBranchTag,
       academicConfig,
       operationalConfig,
+      isMainBranch: requestedMainBranch,
       parentBranchId,
       branchAdmin
     } = req.body || {};
+    const createMainBranch = requestedMainBranch === true;
 
     const cleanCode = String(code || '').replace(/\s+/g, '').toUpperCase();
     const cleanName = String(name || '').trim();
@@ -510,6 +512,15 @@ router.post('/branches', async (req, res) => {
         message: `Conflict: A branch with code "${cleanCode}" or name "${cleanName}" already exists.`
       });
     }
+    if (createMainBranch) {
+      const existingMain = await prisma.branch.findFirst({
+        where: { OR: [{ isMainBranch: true }, { branchType: 'MAIN' }] },
+        select: { id: true }
+      });
+      if (existingMain) {
+        return res.status(409).json({ success: false, message: 'A main branch already exists.' });
+      }
+    }
 
     const cleanYear = String(activeAcademicYear).trim();
     const yearShort = cleanYear.replace(/20(\d{2})-20(\d{2})/, '$1$2').replace(/[^0-9]/g, '').slice(0, 4) || '2627';
@@ -531,8 +542,16 @@ router.post('/branches', async (req, res) => {
 
     const created = await prisma.$transaction(async (tx) => {
       const existingBranchCount = await tx.branch.count();
-      const isMain = existingBranchCount === 0;
+      const isMain = createMainBranch || existingBranchCount === 0;
       let resolvedParentBranchId = null;
+
+      if (createMainBranch) {
+        const mainAlreadyExists = await tx.branch.findFirst({
+          where: { OR: [{ isMainBranch: true }, { branchType: 'MAIN' }] },
+          select: { id: true }
+        });
+        if (mainAlreadyExists) return { error: 'main-exists' };
+      }
 
       if (!isMain) {
         const mainBranchWhere = { OR: [{ isMainBranch: true }, { branchType: 'MAIN' }] };
@@ -671,6 +690,9 @@ router.post('/branches', async (req, res) => {
       return branch;
     });
 
+    if (created?.error === 'main-exists') {
+      return res.status(409).json({ success: false, message: 'A main branch already exists.' });
+    }
     if (created?.error === 'invalid-parent') {
       return res.status(400).json({ success: false, message: 'Select a valid MAIN branch for this sub branch.' });
     }

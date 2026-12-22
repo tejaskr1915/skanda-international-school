@@ -23,6 +23,7 @@ import { LoginPortalModal } from '../components/LoginPortalModal';
 import { StatusModal } from '../components/StatusModal';
 import { AnimatedHoverCard, AnimatedButton } from '../components/AnimatedUI';
 import { IMAGES } from '../assets/images';
+import { sortGradeRows } from '../constants/branchRules';
 
 // 4-Slide Auto-Rotating Royal Blue Hero Carousel (Changes Every 4000ms)
 const HERO_SLIDES = [
@@ -180,9 +181,10 @@ export const HomeScreen: React.FC = () => {
 
   const campuses = liveBranches.map((b, idx) => {
     const pin = PIN_COORDS[idx % PIN_COORDS.length];
-    const totalSeats = (b.gradesOrCourses || []).reduce((sum: number, g: any) => sum + (g.seatCapacity || 0), 0);
+    const gradeRows = sortGradeRows<any>(b.gradesOrCourses || []);
+    const totalSeats = gradeRows.reduce((sum: number, g: any) => sum + (g.seatCapacity || 0), 0);
     const boardsList = (b.syllabi || []).map((s: any) => s.name).join(', ') || b.institutionMode;
-    const classesList = (b.gradesOrCourses || []).map((g: any) => g.name).join(', ') || 'All Programmes';
+    const classesList = gradeRows.map((g: any) => g.name).join(', ') || 'All Programmes';
     return {
       id: idx,
       branchId: b.id,

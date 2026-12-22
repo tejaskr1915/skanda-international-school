@@ -14,7 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import api, { clearToken, setActiveBranchId as persistBranchId } from '../services/api';
 import { useAppDispatch } from '../store/hooks';
 import { logoutUser, setHasSuperAdmin as setReduxHasSuperAdmin } from '../store/slices/authSlice';
-import { clearToken, getSetupToken, setActiveBranchId, setSetupToken } from '../services/tokenManager';
+import { getSetupToken, setActiveBranchId, setSetupToken } from '../services/tokenManager';
 import { SchoolLogoBadge } from '../components/SchoolLogoBadge';
 import { PasswordInput } from '../components/PasswordInput';
 import { borderRadius, shadows } from '../theme/theme';

@@ -62,7 +62,7 @@ async function executeRequest<T = any>(
   };
 
   if (!skipAuth) {
-    const token = getStoreToken() || (await getToken());
+    const token = (await getToken()) || getStoreToken();
     if (token) {
       headers['Authorization'] = `Bearer ${token}`;
     }

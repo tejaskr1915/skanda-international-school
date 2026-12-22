@@ -15,14 +15,15 @@ import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { DateInput } from './DateInput';
 import { PasswordInput } from './PasswordInput';
+import { sortGradeNames, sortGradeRows } from '../constants/branchRules';
 
 const DEFAULT_CLASSES = ['Nursery', 'LKG', 'UKG', 'Grade 1', 'Grade 5', 'Grade 8', 'Grade 10', 'Grade 12', 'B.Tech CSE'];
 const DEFAULT_SUBJECTS = ['Mathematics', 'Science', 'Physics', 'Chemistry', 'Biology', 'Computer Science', 'English', 'Social Science'];
 
 function getClassChoices(branchConfig: any, students: any[]) {
-  const fromCfg = (branchConfig?.gradesOrCourses || []).map((g: any) => g.name);
+  const fromCfg = sortGradeRows(branchConfig?.gradesOrCourses || []).map((g: any) => g.name);
   const fromStu = (students || []).map((s: any) => s.classOrCourse).filter(Boolean);
-  const merged = Array.from(new Set([...fromCfg, ...fromStu]));
+  const merged = sortGradeNames(Array.from(new Set([...fromCfg, ...fromStu])));
   return merged.length > 0 ? merged : DEFAULT_CLASSES;
 }
 

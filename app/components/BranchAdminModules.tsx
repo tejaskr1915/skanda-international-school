@@ -20,6 +20,7 @@ import { DateInput } from './DateInput';
 import { usePageSearch } from '../context/PageSearchContext';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { setAcademicSetup, setStudentsList, setTeachersList, setTimetableSlots } from '../store/slices/branchAdminSlice';
+import { sortGradeNames, sortGradeRows } from '../constants/branchRules';
 
 interface BranchAdminModulesProps {
   tab: 'students' | 'teachers' | 'academic' | 'timetable' | 'gate' | 'reports' | 'users' | 'settings';
@@ -241,6 +242,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   });
 
   const branchId = branchInfo?.id;
+  const orderedGradeRows = sortGradeRows<any>(branchCfg?.gradesOrCourses || []);
 
   useEffect(() => {
     if (!branchId) return;
@@ -255,6 +257,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
         .getBranchAcademicConfig()
         .then((r) => {
           const cfg = r?.config || null;
+          const configuredGrades = sortGradeRows<any>(cfg?.gradesOrCourses || []);
           setBranchCfg(cfg);
           const br = cfg?.branch;
           const ac = (br?.academicConfig && typeof br.academicConfig === 'object' ? br.academicConfig : {}) as any;
@@ -269,11 +272,11 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           if (ac.termDates?.term1) setAcTerm1(String(ac.termDates.term1));
           if (ac.termDates?.term2) setAcTerm2(String(ac.termDates.term2));
           if (Array.isArray(ac.holidays)) setAcHolidays(ac.holidays);
-          if (cfg?.gradesOrCourses?.length > 0) {
-            setNsClass(cfg.gradesOrCourses[0].name);
-            setStAssignedClass(cfg.gradesOrCourses[0].name);
+          if (configuredGrades.length > 0) {
+            setNsClass(configuredGrades[0].name);
+            setStAssignedClass(configuredGrades[0].name);
             setTtClass((prev) =>
-              cfg.gradesOrCourses.some((g: any) => g.name === prev) ? prev : cfg.gradesOrCourses[0].name
+              configuredGrades.some((g: any) => g.name === prev) ? prev : configuredGrades[0].name
             );
           }
         })
@@ -686,7 +689,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
 
                 <Text style={s.subTitle}>2. Academic Enrollment & Status</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {(branchCfg?.gradesOrCourses?.length > 0 ? branchCfg.gradesOrCourses.map((g: any) => g.name) : ['Nursery', 'Grade 1', 'Grade 6', 'Grade 10', 'B.Tech CSE']).map((c: string) => (
+                  {(orderedGradeRows.length > 0 ? orderedGradeRows.map((g: any) => g.name) : ['Nursery', 'Grade 1', 'Grade 6', 'Grade 10', 'B.Tech CSE']).map((c: string) => (
                     <TouchableOpacity key={c} style={[s.chip, editStudentForm.classOrCourse === c && s.chipActive]} onPress={() => setEditStudentForm({ ...editStudentForm, classOrCourse: c })}>
                       <Text style={[s.chipText, editStudentForm.classOrCourse === c && s.chipTextActive]}>{c}</Text>
                     </TouchableOpacity>
@@ -846,7 +849,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
 
                 <Text style={s.label}>Class / Grade / Course *</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                  {(branchCfg?.gradesOrCourses?.length > 0 ? branchCfg.gradesOrCourses.map((g: any) => g.name) : ['Nursery', 'Grade 1', 'Grade 6', 'Grade 10', 'B.Tech CSE']).map((c: string) => (
+                  {(orderedGradeRows.length > 0 ? orderedGradeRows.map((g: any) => g.name) : ['Nursery', 'Grade 1', 'Grade 6', 'Grade 10', 'B.Tech CSE']).map((c: string) => (
                     <TouchableOpacity key={c} style={[s.chip, nsClass === c && s.chipActive]} onPress={() => setNsClass(c)}>
                       <Text style={[s.chipText, nsClass === c && s.chipTextActive]}>{c}</Text>
                     </TouchableOpacity>
@@ -1177,10 +1180,10 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     </View>
                     <Text style={s.label}>Department / Programme</Text>
                     <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 4 }}>
-                      {['ALL', ...Array.from(new Set([
-                        ...(branchCfg?.gradesOrCourses?.map((g: any) => g.name) || []),
+                      {['ALL', ...sortGradeNames(Array.from(new Set([
+                        ...orderedGradeRows.map((g: any) => g.name),
                         ...(branchCfg?.subjects?.map((sub: any) => sub.gradeOrCourse).filter(Boolean) || [])
-                      ]))].map((dept) => {
+                      ])))].map((dept) => {
                         const active = stDeptFilter === dept;
                         return (
                           <TouchableOpacity key={dept} style={[s.chip, active && s.chipActive]} onPress={() => setStDeptFilter(dept)}>
@@ -1256,8 +1259,8 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                       <View style={{ gap: 8, padding: 10, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0' }}>
                         <Text style={s.label}>Assigned Class / Grade *</Text>
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                          {(branchCfg?.gradesOrCourses?.length > 0
-                            ? branchCfg.gradesOrCourses.map((g: any) => g.name)
+                          {(orderedGradeRows.length > 0
+                            ? orderedGradeRows.map((g: any) => g.name)
                             : ['Nursery', 'Grade 1', 'Grade 6', 'Grade 10', 'B.Tech CSE']
                           ).map((cls: string) => (
                             <TouchableOpacity
@@ -1277,7 +1280,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                         <Text style={s.label}>Assigned Section *</Text>
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                           {(() => {
-                            const gradeObj = branchCfg?.gradesOrCourses?.find((g: any) => g.name === stAssignedClass);
+                            const gradeObj = orderedGradeRows.find((g: any) => g.name === stAssignedClass);
                             const secs = Array.isArray(gradeObj?.sections) && gradeObj.sections.length > 0 ? gradeObj.sections : ['A', 'B', 'C', 'D'];
                             return secs.map((sec: string) => (
                               <TouchableOpacity
@@ -1459,7 +1462,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
 
   if (tab === 'academic') {
     const syllabi = branchCfg?.syllabi || [];
-    const classes = branchCfg?.gradesOrCourses || [];
+    const classes = orderedGradeRows;
     const subjects = branchCfg?.subjects || [];
     const academicYears = branchCfg?.academicYears || [];
     return (
@@ -1674,8 +1677,8 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   }
 
   if (tab === 'timetable') {
-    const branchClasses = branchCfg?.gradesOrCourses?.length > 0
-      ? branchCfg.gradesOrCourses.map((g: any) => g.name)
+    const branchClasses = orderedGradeRows.length > 0
+      ? orderedGradeRows.map((g: any) => g.name)
       : ['Grade 10', 'Grade 12', 'B.Tech CSE'];
     const classSubjects = (branchCfg?.subjects || [])
       .filter((sub: any) => sub.gradeOrCourse === ttClass)
@@ -2035,7 +2038,9 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
     const cols: string[] = Array.isArray(reportData?.columns) ? reportData.columns : [];
     const rows: any[][] = Array.isArray(reportData?.rows) ? reportData.rows : [];
     const kpiCards: Array<{ label: string; value: any }> = Array.isArray(reportData?.kpis) ? reportData.kpis : [];
-    const branchClasses = branchCfg?.gradesOrCourses?.map((g: any) => g.name) || ['Grade 1', 'Grade 6', 'Grade 10'];
+    const branchClasses = orderedGradeRows.length > 0
+      ? orderedGradeRows.map((g: any) => g.name)
+      : ['Grade 1', 'Grade 6', 'Grade 10'];
 
     const downloadExcel = () => {
       if (Platform.OS !== 'web' || typeof window === 'undefined') return;

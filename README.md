@@ -220,12 +220,14 @@ Run `cd server && npm run setup:credentials` to store the System Console usernam
 ### Step 3 — Super Admin Login (`/login?tab=admin`)
 Click **Go to Portal Login →** (which opens `/login?tab=admin` with the **Admin** tab pre-selected) and sign in with your Super Admin credentials.
 
-### Step 4 — Create Campus Branch (Mandatory 3-Step Wizard in `/super-admin/branches`)
-1. Click **+ Create New** (or **+ Create New Branch** once campuses exist).
-2. **Step 1 of 3 — Basic Details, Boards & Classes:** Enter Campus Identity, Institution Type (`School (K-12)`, `PU College`, `Degree College`, or `Multi-Level Campus`), Location & Contact (`Branch Email *`, 10-digit Phone, 6-digit Pincode), 12-Hour IST Campus Timings, Academic Year, Admission Status (`Open` / `Closed`), select predefined Boards (`CBSE`, `KSE`, `ICSE`, `IB`, `IGCSE`, `PU Board`, `VTU`, `Autonomous`, `UGC`) with individual mandatory **Licence / Affiliation Numbers** per board, and select Classes / Grades / Programmes (filtered dynamically by Institution Type) → click **Save & Next →**.
-3. **Step 2 of 3 — Grades, Fees & Bell Schedule:** Configure Grade-by-Grade Sections, Max Intake, Medium & Fee Structure (with Bulk Defaults), Working Days / Terms, and 12-Hour IST Bell Schedule Periods → click **Save & Next →**.
-4. **Step 3 of 3 — Operational & Portal Setup:** Configure Operational & Billing Defaults (receipt prefix, late-fee rule, installment schedule, attendance mode, grading scale, WhatsApp tag) and optionally provision a Branch Admin → click **Save & Complete Setup**.
-5. Clicking any branch card opens its **Read-Only Branch Overview** (showing boards/licences, grades/fees, IST bell schedule, and assigned Branch Admin/staff accounts); all edits happen inside **Edit Branch**.
+### Step 4 — Create the Main Branch and Its Sub Branches (`/super-admin/branches`)
+1. Create the single **MAIN** branch first. It uses the same 3-step campus setup wizard as any other branch, so configure its institution type (`School (K-12)`, `PU College`, `Degree College`, or `Multi-Level Campus`), location, boards, grades/programmes, fees, operations, and optional Branch Admin.
+2. The Branches page shows the MAIN branch first, with its sub-branch count and names visible on the card. Open the MAIN branch to see its SUB branches.
+3. Use **+ Create Sub Branch** from the MAIN branch page to add a campus under it. The SUB branch uses the same wizard and is assigned to that MAIN branch as its parent.
+4. **Step 1 of 3 — Basic Details, Boards & Classes:** Enter Campus Identity, Institution Type, Location & Contact (`Branch Email *`, 10-digit Phone, 6-digit Pincode), 12-Hour IST Campus Timings, Academic Year, Admission Status (`Open` / `Closed`), select predefined Boards (`CBSE`, `KSE`, `ICSE`, `IB`, `IGCSE`, `PU Board`, `VTU`, `Autonomous`, `UGC`) with individual mandatory **Licence / Affiliation Numbers** per board, and select Classes / Grades / Programmes (filtered dynamically by Institution Type) → click **Save & Next →**.
+5. **Step 2 of 3 — Grades, Fees & Bell Schedule:** Configure Grade-by-Grade Sections, Max Intake, Medium & Fee Structure (with Bulk Defaults), Working Days / Terms, and 12-Hour IST Bell Schedule Periods → click **Save & Next →**.
+6. **Step 3 of 3 — Operational & Portal Setup:** Configure Operational & Billing Defaults (receipt prefix, late-fee rule, installment schedule, attendance mode, grading scale, WhatsApp tag) and optionally provision a Branch Admin → click **Save & Complete Setup**.
+7. Clicking a SUB branch opens its **Read-Only Branch Overview** (showing boards/licences, grades/fees, IST bell schedule, and assigned Branch Admin/staff accounts); all edits happen inside **Edit Branch**.
 
 ### Step 5 — Provision Branch Admin & Scoped Sub-Admins (`/super-admin/admins`)
 1. Select the target **Assigned Campus Branch**, assign a role (`ADMIN`, `ACCOUNTANT`, `ADMISSION_OFFICER`, `EXAM_CONTROLLER`, `LIBRARIAN`, `TRANSPORT_MANAGER`, `HOSTEL_WARDEN`, `LAB_ASSISTANT`, `SECURITY_GUARD`, `DRIVER`, `PLACEMENT_OFFICER`), review or customize **Granular Module CRUD Permissions**, and click **Provision Account**.

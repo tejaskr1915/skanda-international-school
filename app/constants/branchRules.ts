@@ -20,6 +20,44 @@ export const PRESET_DEGREE_PROGRAMMES = [
   'B.Tech CSE', 'B.E.', 'BCA', 'B.Com', 'BBA', 'B.Sc', 'BA', 'MCA', 'MBA', 'M.Sc', 'M.Tech'
 ];
 
+const ACADEMIC_LEVEL_ORDER = [
+  ...PRESET_SCHOOL_GRADES,
+  ...PRESET_PU_PROGRAMMES,
+  ...PRESET_DEGREE_PROGRAMMES
+];
+const ACADEMIC_LEVEL_RANK = new Map(
+  ACADEMIC_LEVEL_ORDER.map((name, index) => [name.toLowerCase(), index])
+);
+
+export function compareGradeNames(left: string, right: string): number {
+  const leftName = String(left || '').trim();
+  const rightName = String(right || '').trim();
+  const leftRank = ACADEMIC_LEVEL_RANK.get(leftName.toLowerCase());
+  const rightRank = ACADEMIC_LEVEL_RANK.get(rightName.toLowerCase());
+
+  if (leftRank !== undefined && rightRank !== undefined) return leftRank - rightRank;
+  if (leftRank !== undefined) return -1;
+  if (rightRank !== undefined) return 1;
+  return leftName.localeCompare(rightName, undefined, { numeric: true, sensitivity: 'base' });
+}
+
+export function sortGradeNames(names: readonly string[]): string[] {
+  return [...names].sort(compareGradeNames);
+}
+
+function getGradeRowName(value: unknown): string {
+  if (typeof value !== 'object' || value === null) return '';
+  if ('gradeName' in value && typeof value.gradeName === 'string') return value.gradeName;
+  if ('name' in value && typeof value.name === 'string') return value.name;
+  return '';
+}
+
+export function sortGradeRows<T>(rows: readonly T[] | null | undefined): T[] {
+  return [...(rows || [])].sort((left, right) =>
+    compareGradeNames(getGradeRowName(left), getGradeRowName(right))
+  );
+}
+
 export type InstitutionTypeOption = 'SCHOOL' | 'PU_COLLEGE' | 'DEGREE_COLLEGE' | 'MULTI_LEVEL';
 
 export interface BoardDefinition {
