@@ -7,6 +7,7 @@ import { PublicHeader } from '../components/PublicHeader';
 import { PublicFooter } from '../components/PublicFooter';
 import { LoginPortalModal } from '../components/LoginPortalModal';
 import { StatusModal } from '../components/StatusModal';
+import { sortGradeRows } from '../constants/branchRules';
 
 export const ApplyLandingScreen: React.FC = () => {
   const { navigateTo } = useAuth();
@@ -193,7 +194,7 @@ export const ApplyLandingScreen: React.FC = () => {
                 {selectedBranchInfo?.gradesOrCourses?.length > 0 ? (
                   <>
                     <Text style={styles.guideItem}>
-                      • Offered Classes/Courses: {selectedBranchInfo.gradesOrCourses.map((g: any) => `${g.name} (${g.seatCapacity} seats)`).join(', ')}
+                      • Offered Classes/Courses: {sortGradeRows(selectedBranchInfo.gradesOrCourses).map((g: any) => `${g.name} (${g.seatCapacity} seats)`).join(', ')}
                     </Text>
                     <Text style={styles.guideItem}>
                       • Enabled Boards/Depts: {(selectedBranchInfo.syllabi || []).map((s: any) => s.name).join(', ') || 'Configured at Campus'}

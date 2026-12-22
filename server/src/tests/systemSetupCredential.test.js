@@ -4,13 +4,13 @@ const bcrypt = require('bcryptjs');
 
 // Mock Prisma DB module before requiring route
 const mockCount = jest.fn();
-const mockFindUnique = jest.fn();
+const mockCredentialFindFirst = jest.fn();
 const mockFindFirst = jest.fn();
 
 jest.mock('../db', () => ({
   systemSetupCredential: {
     count: (...args) => mockCount(...args),
-    findUnique: (...args) => mockFindUnique(...args)
+    findFirst: (...args) => mockCredentialFindFirst(...args)
   },
   user: {
     findFirst: (...args) => mockFindFirst(...args)
@@ -44,7 +44,7 @@ describe('POST /api/system/verify-setup-key (DB-backed SystemSetupCredential)', 
   it('returns 401 when credentials do not match DB record', async () => {
     mockCount.mockResolvedValue(1);
     const hash = await bcrypt.hash('MyStrongPass#2026', 10);
-    mockFindUnique.mockResolvedValue({
+    mockCredentialFindFirst.mockResolvedValue({
       id: 'cred-1',
       username: 'consoleadmin',
       passwordHash: hash,
@@ -62,7 +62,7 @@ describe('POST /api/system/verify-setup-key (DB-backed SystemSetupCredential)', 
   it('returns 200 and setupToken when valid DB-backed credentials are provided', async () => {
     mockCount.mockResolvedValue(1);
     const hash = await bcrypt.hash('MyStrongPass#2026', 10);
-    mockFindUnique.mockResolvedValue({
+    mockCredentialFindFirst.mockResolvedValue({
       id: 'cred-1',
       username: 'consoleadmin',
       passwordHash: hash,

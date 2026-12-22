@@ -24,6 +24,8 @@ import {
   getBoardsForInstitutionType,
   getEligibleGradesForBoardConfigs,
   getGradesForBoardCode,
+  sortGradeNames,
+  sortGradeRows,
   validateAcademicTerms,
   validateConsecutiveAcademicYear,
   AcademicTermInput
@@ -37,6 +39,7 @@ export const CREATE_BRANCH_DRAFT_KEY = 'skanda_create_branch_draft_v1';
 interface Props {
   visible: boolean;
   isFirstBranch?: boolean;
+  createAsMainBranch?: boolean;
   mainBranches?: Array<{ id: string; name: string; code: string }>;
   initialParentBranchId?: string;
   initialStep?: 1 | 2 | 3;
@@ -144,6 +147,7 @@ const webInputReset = Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) 
 export function SuperAdminWizardModal({
   visible,
   isFirstBranch = false,
+  createAsMainBranch = false,
   mainBranches = [],
   initialParentBranchId,
   initialStep,
@@ -152,6 +156,7 @@ export function SuperAdminWizardModal({
   onCreated,
 }: Props) {
   const defaultParentBranchId = initialParentBranchId || mainBranches[0]?.id || '';
+  const isMainCreation = createAsMainBranch || isFirstBranch;
   const wizardScrollRef = useRef<ScrollView>(null);
   const [step, setStep] = useState<1 | 2 | 3>(initialStep || 1);
   const hydratedDraftRef = useRef(false);
@@ -197,8 +202,9 @@ export function SuperAdminWizardModal({
   const [boardConfigs, setBoardConfigs] = useState<Record<string, { licenceNumber: string; fromGrade: string; toGrade: string }>>({
     CBSE: { licenceNumber: '', fromGrade: 'Nursery', toGrade: 'Grade 12' }
   });
-  const [selectedGrades, setSelectedGrades] = useState<string[]>(['Grade 1', 'Grade 2', 'Grade 3']);
-  const [checkedGradeNames, setCheckedGradeNames] = useState<string[]>(['Grade 1', 'Grade 2', 'Grade 3']);
+  const [selectedGrades, setSelectedGrades] = useState<string[]>([]);
+  const [checkedGradeNames, setCheckedGradeNames] = useState<string[]>([]);
+  const [gradeSelectionTouched, setGradeSelectionTouched] = useState(false);
   const [customGradeInput, setCustomGradeInput] = useState('');
   const [bulkSections, setBulkSections] = useState('');
   const [bulkIntake, setBulkIntake] = useState('');
@@ -287,8 +293,9 @@ export function SuperAdminWizardModal({
     setShowDiscardConfirm(false);
     setSelectedBoards(['CBSE']);
     setBoardConfigs({ CBSE: { licenceNumber: '', fromGrade: 'Nursery', toGrade: 'Grade 12' } });
-    setSelectedGrades(['Grade 1', 'Grade 2', 'Grade 3']);
-    setCheckedGradeNames(['Grade 1', 'Grade 2', 'Grade 3']);
+    setSelectedGrades([]);
+    setCheckedGradeNames([]);
+    setGradeSelectionTouched(false);
     setCustomGradeInput('');
     setBulkSections('');
     setBulkIntake('');
@@ -363,7 +370,7 @@ export function SuperAdminWizardModal({
         const raw = window.sessionStorage.getItem(CREATE_BRANCH_DRAFT_KEY);
         if (raw) {
           const d = JSON.parse(raw);
-          if (d && typeof d === 'object') {
+          if (d && typeof d === 'object' && Boolean(d.createAsMainBranch) === isMainCreation) {
             if (initialStep) setStep(initialStep);
             else if (d.step === 1 || d.step === 2 || d.step === 3) setStep(d.step);
             if (d.maxUnlockedStep === 1 || d.maxUnlockedStep === 2 || d.maxUnlockedStep === 3) {
@@ -387,8 +394,18 @@ export function SuperAdminWizardModal({
             if (d.admissionStatus === 'OPEN' || d.admissionStatus === 'CLOSED') setAdmissionStatus(d.admissionStatus);
             if (Array.isArray(d.selectedBoards)) setSelectedBoards(d.selectedBoards);
             if (d.boardConfigs && typeof d.boardConfigs === 'object') setBoardConfigs(d.boardConfigs);
-            if (Array.isArray(d.selectedGrades)) setSelectedGrades(d.selectedGrades);
-            if (Array.isArray(d.checkedGradeNames)) setCheckedGradeNames(d.checkedGradeNames);
+            const restoredGrades = Array.isArray(d.selectedGrades) ? sortGradeNames(d.selectedGrades) : [];
+            const legacyDefaultGrades = ['Grade 1', 'Grade 2', 'Grade 3'];
+            const isLegacyDefaultSelection =
+              d.gradeSelectionTouched !== true &&
+              restoredGrades.length === legacyDefaultGrades.length &&
+              legacyDefaultGrades.every((grade) => restoredGrades.includes(grade));
+            const shouldRestoreGradeSelection = d.gradeSelectionTouched === true || (restoredGrades.length > 0 && !isLegacyDefaultSelection);
+            if (Array.isArray(d.selectedGrades)) setSelectedGrades(shouldRestoreGradeSelection ? restoredGrades : []);
+            if (Array.isArray(d.checkedGradeNames)) {
+              setCheckedGradeNames(shouldRestoreGradeSelection ? sortGradeNames(d.checkedGradeNames) : []);
+            }
+            setGradeSelectionTouched(shouldRestoreGradeSelection);
             if (typeof d.bulkSections === 'string') setBulkSections(d.bulkSections);
             if (typeof d.bulkIntake === 'string') setBulkIntake(d.bulkIntake);
             if (typeof d.bulkMedium === 'string') setBulkMedium(d.bulkMedium);
@@ -396,7 +413,9 @@ export function SuperAdminWizardModal({
             if (typeof d.bulkAdmission === 'string') setBulkAdmission(d.bulkAdmission);
             if (typeof d.bulkTransport === 'string') setBulkTransport(d.bulkTransport);
             if (typeof d.bulkLibrary === 'string') setBulkLibrary(d.bulkLibrary);
-            if (Array.isArray(d.gradeConfigs)) setGradeConfigs(d.gradeConfigs);
+            if (Array.isArray(d.gradeConfigs)) {
+              setGradeConfigs(shouldRestoreGradeSelection ? sortGradeRows(d.gradeConfigs) : []);
+            }
             if (d.workingDays === 'MON_FRI' || d.workingDays === 'MON_SAT') setWorkingDays(d.workingDays);
             if (d.termStructure === '2_TERMS' || d.termStructure === '3_TERMS') setTermStructure(d.termStructure);
             if (Array.isArray(d.terms)) setTerms(d.terms);
@@ -419,7 +438,7 @@ export function SuperAdminWizardModal({
         }
       } catch {}
     }
-  }, [visible]);
+  }, [visible, isMainCreation]);
 
   useEffect(() => {
     if (!visible) return;
@@ -430,6 +449,7 @@ export function SuperAdminWizardModal({
           CREATE_BRANCH_DRAFT_KEY,
           JSON.stringify({
             step,
+            createAsMainBranch: isMainCreation,
             maxUnlockedStep,
             createdBranchId,
             parentBranchId,
@@ -451,6 +471,7 @@ export function SuperAdminWizardModal({
             boardConfigs,
             selectedGrades,
             checkedGradeNames,
+            gradeSelectionTouched,
             bulkSections,
             bulkIntake,
             bulkMedium,
@@ -483,6 +504,7 @@ export function SuperAdminWizardModal({
     }
   }, [
     visible,
+    isMainCreation,
     step,
     maxUnlockedStep,
     createdBranchId,
@@ -505,6 +527,7 @@ export function SuperAdminWizardModal({
     boardConfigs,
     selectedGrades,
     checkedGradeNames,
+    gradeSelectionTouched,
     bulkSections,
     bulkIntake,
     bulkMedium,
@@ -602,7 +625,9 @@ export function SuperAdminWizardModal({
       ...nextEligible.degreeProgrammes
     ]);
     setSelectedGrades((curr) => {
-      const pruned = curr.filter((g) => allowedSet.has(g) || (!PRESET_SCHOOL_GRADES.includes(g) && !PRESET_PU_PROGRAMMES.includes(g)));
+      const pruned = sortGradeNames(
+        curr.filter((g) => allowedSet.has(g) || (!PRESET_SCHOOL_GRADES.includes(g) && !PRESET_PU_PROGRAMMES.includes(g)))
+      );
       syncGradeConfigsFromSelection(pruned);
       return pruned;
     });
@@ -638,6 +663,7 @@ export function SuperAdminWizardModal({
     const nextConfigs = { ...boardConfigs, [boardCode]: updated };
     setBoardConfigs(nextConfigs);
     setOpenGradeDropdown(null);
+    setGradeSelectionTouched(true);
 
     // Auto-tick all grades in the selected From-To range while pruning out-of-range grades
     const fIdx = maxG.indexOf(updated.fromGrade);
@@ -652,15 +678,16 @@ export function SuperAdminWizardModal({
     const allowedSet = new Set([...nextEligible.schoolGrades, ...nextEligible.puProgrammes, ...nextEligible.degreeProgrammes]);
     setSelectedGrades((currGrades) => {
       const kept = currGrades.filter((g) => allowedSet.has(g) || (!PRESET_SCHOOL_GRADES.includes(g) && !PRESET_PU_PROGRAMMES.includes(g)));
-      const merged = Array.from(new Set([...kept, ...rangeGrades]));
+      const merged = sortGradeNames(Array.from(new Set([...kept, ...rangeGrades])));
       syncGradeConfigsFromSelection(merged);
       return merged;
     });
   };
 
   const toggleGrade = (gradeName: string) => {
+    setGradeSelectionTouched(true);
     setSelectedGrades((prev) => {
-      const next = prev.includes(gradeName) ? prev.filter((g) => g !== gradeName) : [...prev, gradeName];
+      const next = sortGradeNames(prev.includes(gradeName) ? prev.filter((g) => g !== gradeName) : [...prev, gradeName]);
       syncGradeConfigsFromSelection(next);
       return next;
     });
@@ -711,7 +738,8 @@ export function SuperAdminWizardModal({
     const clean = customGradeInput.trim();
     if (!clean) return;
     if (!selectedGrades.some((g) => g.toLowerCase() === clean.toLowerCase())) {
-      const next = [...selectedGrades, clean];
+      setGradeSelectionTouched(true);
+      const next = sortGradeNames([...selectedGrades, clean]);
       setSelectedGrades(next);
       syncGradeConfigsFromSelection(next);
     }
@@ -721,7 +749,7 @@ export function SuperAdminWizardModal({
   const syncGradeConfigsFromSelection = (gradesList: string[]) => {
     setGradeConfigs((prev) => {
       const existingMap = new Map(prev.map((gc) => [gc.gradeName, gc]));
-      return gradesList.map((g) => {
+      return sortGradeNames(gradesList).map((g) => {
         if (existingMap.has(g)) return existingMap.get(g);
         const isCollege = !PRESET_SCHOOL_GRADES.includes(g);
         return {
@@ -741,7 +769,7 @@ export function SuperAdminWizardModal({
 
   const validateStep1Fields = (): Record<string, string> => {
     const errs: Record<string, string> = {};
-    if (!isFirstBranch && mainBranches.length > 0 && !parentBranchId) {
+    if (!createAsMainBranch && !isFirstBranch && mainBranches.length > 0 && !parentBranchId) {
       errs.parentBranchId = 'Select the MAIN branch that owns this sub branch.';
     }
     if (!name.trim()) errs.name = 'Branch Name is required.';
@@ -797,7 +825,8 @@ export function SuperAdminWizardModal({
       const payload = {
         name: name.trim(),
         code: cleanCode,
-        parentBranchId: parentBranchId || undefined,
+        isMainBranch: createAsMainBranch || isFirstBranch,
+        parentBranchId: createAsMainBranch || isFirstBranch ? undefined : parentBranchId || undefined,
         campusActive,
         isActive: campusActive,
         institutionType,
@@ -1085,13 +1114,18 @@ export function SuperAdminWizardModal({
             <View style={{ flex: 1, gap: 4 }}>
               <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
                 <Text style={styles.eyebrow}>STEP {step} OF 3 • MANDATORY BRANCH SETUP WIZARD</Text>
-                <View style={{ backgroundColor: isFirstBranch ? '#DBEAFE' : '#F1F5F9', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
-                  <Text style={{ fontSize: 10.5, fontWeight: '800', color: isFirstBranch ? '#1D4ED8' : '#334155' }}>
-                    {isFirstBranch ? 'Creating Main Branch (Primary Campus)' : 'Creating Sub Branch'}
+                <View style={{ backgroundColor: createAsMainBranch || isFirstBranch ? '#DBEAFE' : '#F1F5F9', paddingHorizontal: 8, paddingVertical: 2, borderRadius: 999 }}>
+                  <Text style={{ fontSize: 10.5, fontWeight: '800', color: createAsMainBranch || isFirstBranch ? '#1D4ED8' : '#334155' }}>
+                    {createAsMainBranch || isFirstBranch ? 'Creating Main Branch (Primary Campus)' : 'Creating Sub Branch'}
                   </Text>
                 </View>
               </View>
-              <Text style={styles.title}>Create Branch</Text>
+              <Text style={styles.title}>{createAsMainBranch || isFirstBranch ? 'Create Main Branch' : 'Create Sub Branch'}</Text>
+              {(createAsMainBranch || isFirstBranch) && (
+                <Text style={{ fontSize: 12, color: '#475569', lineHeight: 18, maxWidth: 720 }}>
+                  Complete all 3 setup steps to configure this MAIN branch as a school, college, or multi-level campus. You can create SUB branches after setup.
+                </Text>
+              )}
             </View>
             <Pressable onPress={handleClose} style={styles.closeBtn} accessibilityLabel="Close modal">
               <Text style={styles.closeBtnText}>✕</Text>
@@ -1156,7 +1190,7 @@ export function SuperAdminWizardModal({
                       />
                     </View>
                   </View>
-                  {mainBranches.length > 1 && (
+                  {!createAsMainBranch && mainBranches.length > 1 && (
                     <View style={{ marginBottom: 14 }}>
                       <Text style={styles.label}>Parent MAIN Branch <Text style={styles.req}>*</Text></Text>
                       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>

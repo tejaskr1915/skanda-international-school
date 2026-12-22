@@ -9,6 +9,7 @@ import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 import { PortalChrome, SidebarItem } from './PortalChrome';
 import { ConfirmDeleteModal } from './ConfirmDeleteModal';
 import { DateInput } from './DateInput';
+import { sortGradeNames, sortGradeRows } from '../constants/branchRules';
 import {
   TeacherStudyMaterialTab,
   TeacherAiPaperTab,
@@ -179,10 +180,11 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
         setTeacherData(res);
         setHwList(res.assignments || []);
         setAttHistory(res.attendanceHistory || []);
-        const firstCls = res.branchConfig?.gradesOrCourses?.[0]?.name || res.students?.[0]?.classOrCourse;
+        const gradeRows = sortGradeRows<any>(res.branchConfig?.gradesOrCourses || []);
+        const firstCls = gradeRows[0]?.name || res.students?.[0]?.classOrCourse;
         if (firstCls) {
           setAttClass((prev) => (res.students?.some((s: any) => s.classOrCourse === prev) ? prev : firstCls));
-          setHwClass((prev) => (res.branchConfig?.gradesOrCourses?.some((g: any) => g.name === prev) ? prev : firstCls));
+          setHwClass((prev) => (gradeRows.some((g: any) => g.name === prev) ? prev : firstCls));
         }
       }
     } catch {}
@@ -216,13 +218,13 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
 
   const students: any[] = teacherData?.students || [];
   const branchConfig = teacherData?.branchConfig || {};
-  const classChoices = Array.from(
+  const classChoices = sortGradeNames(Array.from(
     new Set([
-      ...(branchConfig.gradesOrCourses || []).map((g: any) => g.name),
+      ...sortGradeRows<any>(branchConfig.gradesOrCourses || []).map((g: any) => g.name),
       ...students.map((s) => s.classOrCourse).filter(Boolean)
     ])
-  );
-  const effectiveClasses = classChoices.length > 0 ? classChoices : ['Grade 10', 'Grade 9', 'Nursery'];
+  ));
+  const effectiveClasses = classChoices.length > 0 ? classChoices : sortGradeNames(['Grade 10', 'Grade 9', 'Nursery']);
   const subjectChoices = Array.from(
     new Set((branchConfig.subjects || []).map((sub: any) => sub.name))
   );

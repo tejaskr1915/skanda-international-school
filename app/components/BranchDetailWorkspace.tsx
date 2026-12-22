@@ -1,11 +1,15 @@
 import React from 'react';
 import { Platform, ScrollView, StyleSheet, Text, TouchableOpacity, View } from 'react-native';
+import { sortGradeRows } from '../constants/branchRules';
 
 interface Props {
   branchConfig: any;
   onBack: () => void;
+  backLabel?: string;
+  showBackButton?: boolean;
   onOpenEditModal: (branch: any) => void;
   onDeleteBranch: (branch: any) => void;
+  onOpenSubBranches?: () => void;
   onSaved?: (updatedBranch: any, message: string) => Promise<void> | void;
 }
 
@@ -21,12 +25,15 @@ const INSTITUTION_LABELS: Record<string, string> = {
 export const BranchDetailWorkspace: React.FC<Props> = ({
   branchConfig,
   onBack,
+  backLabel = '← Back to All Branches',
+  showBackButton = true,
   onOpenEditModal,
-  onDeleteBranch
+  onDeleteBranch,
+  onOpenSubBranches
 }) => {
   const branch = branchConfig?.branch || {};
   const syllabi = Array.isArray(branchConfig?.syllabi) ? branchConfig.syllabi : [];
-  const grades = Array.isArray(branchConfig?.gradesOrCourses) ? branchConfig.gradesOrCourses : [];
+  const grades = sortGradeRows(Array.isArray(branchConfig?.gradesOrCourses) ? branchConfig.gradesOrCourses : []);
   const feeStructures = Array.isArray(branchConfig?.feeStructures) ? branchConfig.feeStructures : [];
   const users = Array.isArray(branchConfig?.users) ? branchConfig.users : [];
   const branchAdmins = Array.isArray(branchConfig?.branchAdmins)
@@ -75,9 +82,11 @@ export const BranchDetailWorkspace: React.FC<Props> = ({
 
   return (
     <View style={styles.container}>
-      <TouchableOpacity style={[styles.backBtn, webNoOutline]} onPress={onBack}>
-        <Text style={styles.backBtnText}>← Back to All Branches</Text>
-      </TouchableOpacity>
+      {showBackButton && (
+        <TouchableOpacity style={[styles.backBtn, webNoOutline]} onPress={onBack}>
+          <Text style={styles.backBtnText}>{backLabel}</Text>
+        </TouchableOpacity>
+      )}
 
       {/* Read-Only Branch Identity Card */}
       <View style={styles.card}>
@@ -99,19 +108,29 @@ export const BranchDetailWorkspace: React.FC<Props> = ({
               Phone: {branch.phone || 'N/A'} • Branch Email: {branch.email || 'N/A'}
             </Text>
           </View>
-          <View style={styles.headerActions}>
-            <TouchableOpacity
-              style={[styles.editBtn, webNoOutline]}
-              onPress={() => onOpenEditModal(branch)}
-            >
-              <Text style={styles.editBtnText}>✏️ Edit Branch</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[styles.deleteBtn, webNoOutline]}
-              onPress={() => onDeleteBranch(branch)}
-            >
-              <Text style={styles.deleteBtnText}>🗑️</Text>
-            </TouchableOpacity>
+          <View style={styles.branchActions}>
+            <View style={styles.headerActions}>
+              <TouchableOpacity
+                style={[styles.editBtn, webNoOutline]}
+                onPress={() => onOpenEditModal(branch)}
+              >
+                <Text style={styles.editBtnText}>✏️ Edit Branch</Text>
+              </TouchableOpacity>
+              <TouchableOpacity
+                style={[styles.deleteBtn, webNoOutline]}
+                onPress={() => onDeleteBranch(branch)}
+              >
+                <Text style={styles.deleteBtnText}>🗑️</Text>
+              </TouchableOpacity>
+            </View>
+            {onOpenSubBranches && (
+              <TouchableOpacity
+                style={[styles.editBtn, webNoOutline]}
+                onPress={onOpenSubBranches}
+              >
+                <Text style={styles.editBtnText}>Open Sub Branches ➜</Text>
+              </TouchableOpacity>
+            )}
           </View>
         </View>
 
@@ -398,6 +417,7 @@ const styles = StyleSheet.create({
   },
   cardTitle: { fontSize: 16, fontWeight: '800', color: '#0F172A' },
   cardMeta: { fontSize: 12, color: '#64748B', marginTop: 2 },
+  branchActions: { alignItems: 'flex-end', gap: 8 },
   headerActions: { flexDirection: 'row', gap: 8, alignItems: 'center' },
   editBtn: {
     backgroundColor: '#1D4ED8',

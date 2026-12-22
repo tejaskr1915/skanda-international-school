@@ -211,6 +211,44 @@ describe('Super Admin Branch & Staff Provisioning Validation', () => {
     );
   });
 
+  it('creates a fully configured main branch when requested explicitly', async () => {
+    mockBranchCount.mockResolvedValue(12);
+
+    const res = await request(app)
+      .post('/api/super-admin/branches')
+      .send({ ...validPayload, isMainBranch: true });
+
+    expect(res.status).toBe(201);
+    expect(mockBranchCreate).toHaveBeenCalledWith(
+      expect.objectContaining({
+        data: expect.objectContaining({
+          isMainBranch: true,
+          branchType: 'MAIN',
+          parentBranchId: null,
+          institutionType: 'SCHOOL',
+          city: validPayload.city,
+          state: validPayload.state,
+          setupCompleted: false
+        })
+      })
+    );
+  });
+
+  it('rejects explicitly creating a second main branch', async () => {
+    mockBranchFindFirst.mockImplementation(async ({ where }) => {
+      const mainLookup = where.OR?.some((condition) => condition.isMainBranch || condition.branchType === 'MAIN');
+      return mainLookup ? { id: 'existing-main' } : null;
+    });
+
+    const res = await request(app)
+      .post('/api/super-admin/branches')
+      .send({ ...validPayload, isMainBranch: true });
+
+    expect(res.status).toBe(409);
+    expect(res.body.message).toMatch(/main branch already exists/i);
+    expect(mockBranchCreate).not.toHaveBeenCalled();
+  });
+
   it('requires an explicit parent when multiple main branches exist', async () => {
     mockBranchCount.mockResolvedValue(2);
     mockBranchFindMany.mockResolvedValue([{ id: 'main-1' }, { id: 'main-2' }]);

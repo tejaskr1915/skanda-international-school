@@ -25,6 +25,8 @@ import {
   getEligibleGradesForBoardConfigs,
   getGradesForBoardCode,
   normalizeBoardCode,
+  sortGradeNames,
+  sortGradeRows,
   validateAcademicTerms,
   validateConsecutiveAcademicYear,
   AcademicTermInput
@@ -414,7 +416,7 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
 
     if (Array.isArray(ac.gradeConfigs) && ac.gradeConfigs.length > 0) {
       setGradeRows(
-        ac.gradeConfigs.map((g: any) => ({
+        sortGradeRows(ac.gradeConfigs.map((g: any) => ({
           gradeName: String(g.gradeName || g.name || ''),
           category: g.category === 'COLLEGE' ? 'COLLEGE' : 'SCHOOL',
           sectionsText: Array.isArray(g.sections) ? g.sections.join(', ') : String(g.sectionsText || 'A, B'),
@@ -424,12 +426,12 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
           admissionFee: g.admissionFee === '' || g.admissionFee === undefined || g.admissionFee === null ? '' : String(g.admissionFee),
           transportFee: g.transportFee === '' || g.transportFee === undefined || g.transportFee === null ? '' : String(g.transportFee),
           libraryFee: g.libraryFee === '' || g.libraryFee === undefined || g.libraryFee === null ? '' : String(g.libraryFee),
-        }))
+        })))
       );
     } else if (Array.isArray(bRec.gradesOrCourses) && bRec.gradesOrCourses.length > 0) {
       const feeByGrade = new Map((bRec.feeStructures || []).map((f: any) => [f.gradeOrCourse, f]));
       setGradeRows(
-        bRec.gradesOrCourses.map((g: any) => {
+        sortGradeRows(bRec.gradesOrCourses.map((g: any) => {
           const fee: any = feeByGrade.get(g.name) || {};
           return {
             gradeName: String(g.name || ''),
@@ -442,7 +444,7 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
             transportFee: fee.transportFee !== undefined ? String(fee.transportFee) : '',
             libraryFee: fee.libraryFee !== undefined ? String(fee.libraryFee) : '',
           };
-        })
+        }))
       );
     } else {
       setGradeRows([]);
@@ -481,7 +483,7 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
       : Array.isArray(bRec.gradesOrCourses)
         ? bRec.gradesOrCourses.map((g: any) => String(g.name || '')).filter(Boolean)
         : [];
-    setCheckedGradeNames(gNames);
+    setCheckedGradeNames(sortGradeNames(gNames));
   };
 
   useEffect(() => {
@@ -520,8 +522,8 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
   const toggleGrade = (gradeName: string, category: 'SCHOOL' | 'COLLEGE') => {
     setGradeRows((prev) => {
       const exists = prev.some((r) => r.gradeName === gradeName);
-      if (exists) return prev.filter((r) => r.gradeName !== gradeName);
-      return [
+      if (exists) return sortGradeRows(prev.filter((r) => r.gradeName !== gradeName));
+      return sortGradeRows([
         ...prev,
         {
           gradeName,
@@ -534,7 +536,7 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
           transportFee: defTransport,
           libraryFee: defLibrary,
         },
-      ];
+      ]);
     });
   };
 
@@ -558,7 +560,7 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
       });
       // Keep any college programs already selected
       const collegeRows = prev.filter((r) => r.category === 'COLLEGE');
-      return [...next, ...collegeRows];
+      return sortGradeRows([...next, ...collegeRows]);
     });
   };
 
@@ -571,7 +573,7 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
     }
     setCustomGradeHint('');
     const cat = institutionType === 'PU_COLLEGE' || institutionType === 'DEGREE_COLLEGE' ? 'COLLEGE' : 'SCHOOL';
-    setGradeRows((prev) => [
+    setGradeRows((prev) => sortGradeRows([
       ...prev,
       {
         gradeName: val,
@@ -584,7 +586,7 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
         transportFee: defTransport,
         libraryFee: defLibrary,
       },
-    ]);
+    ]));
     setCustomGrade('');
   };
 
