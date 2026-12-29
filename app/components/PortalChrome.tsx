@@ -448,6 +448,7 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
                     )}
                     <div style={{ overflowY: 'auto', maxHeight: 286, padding: 6 }}>
                       <button
+                        className="skanda-branch-menu-button"
                         type="button"
                         onClick={() => {
                           onSwitchBranch('ALL');
@@ -481,6 +482,7 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
                         const badgeText = b.isMainBranch || b.branchType === 'MAIN' ? 'MAIN' : 'SUB';
                         return (
                           <button
+                            className="skanda-branch-menu-button"
                             key={b.id}
                             type="button"
                             onClick={() => {
@@ -549,6 +551,7 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
             return (
               <>
                 <TouchableOpacity
+                  testID="skanda-branch-trigger"
                   ref={branchTriggerRef}
                   onPress={openBranchMenu}
                   activeOpacity={0.85}

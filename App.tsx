@@ -399,6 +399,14 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
         box-shadow: 0 4px 12px rgba(29, 78, 216, 0.35);
       }
 
+      [data-testid="skanda-branch-trigger"]:focus,
+      [data-testid="skanda-branch-trigger"]:focus-visible,
+      .skanda-branch-menu-button:focus,
+      .skanda-branch-menu-button:focus-visible {
+        outline: none !important;
+        box-shadow: none !important;
+      }
+
       .skanda-kpi-card {
         transition: transform 200ms ease, box-shadow 200ms ease !important;
       }

@@ -1018,7 +1018,7 @@ export const SuperAdminScreen: React.FC<{
                       return (
                         <View
                           key={b.id}
-                          style={[styles.halfCard, { minWidth: 300, borderColor: '#1D4ED8', borderWidth: 1 }]}
+                          style={[styles.halfCard, { minWidth: 300, borderColor: '#E2E8F0', borderWidth: 1 }]}
                         >
                           {mainBranchConfig?.branch?.id === b.id ? (
                             <BranchDetailWorkspace
@@ -1085,7 +1085,7 @@ export const SuperAdminScreen: React.FC<{
                     return (
                       <TouchableOpacity
                         key={b.id}
-                        style={[styles.halfCard, { minWidth: 300, borderColor: selectedBranchId === b.id ? '#1D4ED8' : '#E2E8F0', borderWidth: selectedBranchId === b.id ? 2 : 1 }]}
+                        style={[styles.halfCard, { minWidth: 300, borderColor: '#E2E8F0', borderWidth: 1 }]}
                         onPress={() => {
                           setBranchDrilldownId(b.id);
                           handleSelectBranch(b.id);
