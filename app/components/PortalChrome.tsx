@@ -12,6 +12,7 @@ import {
   NativeSyntheticEvent,
   NativeScrollEvent
 } from 'react-native';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
 const sidebarScrollOffsets: Record<string, number> = {};
 
@@ -119,12 +120,14 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
 
   const [drawerOpen, setDrawerOpen] = useState(false);
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 250);
   const [searchFocused, setSearchFocused] = useState(false);
   const searchWrapRef = useRef<any>(null);
   const { pageSearchItems } = usePageSearch();
   const [profileOpen, setProfileOpen] = useState(false);
   const [branchMenuOpen, setBranchMenuOpen] = useState(false);
   const [branchSearch, setBranchSearch] = useState('');
+  const debouncedBranchSearch = useDebouncedValue(branchSearch, 250);
   const [branchMenuPos, setBranchMenuPos] = useState<{ top: number; left: number; width: number } | null>(null);
   const branchTriggerRef = useRef<any>(null);
 
@@ -186,7 +189,7 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
     else logout();
   };
 
-  const qLower = searchQuery.trim().toLowerCase();
+  const qLower = debouncedSearchQuery.trim().toLowerCase();
   const filteredSidebar = qLower
     ? sidebarItems.filter((item) => item.label.toLowerCase().includes(qLower))
     : sidebarItems;
@@ -387,7 +390,7 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
               ? `${activeBranchObj.name} (${activeBranchObj.code})`
               : 'All Branches';
             const filteredBranches = effectiveBranches.filter((b: any) => {
-              const q = branchSearch.trim().toLowerCase();
+              const q = debouncedBranchSearch.trim().toLowerCase();
               if (!q) return true;
               return (
                 String(b.name || '').toLowerCase().includes(q) ||

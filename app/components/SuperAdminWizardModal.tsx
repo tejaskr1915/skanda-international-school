@@ -904,10 +904,12 @@ export function SuperAdminWizardModal({
         return `Max Intake for ${gc.gradeName} must be a whole number between 1 and 500.`;
       }
       if (!String(gc.medium || '').trim()) return `Medium of instruction is required for ${gc.gradeName}.`;
-      if (gc.tuitionFee === '' || gc.tuitionFee === undefined || Number.isNaN(Number(gc.tuitionFee)) || Number(gc.tuitionFee) <= 0) {
-        return `Tuition Fee (₹) for ${gc.gradeName} is required and must be greater than 0.`;
+      const tuitionVal = gc.tuitionFee === '' || gc.tuitionFee === undefined ? 0 : Number(gc.tuitionFee);
+      const admVal = gc.admissionFee === '' || gc.admissionFee === undefined ? 0 : Number(gc.admissionFee);
+      if (Number.isNaN(tuitionVal) || tuitionVal < 0) {
+        return `Tuition Fee (₹) for ${gc.gradeName} must be 0 or greater.`;
       }
-      if (gc.admissionFee === '' || gc.admissionFee === undefined || Number.isNaN(Number(gc.admissionFee)) || Number(gc.admissionFee) < 0) {
+      if (Number.isNaN(admVal) || admVal < 0) {
         return `Admission Fee (₹) for ${gc.gradeName} must be 0 or greater.`;
       }
       const trVal = gc.transportFee === '' || gc.transportFee === undefined ? 0 : Number(gc.transportFee);
@@ -1761,8 +1763,8 @@ export function SuperAdminWizardModal({
                   </View>
                   <View style={styles.row3}>
                     <View style={styles.col}>
-                      <Text style={styles.label}>Tuition Fee (₹) *</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={bulkTuition} onChangeText={(v) => setBulkTuition(v.replace(/\D/g, ''))} placeholder="e.g. 45000" placeholderTextColor="#94A3B8" keyboardType="numeric" />
+                      <Text style={styles.label}>Tuition / Annual Fee (₹)</Text>
+                      <TextInput style={[styles.input, webInputReset]} value={bulkTuition} onChangeText={(v) => setBulkTuition(v.replace(/\D/g, ''))} placeholder="Optional (e.g. 45000)" placeholderTextColor="#94A3B8" keyboardType="numeric" />
                     </View>
                     <View style={styles.col}>
                       <Text style={styles.label}>Admission Fee (₹) *</Text>
@@ -1790,8 +1792,8 @@ export function SuperAdminWizardModal({
                         }
                         const secs = bulkSections.split(',').map((s) => s.trim()).filter(Boolean);
                         const intakeNum = Number(bulkIntake);
-                        const tFee = bulkTuition.trim() === '' ? NaN : Number(bulkTuition);
-                        const aFee = bulkAdmission.trim() === '' ? NaN : Number(bulkAdmission);
+                        const tFee = bulkTuition.trim() === '' ? 0 : Number(bulkTuition);
+                        const aFee = bulkAdmission.trim() === '' ? 0 : Number(bulkAdmission);
                         const trFee = bulkTransport.trim() === '' ? 0 : Number(bulkTransport);
                         const lFee = bulkLibrary.trim() === '' ? 0 : Number(bulkLibrary);
                         if (secs.length === 0) {
@@ -1806,8 +1808,8 @@ export function SuperAdminWizardModal({
                           setBulkFeeError('Medium of instruction is required.');
                           return;
                         }
-                        if (Number.isNaN(tFee) || tFee <= 0) {
-                          setBulkFeeError('Tuition Fee (₹) is required and must be greater than 0.');
+                        if (Number.isNaN(tFee) || tFee < 0) {
+                          setBulkFeeError('Tuition Fee (₹) must be 0 or greater (optional).');
                           return;
                         }
                         if (Number.isNaN(aFee) || aFee < 0) {

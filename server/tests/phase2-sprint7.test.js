@@ -166,7 +166,7 @@ describe('Skanda International School - Phase 2 Sprint 7 BRD Gap-Closure Tests',
     expect(decRes.body.request.issuedRef).toMatch(/^SKD-DOC-/);
     await prisma.documentRequest.delete({ where: { id: docRes.body.request.id } }).catch(() => {});
 
-    // 5-Attempt 15-Minute Login Lockout
+    // 5-Attempt 5-Minute Login Lockout
     const hash = await bcrypt.hash('CorrectPass@123', 10);
     const lockUser = await prisma.user.create({
       data: { fullName: 'Lockout Test', email: `lock_${Date.now()}@skanda.edu.in`, passwordHash: hash, role: 'TEACHER' }

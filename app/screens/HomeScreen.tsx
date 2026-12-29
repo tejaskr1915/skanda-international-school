@@ -23,6 +23,7 @@ import { LoginPortalModal } from '../components/LoginPortalModal';
 import { StatusModal } from '../components/StatusModal';
 import { AnimatedHoverCard, AnimatedButton } from '../components/AnimatedUI';
 import { IMAGES } from '../assets/images';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import { sortGradeRows } from '../constants/branchRules';
 
 // 4-Slide Auto-Rotating Royal Blue Hero Carousel (Changes Every 4000ms)
@@ -134,6 +135,7 @@ export const HomeScreen: React.FC = () => {
   const [selectedCity, setSelectedCity] = useState('All Cities');
   const [selectedProgram, setSelectedProgram] = useState('All Programmes');
   const [searchQuery, setSearchQuery] = useState('');
+  const debouncedSearchQuery = useDebouncedValue(searchQuery, 250);
   const [isCampusSearchFocused, setIsCampusSearchFocused] = useState(false);
 
   // Realistic Map View State
@@ -228,8 +230,8 @@ export const HomeScreen: React.FC = () => {
     if (selectedProgram !== 'All Programmes' && !campus.board.toLowerCase().includes(selectedProgram.toLowerCase())) {
       return false;
     }
-    if (searchQuery.trim()) {
-      const q = searchQuery.toLowerCase();
+    if (debouncedSearchQuery.trim()) {
+      const q = debouncedSearchQuery.toLowerCase();
       const matchName = campus.name.toLowerCase().includes(q);
       const matchLoc = campus.location.toLowerCase().includes(q);
       const matchCity = campus.city.toLowerCase().includes(q);

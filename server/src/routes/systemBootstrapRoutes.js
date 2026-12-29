@@ -107,7 +107,7 @@ router.post('/verify-setup-key', async (req, res) => {
     const trimmedUsername = String(username || '').trim();
 
     if (!trimmedUsername || typeof password !== 'string' || !password) {
-      return res.status(400).json({ success: false, message: 'Setup Username and Setup Password are required.' });
+      return res.status(400).json({ success: false, message: 'Username and Password are required.' });
     }
 
     const totalCount = await prisma.systemSetupCredential.count();
@@ -123,12 +123,12 @@ router.post('/verify-setup-key', async (req, res) => {
     });
 
     if (!cred || !cred.passwordHash) {
-      return res.status(401).json({ success: false, message: 'Invalid Setup Username or Setup Password.' });
+      return res.status(401).json({ success: false, message: 'Invalid Username or Password.' });
     }
 
     const isMatch = await bcrypt.compare(password, cred.passwordHash);
     if (!isMatch) {
-      return res.status(401).json({ success: false, message: 'Invalid Setup Username or Setup Password.' });
+      return res.status(401).json({ success: false, message: 'Invalid Username or Password.' });
     }
 
     const setupToken = jwt.sign(
@@ -318,9 +318,10 @@ router.post('/seed-dummy-data', requireSuperAdminOrSetupToken, async (req, res) 
 });
 
 /**
- * POST /api/system/reset-database (Protected by requireSuperAdminOrSetupToken)
+ * POST /api/system/reset-database
+ * Protected by a fresh username/password check against SystemSetupCredential.
  */
-router.post('/reset-database', requireSuperAdminOrSetupToken, async (req, res) => {
+router.post('/reset-database', async (req, res) => {
   try {
     const { username, password } = req.body || {};
     const cleanUser = String(username || '').trim();
@@ -342,21 +343,26 @@ router.post('/reset-database', requireSuperAdminOrSetupToken, async (req, res) =
       });
     }
 
-    const tablesRes = await prisma.$queryRawUnsafe(
-      `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME != '_prisma_migrations'`
-    );
-    const tableNames = tablesRes
-      .map((row) => row.TABLE_NAME || row.table_name || Object.values(row)[0])
-      .filter((t) => t && t !== '_prisma_migrations');
+    const tableNames = await prisma.$transaction(async (tx) => {
+      const tablesRes = await tx.$queryRawUnsafe(
+        `SELECT TABLE_NAME FROM INFORMATION_SCHEMA.TABLES WHERE TABLE_SCHEMA = DATABASE() AND TABLE_TYPE = 'BASE TABLE' AND TABLE_NAME != '_prisma_migrations'`
+      );
+      const names = tablesRes
+        .map((row) => row.TABLE_NAME || row.table_name || Object.values(row)[0])
+        .filter((t) => t && t !== '_prisma_migrations');
 
-    await prisma.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 0');
-    try {
-      for (const tableName of tableNames) {
-        await prisma.$executeRawUnsafe(`DELETE FROM \`${tableName}\``);
+      await tx.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 0');
+      try {
+        for (const tableName of names) {
+          const escapedTableName = String(tableName).replace(/`/g, '``');
+          await tx.$executeRawUnsafe(`DELETE FROM \`${escapedTableName}\``);
+        }
+      } finally {
+        await tx.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 1');
       }
-    } finally {
-      await prisma.$executeRawUnsafe('SET FOREIGN_KEY_CHECKS = 1');
-    }
+
+      return names;
+    }, { timeout: 120000 });
 
     if (Array.isArray(superAdminRoutes.auditEventBuffer)) {
       superAdminRoutes.auditEventBuffer.length = 0;

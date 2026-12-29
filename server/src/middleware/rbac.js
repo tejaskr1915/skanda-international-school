@@ -40,7 +40,10 @@ function normalizeRoleSet(allowedRoles) {
     const clean = String(r || '').trim().toUpperCase();
     if (!clean) continue;
     expanded.add(clean);
-    if (clean === 'ADMIN') expanded.add('BRANCH_ADMIN');
+    if (clean === 'ADMIN') {
+      expanded.add('BRANCH_ADMIN');
+      expanded.add('PRINCIPAL');
+    }
     if (clean === 'BRANCH_ADMIN') expanded.add('ADMIN');
   }
   return expanded;
@@ -66,7 +69,7 @@ function requireModulePermission(moduleName, action = 'read') {
     if (!user) return res.status(401).json({ success: false, message: 'Unauthorized.' });
 
     const userRole = String(user.role || '').trim().toUpperCase();
-    if (userRole === 'SUPER_ADMIN' || userRole === 'ADMIN' || userRole === 'BRANCH_ADMIN') {
+    if (userRole === 'SUPER_ADMIN' || userRole === 'ADMIN' || userRole === 'BRANCH_ADMIN' || userRole === 'PRINCIPAL') {
       return next();
     }
 

@@ -35,6 +35,9 @@ import { PortalChrome, SidebarItem } from '../components/PortalChrome';
 import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { BranchAdminModules } from '../components/BranchAdminModules';
 import { DateInput } from '../components/DateInput';
+import { FloatingSelect } from '../components/FloatingSelect';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
+import { sortGradeNames } from '../constants/branchRules';
 
 type AdminTab =
   | 'kpis'
@@ -190,7 +193,9 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
   const [schAmount, setSchAmount] = useState('10000');
   const [paymentTarget, setPaymentTarget] = useState<any>(null);
   const [payAmount, setPayAmount] = useState('15000');
-  const [payMode, setPayMode] = useState<'Cash' | 'UPI' | 'Cheque'>('UPI');
+  const [payMode, setPayMode] = useState<'Cash' | 'UTR' | 'Online'>('Cash');
+  const [payFeeTerm, setPayFeeTerm] = useState<string>('Term 1');
+  const [feeTermFilter, setFeeTermFilter] = useState<string>('ALL');
   const [payRef, setPayRef] = useState('');
 
   const handleConfirmAdminDelete = async () => {
@@ -448,6 +453,8 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
   const [recentApplications, setRecentApplications] = useState<any[]>([]);
   const [applications, setApplications] = useState<any[]>([]);
   const [admSearch, setAdmSearch] = useState('');
+  const debouncedAdmSearch = useDebouncedValue(admSearch, 300);
+  const [quickAddTarget, setQuickAddTarget] = useState<'student' | 'teacher' | null>(null);
   const [admStatusFilter, setAdmStatusFilter] = useState('ALL');
   const [admDetailTarget, setAdmDetailTarget] = useState<any>(null);
   const loadedTabsRef = useRef<Record<string, boolean>>({});
@@ -665,6 +672,9 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
   };
 
   const roleAllowedTabs: Record<string, AdminTab[]> = {
+    PRINCIPAL: ['kpis', 'admissions', 'students', 'teachers', 'academic', 'timetable', 'attendance', 'exams', 'notices', 'leaves', 'ptm', 'reports'],
+    RECEPTIONIST: ['kpis', 'admissions', 'students', 'notices', 'gate', 'ptm'],
+    CLEANING_STAFF: ['kpis', 'notices', 'leaves'],
     LIBRARIAN: ['library'],
     TRANSPORT_MANAGER: ['transport'],
     DRIVER: ['transport'],
@@ -683,7 +693,11 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
 
   return (
     <PortalChrome
-      portalTitle={branchInfo?.name || 'Branch Admin Portal'}
+      portalTitle={
+        portalUser?.role === 'PRINCIPAL'
+          ? `${branchInfo?.name || 'School'} • Principal Portal`
+          : branchInfo?.name || 'Branch Admin Portal'
+      }
       sidebarItems={visibleSidebar}
       activeTab={activeTab}
       onSelectTab={(id) => {
@@ -707,9 +721,6 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
               </TouchableOpacity>
             </>
           )}
-          <TouchableOpacity style={[styles.logoutBtn, { borderColor: '#BFDBFE' }]} onPress={() => navigateTo('/kiosk/gate')}>
-            <Text style={[styles.logoutText, { color: '#1D4ED8' }]}>Gate Kiosk ↗</Text>
-          </TouchableOpacity>
         </View>
       }
     >
@@ -774,17 +785,14 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                 <View style={styles.card}>
                   <Text style={styles.cardTitle}>⚡ Quick Branch Actions</Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                    <AnimatedButton style={styles.convertBtn} onPress={() => { setActiveTab('students'); navigateTo('/admin/students'); }}>
+                    <AnimatedButton style={styles.convertBtn} onPress={() => { setQuickAddTarget('student'); setActiveTab('students'); navigateTo('/admin/students'); }}>
                       <Text style={styles.convertBtnText}>+ Add Student</Text>
                     </AnimatedButton>
-                    <AnimatedButton style={styles.convertBtn} onPress={() => { setActiveTab('teachers'); navigateTo('/admin/teachers'); }}>
+                    <AnimatedButton style={styles.convertBtn} onPress={() => { setQuickAddTarget('teacher'); setActiveTab('teachers'); navigateTo('/admin/teachers'); }}>
                       <Text style={styles.convertBtnText}>+ Add Teacher</Text>
                     </AnimatedButton>
                     <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => { setActiveTab('notices'); navigateTo('/admin/notices'); }}>
                       <Text style={styles.smallOutlineText}>📢 Create Notice</Text>
-                    </TouchableOpacity>
-                    <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => { setActiveTab('fees'); navigateTo('/admin/fees'); }}>
-                      <Text style={styles.smallOutlineText}>💳 Collect Fee</Text>
                     </TouchableOpacity>
                   </View>
                 </View>
@@ -807,7 +815,7 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
             )}
 
             {activeTab === 'admissions' && (() => {
-              const q = admSearch.trim().toLowerCase();
+              const q = debouncedAdmSearch.trim().toLowerCase();
               const filteredApps = applications.filter((app) => {
                 if (admStatusFilter !== 'ALL' && app.status !== admStatusFilter) return false;
                 if (!q) return true;
@@ -1138,7 +1146,12 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
 
                       {attLevel === 3 && (
                         <View>
-                          {classRows.map((rec, idx) => (
+                          {[...classRows]
+                            .sort((a, b) => {
+                              const order: Record<string, number> = { ABSENT: 0, LATE: 1, UNMARKED: 2, PRESENT: 3 };
+                              return (order[a.status] ?? 2) - (order[b.status] ?? 2);
+                            })
+                            .map((rec, idx) => (
                             <View key={rec.id || `${rec.studentId}-${idx}`} style={styles.rowCard}>
                               <View style={{ flex: 1 }}>
                                 <Text style={styles.rowTitle}>{rec.studentName} ({rec.rollNumber}) • {rec.classOrCourse}-{rec.section}</Text>
@@ -1319,15 +1332,27 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
 
             {activeTab === 'fees' && (
               <View style={styles.card}>
-                <Text style={styles.cardTitle}>💳 Fee Invoices, Scholarships & Priority Allocation (Fines ➜ Tuition ➜ Transport)</Text>
+                <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
+                  <Text style={styles.cardTitle}>💳 Fee Payment Terms &amp; Collections</Text>
+                  <View style={{ minWidth: 190 }}>
+                    <FloatingSelect
+                      label="Filter Payment Term"
+                      value={feeTermFilter}
+                      options={['ALL', 'Term 1', 'Term 2', 'Term 3', 'Annual']}
+                      onSelect={setFeeTermFilter}
+                    />
+                  </View>
+                </View>
                 {invoices.length === 0 ? (
                   <Text style={styles.rowMeta}>No fee invoices generated for this branch yet.</Text>
                 ) : (
-                  invoices.map((inv) => (
+                  invoices
+                    .filter((inv) => feeTermFilter === 'ALL' || (inv.paymentTerm || 'Term 1') === feeTermFilter)
+                    .map((inv) => (
                     <View key={inv.id} style={styles.rowCard}>
                       <View style={{ flex: 1 }}>
                         <Text style={styles.rowTitle}>
-                          {inv.invoiceNo} — {inv.studentName} ({inv.rollNumber})
+                          {inv.invoiceNo} — {inv.studentName} ({inv.rollNumber}) • {inv.paymentTerm || 'Term 1'}
                         </Text>
                         <Text style={styles.rowMeta}>
                           Fines: ₹{inv.finesDue} | Tuition: ₹{inv.tuitionDue} | Transport: ₹{inv.transportDue} | Paid: ₹{inv.totalPaid} ({inv.status})
@@ -1421,25 +1446,29 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                     />
                   </View>
 
-                  <Text style={[styles.fieldLabel, { marginTop: 10 }]}>Target Audience</Text>
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, alignItems: 'flex-end' }}>
-                    {['All', 'Students & Parents', 'Teachers'].map((aud) => (
-                      <TouchableOpacity
-                        key={aud}
-                        style={[styles.smallOutlineBtn, noticeAudience === aud && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]}
-                        onPress={() => setNoticeAudience(aud)}
-                      >
-                        <Text style={[styles.smallOutlineText, noticeAudience === aud && { color: '#FFFFFF' }]}>{aud}</Text>
-                      </TouchableOpacity>
-                    ))}
-                    <View style={{ width: 170 }}>
-                      <Text style={styles.fieldLabel}>Target Class / Grade</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="e.g. ALL or Grade 10"
-                        placeholderTextColor="#94A3B8"
-                        value={noticeClass}
-                        onChangeText={setNoticeClass}
+                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 10 }}>
+                    <View style={{ flex: 1, minWidth: 200 }}>
+                      <FloatingSelect
+                        label="Target Audience"
+                        value={noticeAudience}
+                        options={['All', 'Teachers', 'Students', 'Parents', 'Students & Parents']}
+                        onSelect={setNoticeAudience}
+                      />
+                    </View>
+                    <View style={{ flex: 1, minWidth: 200 }}>
+                      <FloatingSelect
+                        label="Target Class / Grade"
+                        value={noticeClass || 'ALL'}
+                        options={[
+                          'ALL',
+                          ...sortGradeNames([
+                            'Nursery', 'LKG', 'UKG',
+                            'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5',
+                            'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10',
+                            '1st PU', '2nd PU', 'B.Tech', 'B.E.', 'BCA', 'BBA', 'B.Com', 'B.Sc'
+                          ])
+                        ]}
+                        onSelect={setNoticeClass}
                       />
                     </View>
                   </View>
@@ -1573,6 +1602,11 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
             {['students', 'teachers', 'academic', 'timetable', 'gate', 'reports', 'users', 'settings'].includes(activeTab) && (
               <BranchAdminModules
                 tab={activeTab as any}
+                autoOpenAdd={
+                  (activeTab === 'students' && quickAddTarget === 'student') ||
+                  (activeTab === 'teachers' && quickAddTarget === 'teacher')
+                }
+                onConsumeAutoOpenAdd={() => setQuickAddTarget(null)}
                 onNotify={setNotice}
                 onReload={() => loadTabData(activeTab, true)}
                 onNavigate={navigateTo}
@@ -2252,12 +2286,20 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
           <View style={{ width: '100%', maxWidth: 440, backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
             <Text style={styles.cardTitle}>💳 Record Fee Payment — {paymentTarget?.invoiceNo}</Text>
             <View style={{ marginBottom: 10 }}>
+              <FloatingSelect
+                label="Fee / Payment Term *"
+                value={payFeeTerm}
+                options={['Term 1', 'Term 2', 'Term 3', 'Annual Fee', 'Tuition Fee', 'Admission Fee', 'Transport Fee', 'Fines', 'Full Balance']}
+                onSelect={setPayFeeTerm}
+              />
+            </View>
+            <View style={{ marginBottom: 10 }}>
               <Text style={styles.fieldLabel}>Payment Amount (₹) <Text style={{ color: '#DC2626' }}>*</Text></Text>
               <TextInput style={styles.input} value={payAmount} onChangeText={setPayAmount} placeholder="e.g. 15000" placeholderTextColor="#94A3B8" keyboardType="numeric" />
             </View>
             <Text style={styles.fieldLabel}>Payment Mode</Text>
             <View style={{ flexDirection: 'row', gap: 8, marginBottom: 10 }}>
-              {(['Cash', 'UPI', 'Cheque'] as const).map((m) => (
+              {(['Cash', 'UTR', 'Online'] as const).map((m) => (
                 <TouchableOpacity
                   key={m}
                   style={[styles.smallOutlineBtn, payMode === m && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]}
@@ -2267,10 +2309,12 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                 </TouchableOpacity>
               ))}
             </View>
-            <View>
-              <Text style={styles.fieldLabel}>Reference / UTR / Cheque No.</Text>
-              <TextInput style={styles.input} value={payRef} onChangeText={setPayRef} placeholder="e.g. UTR1234567890" placeholderTextColor="#94A3B8" />
-            </View>
+            {payMode !== 'Cash' && (
+              <View>
+                <Text style={styles.fieldLabel}>{payMode === 'UTR' ? 'UTR Reference Number' : 'Online Transaction ID'}</Text>
+                <TextInput style={styles.input} value={payRef} onChangeText={setPayRef} placeholder={payMode === 'UTR' ? 'e.g. UTR1234567890' : 'e.g. TXN987654321'} placeholderTextColor="#94A3B8" />
+              </View>
+            )}
             <View style={{ flexDirection: 'row', gap: 10, marginTop: 16 }}>
               <AnimatedButton
                 style={styles.convertBtn}
@@ -2287,7 +2331,7 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                     );
                     invalidateTabs('kpis');
                     setNotice(
-                      `✅ Paid ₹${amt} via ${payMode} (Allocated -> Fines: ₹${res.transaction.allocatedToFines}, Tuition: ₹${res.transaction.allocatedToTuition}, Transport: ₹${res.transaction.allocatedToTransport})`
+                      `✅ Paid ₹${amt} (${payFeeTerm}) via ${payMode} (Allocated -> Fines: ₹${res.transaction.allocatedToFines}, Tuition: ₹${res.transaction.allocatedToTuition}, Transport: ₹${res.transaction.allocatedToTransport})`
                     );
                     setPaymentTarget(null);
                   } catch (e: any) {

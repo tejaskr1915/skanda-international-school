@@ -991,14 +991,14 @@ router.put('/branches/:id', async (req, res) => {
               message: `Cannot reduce intake for ${gradeName} to ${intakeNum} because ${enrolledCount} students are already enrolled.`
             });
           }
-          const tuition = Number(gc.tuitionFee);
-          const admission = Number(gc.admissionFee);
+          const tuition = gc.tuitionFee === '' || gc.tuitionFee === undefined || gc.tuitionFee === null ? 0 : Number(gc.tuitionFee);
+          const admission = gc.admissionFee === '' || gc.admissionFee === undefined || gc.admissionFee === null ? 0 : Number(gc.admissionFee);
           const transport = gc.transportFee === '' || gc.transportFee === undefined || gc.transportFee === null ? 0 : Number(gc.transportFee);
           const library = gc.libraryFee === '' || gc.libraryFee === undefined || gc.libraryFee === null ? 0 : Number(gc.libraryFee);
-          if (gc.tuitionFee === '' || gc.tuitionFee === undefined || Number.isNaN(tuition) || tuition <= 0) {
-            return res.status(400).json({ success: false, message: `Tuition Fee (₹) for ${gradeName} must be greater than 0.` });
+          if (Number.isNaN(tuition) || tuition < 0) {
+            return res.status(400).json({ success: false, message: `Tuition Fee (₹) for ${gradeName} must be 0 or greater.` });
           }
-          if (gc.admissionFee === '' || gc.admissionFee === undefined || Number.isNaN(admission) || admission < 0) {
+          if (Number.isNaN(admission) || admission < 0) {
             return res.status(400).json({ success: false, message: `Admission Fee (₹) for ${gradeName} must be 0 or greater.` });
           }
           if (Number.isNaN(transport) || transport < 0 || Number.isNaN(library) || library < 0) {
@@ -1417,6 +1417,7 @@ function normalizePermissionsPayload(raw) {
 
 const VALID_STAFF_ROLES = [
   'ADMIN',
+  'PRINCIPAL',
   'ACCOUNTANT',
   'ADMISSION_OFFICER',
   'EXAM_CONTROLLER',
@@ -1428,6 +1429,8 @@ const VALID_STAFF_ROLES = [
   'ACTIVITY_COORDINATOR',
   'SECURITY_GUARD',
   'PLACEMENT_OFFICER',
+  'RECEPTIONIST',
+  'CLEANING_STAFF',
   'TEACHER'
 ];
 
@@ -1447,7 +1450,7 @@ const handleListSuperAdminUsers = async (req, res) => {
         select: { id: true }
       });
       if (!br) {
-        return res.json({ success: true, users: [] });
+        return res.status(200).json({ success: true, users: [], data: [] });
       }
       effectiveBranchId = br.id;
     }
@@ -1461,15 +1464,26 @@ const handleListSuperAdminUsers = async (req, res) => {
       orderBy: { createdAt: 'desc' }
     });
 
-    return res.json({
+    const mappedUsers = users.map(({ passwordHash, resetOtp, resetOtpExpiresAt, permissions, branch, ...rest }) => ({
+      ...rest,
+      branchId: rest.branchId ?? null,
+      branch: branch
+        ? {
+            id: branch.id ?? null,
+            name: branch.name ?? 'All Branches',
+            code: branch.code ?? null,
+            city: branch.city ?? null
+          }
+        : null,
+      permissions: normalizePermissionsPayload(permissions)
+    }));
+
+    return res.status(200).json({
       success: true,
-      users: users.map(({ passwordHash, resetOtp, resetOtpExpiresAt, permissions, ...rest }) => ({
-        ...rest,
-        permissions: normalizePermissionsPayload(permissions)
-      }))
+      users: mappedUsers
     });
   } catch (error) {
-    console.error('[GET /super-admin/users] error:', error);
+    console.error('[GET /api/super-admin/users] failed:', error);
     return res.status(500).json({ success: false, message: 'Failed to load staff users.' });
   }
 };
@@ -1487,6 +1501,7 @@ router.post('/users', async (req, res) => {
     const allowedStaffRoles = [
       'SUPER_ADMIN',
       'ADMIN',
+      'PRINCIPAL',
       'ACCOUNTANT',
       'ADMISSION_OFFICER',
       'EXAM_CONTROLLER',
@@ -1498,6 +1513,8 @@ router.post('/users', async (req, res) => {
       'DRIVER',
       'PLACEMENT_OFFICER',
       'ACTIVITY_COORDINATOR',
+      'RECEPTIONIST',
+      'CLEANING_STAFF',
       'TEACHER'
     ];
     if (!fullName || !email || !role || !allowedStaffRoles.includes(role)) {
@@ -1535,23 +1552,31 @@ router.post('/users', async (req, res) => {
         return res.status(400).json({ success: false, message: 'Password (min 8 characters) is required for teachers.' });
       }
       const p = permissions || {};
-      if (!p.qualification || !String(p.qualification).trim()) {
-        return res.status(400).json({ success: false, message: 'Qualification is required for teachers.' });
-      }
-      if (!p.joiningDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(p.joiningDate).trim())) {
-        return res.status(400).json({ success: false, message: 'Valid Joining Date (YYYY-MM-DD) is required for teachers.' });
-      }
-      if (!p.salary || Number(p.salary) <= 0) {
-        return res.status(400).json({ success: false, message: 'Monthly Salary (> 0) is required for teachers.' });
-      }
-      if (!Array.isArray(p.subjects) || p.subjects.length === 0) {
-        return res.status(400).json({ success: false, message: 'At least 1 subject taught is required.' });
-      }
-      if (p.isClassTeacher && (!p.assignedClass || !String(p.assignedClass).trim() || !p.assignedSection || !String(p.assignedSection).trim())) {
-        return res.status(400).json({
-          success: false,
-          message: 'Assigned Class / Grade and Assigned Section are mandatory when Designate as Class Teacher is enabled.'
-        });
+      const hasTeacherProfileFields =
+        p.qualification !== undefined ||
+        p.joiningDate !== undefined ||
+        p.salary !== undefined ||
+        p.subjects !== undefined ||
+        p.isClassTeacher !== undefined;
+      if (hasTeacherProfileFields) {
+        if (!p.qualification || !String(p.qualification).trim()) {
+          return res.status(400).json({ success: false, message: 'Qualification is required for teachers.' });
+        }
+        if (!p.joiningDate || !/^\d{4}-\d{2}-\d{2}$/.test(String(p.joiningDate).trim())) {
+          return res.status(400).json({ success: false, message: 'Valid Joining Date (YYYY-MM-DD) is required for teachers.' });
+        }
+        if (!p.salary || Number(p.salary) <= 0) {
+          return res.status(400).json({ success: false, message: 'Monthly Salary (> 0) is required for teachers.' });
+        }
+        if (!Array.isArray(p.subjects) || p.subjects.length === 0) {
+          return res.status(400).json({ success: false, message: 'At least 1 subject taught is required.' });
+        }
+        if (p.isClassTeacher && (!p.assignedClass || !String(p.assignedClass).trim() || !p.assignedSection || !String(p.assignedSection).trim())) {
+          return res.status(400).json({
+            success: false,
+            message: 'Assigned Class / Grade and Assigned Section are mandatory when Designate as Class Teacher is enabled.'
+          });
+        }
       }
     }
 

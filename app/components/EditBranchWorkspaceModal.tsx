@@ -597,8 +597,8 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
     }
     const secs = defSections.split(',').map((s) => s.trim()).filter(Boolean);
     const intakeNum = Number(defIntake);
-    const tFee = defTuition.trim() === '' ? NaN : Number(defTuition);
-    const aFee = defAdmission.trim() === '' ? NaN : Number(defAdmission);
+    const tFee = defTuition.trim() === '' ? 0 : Number(defTuition);
+    const aFee = defAdmission.trim() === '' ? 0 : Number(defAdmission);
     const trFee = defTransport.trim() === '' ? 0 : Number(defTransport);
     const lFee = defLibrary.trim() === '' ? 0 : Number(defLibrary);
     if (secs.length === 0) {
@@ -613,8 +613,8 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
       setErrorMsg('Bulk Defaults: Medium of instruction is required.');
       return;
     }
-    if (Number.isNaN(tFee) || tFee <= 0) {
-      setErrorMsg('Bulk Defaults: Tuition Fee (₹) is required and must be greater than 0.');
+    if (Number.isNaN(tFee) || tFee < 0) {
+      setErrorMsg('Bulk Defaults: Tuition Fee (₹) must be 0 or greater (optional).');
       return;
     }
     if (Number.isNaN(aFee) || aFee < 0 || Number.isNaN(trFee) || trFee < 0 || Number.isNaN(lFee) || lFee < 0) {
@@ -1580,7 +1580,7 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
                         <Text style={[styles.th, { width: 100 }]}>Sections *</Text>
                         <Text style={[styles.th, { width: 80 }]}>Max Intake *</Text>
                         <Text style={[styles.th, { width: 95 }]}>Medium *</Text>
-                        <Text style={[styles.th, { width: 95 }]}>Tuition Fee (₹) *</Text>
+                        <Text style={[styles.th, { width: 95 }]}>Tuition Fee (₹)</Text>
                         <Text style={[styles.th, { width: 95 }]}>Admission Fee (₹) *</Text>
                         <Text style={[styles.th, { width: 95 }]}>Transport Fee (₹)</Text>
                         <Text style={[styles.th, { width: 95 }]}>Library Fee (₹)</Text>

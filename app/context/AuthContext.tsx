@@ -222,6 +222,7 @@ export const useAuth = () => {
         [
           'ADMIN',
           'BRANCH_ADMIN',
+          'PRINCIPAL',
           'ACCOUNTANT',
           'ADMISSION_OFFICER',
           'EXAM_CONTROLLER',
@@ -231,7 +232,9 @@ export const useAuth = () => {
           'HOSTEL_WARDEN',
           'LAB_ASSISTANT',
           'ACTIVITY_COORDINATOR',
-          'PLACEMENT_OFFICER'
+          'PLACEMENT_OFFICER',
+          'RECEPTIONIST',
+          'CLEANING_STAFF'
         ].includes(normalizedRole)
       ) {
         navigateTo('/branch-admin');

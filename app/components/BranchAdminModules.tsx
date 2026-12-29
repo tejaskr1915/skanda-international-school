@@ -21,9 +21,12 @@ import { usePageSearch } from '../context/PageSearchContext';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { setAcademicSetup, setStudentsList, setTeachersList, setTimetableSlots } from '../store/slices/branchAdminSlice';
 import { sortGradeNames, sortGradeRows } from '../constants/branchRules';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
 interface BranchAdminModulesProps {
   tab: 'students' | 'teachers' | 'academic' | 'timetable' | 'gate' | 'reports' | 'users' | 'settings';
+  autoOpenAdd?: boolean;
+  onConsumeAutoOpenAdd?: () => void;
   branchInfo?: any;
   applications?: any[];
   kpis?: any;
@@ -53,28 +56,34 @@ const PERIODS = [
   { no: 6, label: 'P6 (2:05)' }
 ];
 const ALL_STAFF_ROLES = [
-  'ADMIN', 'ACCOUNTANT', 'ADMISSION_OFFICER', 'EXAM_CONTROLLER', 'LIBRARIAN',
-  'TRANSPORT_MANAGER', 'HOSTEL_WARDEN', 'LAB_ASSISTANT', 'SECURITY_GUARD', 'DRIVER', 'PLACEMENT_OFFICER'
+  'ADMIN', 'PRINCIPAL', 'TEACHER', 'ACCOUNTANT', 'ADMISSION_OFFICER', 'EXAM_CONTROLLER', 'LIBRARIAN',
+  'TRANSPORT_MANAGER', 'HOSTEL_WARDEN', 'LAB_ASSISTANT', 'RECEPTIONIST', 'CLEANING_STAFF', 'SECURITY_GUARD', 'DRIVER', 'PLACEMENT_OFFICER'
 ] as const;
 const ROLE_DEFAULT_MODULES: Record<string, string[]> = {
   ADMIN: ['admissions', 'students', 'fees', 'exams', 'attendance', 'library', 'transport', 'hostel'],
+  PRINCIPAL: ['admissions', 'students', 'exams', 'attendance', 'academic', 'reports'],
+  TEACHER: ['attendance', 'exams', 'academic'],
   ACCOUNTANT: ['fees', 'reports'],
   ADMISSION_OFFICER: ['admissions', 'students'],
   EXAM_CONTROLLER: ['exams', 'reports'],
   LIBRARIAN: ['library'],
   TRANSPORT_MANAGER: ['transport'],
-  HOSTEL_WARDEN: ['hostel', 'gate'],
+  HOSTEL_WARDEN: ['hostel'],
   LAB_ASSISTANT: ['academic'],
-  SECURITY_GUARD: ['gate'],
+  RECEPTIONIST: ['admissions', 'students'],
+  CLEANING_STAFF: [],
+  SECURITY_GUARD: [],
   DRIVER: ['transport'],
   PLACEMENT_OFFICER: ['placement']
 };
 const MODULE_PERMISSION_OPTIONS = [
-  'admissions', 'students', 'fees', 'exams', 'attendance', 'library', 'transport', 'hostel', 'gate', 'academic', 'placement', 'reports'
+  'admissions', 'students', 'fees', 'exams', 'attendance', 'library', 'transport', 'hostel', 'academic', 'placement', 'reports'
 ];
 
 export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   tab,
+  autoOpenAdd,
+  onConsumeAutoOpenAdd,
   branchInfo: propBranchInfo,
   applications: propApplications,
   kpis: propKpis,
@@ -91,6 +100,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   const kpis = propKpis ?? storeKpis;
 
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 300);
   const [classFilter, setClassFilter] = useState('ALL');
   const [staffList, setStaffList] = useState<any[]>([]);
   const [dbStudents, setDbStudents] = useState<any[]>([]);
@@ -199,7 +209,22 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   const [stRole, setStRole] = useState(tab === 'teachers' ? 'TEACHER' : 'ADMISSION_OFFICER');
   const [stPerms, setStPerms] = useState<string[]>(['admissions', 'students']);
 
+  useEffect(() => {
+    if (!autoOpenAdd) return;
+    if (tab === 'students') {
+      setAddStudentOpen(true);
+      onConsumeAutoOpenAdd?.();
+    } else if (tab === 'teachers') {
+      setAddStaffOpen(true);
+      onConsumeAutoOpenAdd?.();
+    }
+  }, [autoOpenAdd, tab]);
+
   // Academic Setup state
+  const [isEditingAcademic, setIsEditingAcademic] = useState(false);
+  const [mapClassInput, setMapClassInput] = useState('');
+  const [mapSubjectInput, setMapSubjectInput] = useState('');
+  const [mapCompulsory, setMapCompulsory] = useState(true);
   const [acSession, setAcSession] = useState('2026-2027');
   const [acGradingScale, setAcGradingScale] = useState('CBSE_CGPA');
   const [acPassingPct, setAcPassingPct] = useState('35');
@@ -396,13 +421,14 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   };
 
   if (tab === 'students') {
+    const q = debouncedSearch.trim().toLowerCase();
     const filtered = enrolledStudents.filter((st) => {
       const name = String(st.studentDetails?.fullName || st.applicantUser?.fullName || '').toLowerCase();
-      const matchSearch = !search.trim() || name.includes(search.toLowerCase()) || String(st.applicationNo).toLowerCase().includes(search.toLowerCase());
+      const matchSearch = !q || name.includes(q) || String(st.applicationNo).toLowerCase().includes(q);
       const matchClass = classFilter === 'ALL' || st.classOrCourse === classFilter;
       return matchSearch && matchClass;
     });
-    const classes = Array.from(new Set(enrolledStudents.map((s) => s.classOrCourse).filter(Boolean)));
+    const classes = sortGradeNames(Array.from(new Set(enrolledStudents.map((s) => s.classOrCourse).filter(Boolean))));
 
     return (
       <View style={s.card}>
@@ -1467,10 +1493,22 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
     const academicYears = branchCfg?.academicYears || [];
     return (
       <View style={s.card}>
-        <Text style={s.title}>📚 Branch Academic Setup</Text>
-        <Text style={s.sub}>
-          Active Session: {branchCfg?.branch?.activeAcademicYear || acSession} • Mode: {branchCfg?.branch?.institutionMode || 'SCHOOL'}
-        </Text>
+        <View style={s.headerRow}>
+          <View style={{ flex: 1 }}>
+            <Text style={s.title}>📚 Branch Academic Setup</Text>
+            <Text style={s.sub}>
+              Active Session: {branchCfg?.branch?.activeAcademicYear || acSession} • Mode: {branchCfg?.branch?.institutionMode || 'SCHOOL'}
+            </Text>
+          </View>
+          <TouchableOpacity
+            style={isEditingAcademic ? s.primaryBtn : s.outlineBtn}
+            onPress={() => setIsEditingAcademic((v) => !v)}
+          >
+            <Text style={isEditingAcademic ? s.primaryBtnText : s.outlineBtnText}>
+              {isEditingAcademic ? '✓ Done Editing' : '✏️ Edit Academic Setup'}
+            </Text>
+          </TouchableOpacity>
+        </View>
 
         <View style={{ marginTop: 12, gap: 12 }}>
           {/* 1. Academic Sessions */}
@@ -1510,36 +1548,47 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           {/* 2. Boards / Curricula / Departments */}
           <View style={s.subCard}>
             <Text style={s.subTitle}>2. Enabled Boards / Curricula / Departments ({syllabi.length})</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-              {['CBSE', 'ICSE', 'State Board', 'PU Board', 'VTU', 'Autonomous'].map((b) => (
-                <TouchableOpacity
-                  key={b}
-                  style={s.chip}
-                  onPress={async () => {
-                    if (!branchId || syllabi.some((sy: any) => sy.name === b)) return;
-                    await api.addBranchSyllabus(branchId, { name: b });
-                    onNotify(`✅ Added ${b}`);
-                    api.getBranchConfig(branchId).then((r) => setBranchCfg(r?.config || null));
-                  }}
-                >
-                  <Text style={s.chipText}>+ {b}</Text>
-                </TouchableOpacity>
-              ))}
-            </View>
+            {isEditingAcademic && (
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+                {['CBSE', 'ICSE', 'State Board', 'PU Board', 'VTU', 'Autonomous'].map((b) => {
+                  const already = syllabi.some((sy: any) => sy.name === b);
+                  return (
+                    <TouchableOpacity
+                      key={b}
+                      style={[s.chip, already && s.chipActive]}
+                      onPress={async () => {
+                        if (!branchId || already) return;
+                        await api.addBranchSyllabus(branchId, { name: b });
+                        onNotify(`✅ Added ${b}`);
+                        api.getBranchConfig(branchId).then((r) => setBranchCfg(r?.config || null));
+                      }}
+                    >
+                      <Text style={[s.chipText, already && s.chipTextActive]}>{already ? `✓ ${b}` : `+ ${b}`}</Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
+            )}
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-              {syllabi.map((sy: any) => (
-                <View key={sy.id} style={[s.badge, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
-                  <Text style={s.badgeText}>{sy.name} ({sy.institutionType})</Text>
-                  <TouchableOpacity
-                    onPress={async () => {
-                      await api.deleteSyllabus(sy.id);
-                      if (branchId) api.getBranchConfig(branchId).then((r) => setBranchCfg(r?.config || null));
-                    }}
-                  >
-                    <Text style={{ color: '#DC2626', fontWeight: '800', fontSize: 11 }}>✕</Text>
-                  </TouchableOpacity>
-                </View>
-              ))}
+              {syllabi.length === 0 ? (
+                <Text style={s.rowMeta}>No boards or departments selected yet. Click Edit Academic Setup to add.</Text>
+              ) : (
+                syllabi.map((sy: any) => (
+                  <View key={sy.id} style={[s.badge, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                    <Text style={s.badgeText}>{sy.name} ({sy.institutionType})</Text>
+                    {isEditingAcademic && (
+                      <TouchableOpacity
+                        onPress={async () => {
+                          await api.deleteSyllabus(sy.id);
+                          if (branchId) api.getBranchConfig(branchId).then((r) => setBranchCfg(r?.config || null));
+                        }}
+                      >
+                        <Text style={{ color: '#DC2626', fontWeight: '800', fontSize: 11 }}>✕</Text>
+                      </TouchableOpacity>
+                    )}
+                  </View>
+                ))
+              )}
             </View>
           </View>
 
@@ -1564,12 +1613,88 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           {/* 4. Class-Subject Mapping */}
           <View style={s.subCard}>
             <Text style={s.subTitle}>4. Class-Subject Mapping ({subjects.length})</Text>
+            {isEditingAcademic && (
+              <View style={{ gap: 8, marginBottom: 10, padding: 10, backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0' }}>
+                <Text style={s.label}>Map Subject to Class / Grade</Text>
+                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+                  {classes.map((c: any) => (
+                    <TouchableOpacity
+                      key={c.id}
+                      style={[s.chip, (mapClassInput || classes[0]?.name) === c.name && s.chipActive]}
+                      onPress={() => setMapClassInput(c.name)}
+                    >
+                      <Text style={[s.chipText, (mapClassInput || classes[0]?.name) === c.name && s.chipTextActive]}>{c.name}</Text>
+                    </TouchableOpacity>
+                  ))}
+                </View>
+                <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
+                  <TextInput
+                    style={[s.input, { flex: 1, minWidth: 180, marginBottom: 0 }]}
+                    placeholder="Subject name (e.g. Mathematics)"
+                    placeholderTextColor="#94A3B8"
+                    value={mapSubjectInput}
+                    onChangeText={setMapSubjectInput}
+                  />
+                  <TouchableOpacity style={[s.chip, mapCompulsory && s.chipActive]} onPress={() => setMapCompulsory((v) => !v)}>
+                    <Text style={[s.chipText, mapCompulsory && s.chipTextActive]}>{mapCompulsory ? 'Compulsory' : 'Elective'}</Text>
+                  </TouchableOpacity>
+                  <TouchableOpacity
+                    style={s.primaryBtn}
+                    onPress={async () => {
+                      const targetCls = (mapClassInput || classes[0]?.name || '').trim();
+                      const subName = mapSubjectInput.trim();
+                      if (!branchId || !targetCls || !subName) {
+                        onNotify('⚠️ Select a class and enter a subject name.');
+                        return;
+                      }
+                      try {
+                        await api.addBranchSubject(branchId, {
+                          name: subName,
+                          gradeOrCourse: targetCls,
+                          isCompulsory: mapCompulsory,
+                          category: mapCompulsory ? 'Compulsory' : 'Elective'
+                        });
+                        setMapSubjectInput('');
+                        onNotify(`✅ Mapped ${subName} to ${targetCls}.`);
+                        api.getBranchConfig(branchId).then((r) => setBranchCfg(r?.config || null));
+                      } catch (e: any) {
+                        onNotify(`⚠️ ${e?.message || 'Failed to map subject.'}`);
+                      }
+                    }}
+                  >
+                    <Text style={s.primaryBtnText}>+ Map Subject</Text>
+                  </TouchableOpacity>
+                </View>
+              </View>
+            )}
             {subjects.length === 0 ? (
               <Text style={s.rowMeta}>No subjects mapped yet.</Text>
             ) : (
-              subjects.map((sb: any) => (
-                <Text key={sb.id} style={s.rowMeta}>• {sb.gradeOrCourse}: {sb.name} ({sb.category || (sb.isCompulsory ? 'Compulsory' : 'Elective')})</Text>
-              ))
+              sortGradeNames(Array.from(new Set(subjects.map((sb: any) => sb.gradeOrCourse || 'General')))).map((clsName: string) => {
+                const clsSubs = subjects.filter((sb: any) => (sb.gradeOrCourse || 'General') === clsName);
+                return (
+                  <View key={clsName} style={{ marginBottom: 6 }}>
+                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#1E293B' }}>{clsName}</Text>
+                    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginTop: 4 }}>
+                      {clsSubs.map((sb: any) => (
+                        <View key={sb.id} style={[s.badge, { flexDirection: 'row', alignItems: 'center', gap: 6 }]}>
+                          <Text style={s.badgeText}>{sb.name} ({sb.category || (sb.isCompulsory ? 'Compulsory' : 'Elective')})</Text>
+                          {isEditingAcademic && (
+                            <TouchableOpacity
+                              onPress={async () => {
+                                await api.deleteSubject(sb.id);
+                                if (branchId) api.getBranchConfig(branchId).then((r) => setBranchCfg(r?.config || null));
+                              }}
+                            >
+                              <Text style={{ color: '#DC2626', fontWeight: '800', fontSize: 11 }}>✕</Text>
+                            </TouchableOpacity>
+                          )}
+                        </View>
+                      ))}
+                    </View>
+                  </View>
+                );
+              })
             )}
           </View>
 
@@ -1577,8 +1702,13 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           <View style={s.subCard}>
             <Text style={s.subTitle}>5. Grading Scale & Passing Rules</Text>
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
-              {['A+ to F', 'CBSE_CGPA', 'GPA_10', 'PERCENTAGE'].map((gs) => (
-                <TouchableOpacity key={gs} style={[s.chip, acGradingScale === gs && s.chipActive]} onPress={() => setAcGradingScale(gs)}>
+              {(isEditingAcademic ? ['A+ to F', 'CBSE_CGPA', 'GPA_10', 'PERCENTAGE'] : [acGradingScale]).map((gs) => (
+                <TouchableOpacity
+                  key={gs}
+                  disabled={!isEditingAcademic}
+                  style={[s.chip, acGradingScale === gs && s.chipActive]}
+                  onPress={() => setAcGradingScale(gs)}
+                >
                   <Text style={[s.chipText, acGradingScale === gs && s.chipTextActive]}>{gs}</Text>
                 </TouchableOpacity>
               ))}

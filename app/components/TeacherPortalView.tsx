@@ -132,6 +132,10 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
   const [selectedClass, setSelectedClass] = useState<any | null>(null);
   const [classDetailTab, setClassDetailTab] = useState<'Students' | 'Attendance' | 'Homework' | 'Marks' | 'Material'>('Students');
   const [leaveTab, setLeaveTab] = useState<'student' | 'my'>('student');
+  const [myLeaveFrom, setMyLeaveFrom] = useState(new Date().toISOString().split('T')[0]);
+  const [myLeaveTo, setMyLeaveTo] = useState(new Date().toISOString().split('T')[0]);
+  const [myLeaveReason, setMyLeaveReason] = useState('');
+  const [submittingLeave, setSubmittingLeave] = useState(false);
 
   useEffect(() => {
     const items: any[] = [];
@@ -234,6 +238,14 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
     (st) => st.classOrCourse === attClass && (attSection === 'All' || (st.section || 'A') === attSection)
   );
 
+  const handleMarkAllAbsent = () => {
+    const next: Record<string, 'Present' | 'Absent' | 'Late' | 'Leave'> = {};
+    attStudents.forEach((st: any) => {
+      next[st.id] = 'Absent';
+    });
+    setAttRecords(next);
+  };
+
   const handleMarkAllPresent = () => {
     const next: Record<string, 'Present' | 'Absent' | 'Late' | 'Leave'> = {};
     attStudents.forEach((st: any) => {
@@ -250,7 +262,7 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
     const entries = attStudents.map((st: any) => ({
       studentId: st.id,
       date: attDate,
-      status: (attRecords[st.id] || 'Present').toUpperCase(),
+      status: (attRecords[st.id] || 'Absent').toUpperCase(),
       remarks: attRemarks[st.id] || ''
     }));
     if (offlineMode) {
@@ -464,6 +476,9 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
                     </TouchableOpacity>
                   ))}
                   <DateInput label="Attendance Date" value={attDate} onChangeText={setAttDate} containerStyle={{ width: 165 }} />
+                  <TouchableOpacity style={s.secondaryBtn} onPress={handleMarkAllAbsent}>
+                    <Text style={s.secondaryBtnText}>Mark All Absent</Text>
+                  </TouchableOpacity>
                   <TouchableOpacity style={s.secondaryBtn} onPress={handleMarkAllPresent}>
                     <Text style={s.secondaryBtnText}>✓ Mark All Present</Text>
                   </TouchableOpacity>
@@ -473,14 +488,14 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
                   <Text style={s.sub}>No students enrolled in {attClass} ({attSection}).</Text>
                 ) : (
                   attStudents.map((st: any) => {
-                    const cur = attRecords[st.id] || 'Present';
+                    const cur = attRecords[st.id] || 'Absent';
                     return (
                       <View key={st.id} style={s.listRow}>
                         <Text style={{ fontWeight: '700', color: colors.brandDark, minWidth: 160 }}>
                           {st.rollNumber || '01'} • {st.fullName}
                         </Text>
                         <View style={{ flexDirection: 'row', gap: 4 }}>
-                          {(['Present', 'Absent', 'Late'] as const).map((status) => (
+                          {(['Absent', 'Present', 'Late'] as const).map((status) => (
                             <TouchableOpacity
                               key={status}
                               style={[s.chip, cur === status && s.chipActive]}
@@ -1074,9 +1089,55 @@ export const TeacherPortalView: React.FC<{ initialTab?: string }> = ({ initialTa
                 ))
               )
             ) : (
-              <TouchableOpacity style={[s.primaryBtn, { alignSelf: 'flex-start' }]} onPress={() => setNotice('Teacher leave submitted to Principal.')}>
-                <Text style={s.primaryBtnText}>Apply My Leave</Text>
-              </TouchableOpacity>
+              <View style={{ gap: 12 }}>
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                  <DateInput label="From Date" required value={myLeaveFrom} onChangeText={setMyLeaveFrom} containerStyle={{ flex: 1, minWidth: 160 }} />
+                  <DateInput label="To Date" required value={myLeaveTo} onChangeText={setMyLeaveTo} containerStyle={{ flex: 1, minWidth: 160 }} />
+                </View>
+                <View>
+                  <Text style={s.label}>Reason for Leave *</Text>
+                  <TextInput
+                    style={[s.input, { minHeight: 72, textAlignVertical: 'top' }]}
+                    multiline
+                    value={myLeaveReason}
+                    onChangeText={setMyLeaveReason}
+                    placeholder="e.g. Personal / Medical leave"
+                    placeholderTextColor="#94A3B8"
+                  />
+                </View>
+                <TouchableOpacity
+                  style={[s.primaryBtn, { alignSelf: 'flex-start' }, submittingLeave && { opacity: 0.6 }]}
+                  disabled={submittingLeave}
+                  onPress={async () => {
+                    if (!myLeaveFrom.trim() || !myLeaveTo.trim() || !myLeaveReason.trim()) {
+                      setNotice('⚠️ From Date, To Date, and Reason are required.');
+                      return;
+                    }
+                    setSubmittingLeave(true);
+                    try {
+                      await api.submitLeaveRequest({
+                        fromDate: myLeaveFrom.trim(),
+                        toDate: myLeaveTo.trim(),
+                        reason: myLeaveReason.trim()
+                      });
+                      setMyLeaveReason('');
+                      setNotice('✅ Leave application submitted to Branch Admin & Principal for approval.');
+                      await refreshTeacherView();
+                    } catch (e: any) {
+                      setNotice(`⚠️ ${e?.message || 'Failed to submit leave request.'}`);
+                    } finally {
+                      setSubmittingLeave(false);
+                    }
+                  }}
+                >
+                  <Text style={s.primaryBtnText}>{submittingLeave ? 'Submitting...' : 'Submit Leave to Admin'}</Text>
+                </TouchableOpacity>
+                {(teacherData?.leaves || []).filter((l: any) => l.requesterType === 'TEACHER').map((l: any) => (
+                  <View key={l.id} style={s.listRow}>
+                    <Text style={s.rowText}>{l.fromDate} – {l.toDate} • {l.reason} ({l.status})</Text>
+                  </View>
+                ))}
+              </View>
             )}
           </View>
         );

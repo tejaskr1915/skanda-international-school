@@ -200,6 +200,7 @@ const superAdminSlice = createSlice({
       })
       .addCase(fetchStaffUsers.pending, (state) => {
         state.loadingFlags.staffUsers = true;
+        state.error = null;
       })
       .addCase(fetchStaffUsers.fulfilled, (state, action) => {
         state.loadingFlags.staffUsers = false;

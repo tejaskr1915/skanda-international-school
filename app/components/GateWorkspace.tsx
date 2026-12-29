@@ -11,6 +11,7 @@ import {
   View
 } from 'react-native';
 import { DateInput } from './DateInput';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import {
   checkoutGateVisitor,
   createGatePickup,
@@ -70,6 +71,7 @@ export const GateWorkspace: React.FC<GateWorkspaceProps> = ({
     pendingPickups: 0
   });
   const [searchText, setSearchText] = useState('');
+  const debouncedSearchText = useDebouncedValue(searchText, 300);
   const [statusFilter, setStatusFilter] = useState<'ALL' | 'CHECKED_IN' | 'CHECKED_OUT'>('ALL');
   const [dateFilter, setDateFilter] = useState('');
 
@@ -119,7 +121,7 @@ export const GateWorkspace: React.FC<GateWorkspaceProps> = ({
       const res = await getGateVisitors({
         status: statusFilter,
         date: dateFilter.trim() || undefined,
-        search: searchText.trim() || undefined
+        search: debouncedSearchText.trim() || undefined
       });
       const list = Array.isArray(res)
         ? res
@@ -413,12 +415,6 @@ export const GateWorkspace: React.FC<GateWorkspaceProps> = ({
           </View>
 
           <View style={styles.headerActions}>
-            <TouchableOpacity
-              style={[styles.outlineBtn, webNoOutline]}
-              onPress={() => onNavigate('/kiosk/gate')}
-            >
-              <Text style={styles.outlineBtnText}>Open Gate Kiosk ↗</Text>
-            </TouchableOpacity>
             <TouchableOpacity
               style={[styles.secondaryBtn, webNoOutline]}
               onPress={() => {

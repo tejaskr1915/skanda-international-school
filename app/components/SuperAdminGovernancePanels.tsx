@@ -28,6 +28,8 @@ export const GlobalSettingsPanel: React.FC<{
   );
   const [closedYear, setClosedYear] = useState('2025-2026');
   const [reopenReason, setReopenReason] = useState('');
+  const [isEditing, setIsEditing] = useState(false);
+  const [savedSnapshot, setSavedSnapshot] = useState<any>(null);
   const [saveBanner, setSaveBanner] = useState<{ ok: boolean; text: string } | null>(null);
 
   const [settings, setSettings] = useState<any>({
@@ -68,7 +70,7 @@ export const GlobalSettingsPanel: React.FC<{
     const scopeKey = `${activeBranchId || 'ALL'}:${JSON.stringify(storeSettings)}`;
     if (hydratedScopeRef.current === scopeKey) return;
     hydratedScopeRef.current = scopeKey;
-    setSettings({
+    const nextSettings = {
       ...storeSettings,
       maxFailedAttempts: String(storeSettings.maxFailedAttempts ?? 5),
       lockoutMinutes: String(storeSettings.lockoutMinutes ?? 15),
@@ -76,12 +78,15 @@ export const GlobalSettingsPanel: React.FC<{
       collegeAttendanceThresholdPct: String(storeSettings.collegeAttendanceThresholdPct ?? 75),
       teacherAttendanceEditHours: String(storeSettings.teacherAttendanceEditHours ?? 24),
       defaultLateFeePerDay: String(storeSettings.defaultLateFeePerDay ?? 50)
-    });
+    };
+    setSettings(nextSettings);
+    setSavedSnapshot(nextSettings);
   }, [storeSettings, activeBranchId]);
 
   useEffect(() => {
     hydratedScopeRef.current = null;
     setSaveBanner(null);
+    setIsEditing(false);
     void dispatch(fetchGlobalSettings(activeBranchId));
   }, [activeBranchId, dispatch]);
 
@@ -126,7 +131,9 @@ export const GlobalSettingsPanel: React.FC<{
         };
         hydratedScopeRef.current = `${activeBranchId || 'ALL'}:${JSON.stringify(res.settings)}`;
         setSettings(saved);
+        setSavedSnapshot(saved);
       }
+      setIsEditing(false);
       const msg = res?.message || 'Settings saved successfully.';
       setSaveBanner({ ok: true, text: msg });
       onNotify?.(`✅ ${msg}`);
@@ -175,11 +182,136 @@ export const GlobalSettingsPanel: React.FC<{
       >
         <Text style={{ fontSize: 13, fontWeight: '800', color: isBranchScoped ? '#1D4ED8' : '#0F172A' }}>
           {isBranchScoped && activeBranch
-            ? `🏫 Viewing Settings for: ${activeBranch.name} (${activeBranch.code})`
-            : '🌐 Viewing Global Settings (All Branches)'}
+            ? `Viewing Settings for: ${activeBranch.name} (${activeBranch.code})`
+            : 'Viewing Global Settings (All Branches)'}
         </Text>
-        {loadingSettings ? <Text style={{ fontSize: 11.5, color: '#64748B', fontWeight: '700' }}>Loading...</Text> : null}
+        <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8 }}>
+          {loadingSettings ? <Text style={{ fontSize: 11.5, color: '#64748B', fontWeight: '700' }}>Loading...</Text> : null}
+          {!isEditing ? (
+            <TouchableOpacity
+              style={s.secondaryBtn}
+              onPress={() => {
+                setSavedSnapshot(settings);
+                setSaveBanner(null);
+                setIsEditing(true);
+              }}
+            >
+              <Text style={s.secondaryBtnText}>Edit</Text>
+            </TouchableOpacity>
+          ) : null}
+        </View>
       </View>
+
+      {saveBanner && (
+        <View
+          style={{
+            backgroundColor: saveBanner.ok ? '#ECFDF5' : '#FEF2F2',
+            borderWidth: 1,
+            borderColor: saveBanner.ok ? '#86EFAC' : '#FECACA',
+            borderRadius: 8,
+            padding: 10
+          }}
+        >
+          <Text style={{ fontSize: 12.5, fontWeight: '700', color: saveBanner.ok ? '#15803D' : '#DC2626' }}>
+            {saveBanner.ok ? '✓ ' : '! '}
+            {saveBanner.text}
+          </Text>
+        </View>
+      )}
+
+      {!isEditing ? (
+        <View style={{ gap: 14 }}>
+          <View style={s.card}>
+            <Text style={s.cardTitle}>1. Academic Session &amp; Rollover Governance</Text>
+            <View style={s.row3}>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={s.label}>Active Academic Year</Text>
+                <Text style={s.readOnlyVal}>{settings.activeAcademicYear || '2026-2027'}</Text>
+              </View>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={s.label}>Session Start Month</Text>
+                <Text style={s.readOnlyVal}>{settings.sessionStartMonth || 'June 2026'}</Text>
+              </View>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={s.label}>Session End Month</Text>
+                <Text style={s.readOnlyVal}>{settings.sessionEndMonth || 'March 2027'}</Text>
+              </View>
+            </View>
+          </View>
+
+          <View style={s.card}>
+            <Text style={s.cardTitle}>2. Global Security &amp; Authentication Policy</Text>
+            <View style={s.row3}>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={s.label}>Max Failed Login Attempts</Text>
+                <Text style={s.readOnlyVal}>{settings.maxFailedAttempts || '5'}</Text>
+              </View>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={s.label}>Lockout Duration</Text>
+                <Text style={s.readOnlyVal}>{settings.lockoutMinutes || '15'} mins</Text>
+              </View>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={s.label}>Inactivity Timeout</Text>
+                <Text style={s.readOnlyVal}>{settings.inactivityTimeoutMinutes || '30'} mins</Text>
+              </View>
+            </View>
+            <Text style={s.sub}>
+              Force Password Reset on First Login: {settings.forcePasswordResetFirstLogin ? 'Enabled' : 'Disabled'}
+            </Text>
+          </View>
+
+          <View style={s.card}>
+            <Text style={s.cardTitle}>3. Cross-Branch Attendance, Grading &amp; Fee Defaults</Text>
+            <View style={s.row3}>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={s.label}>College Attendance Shortage %</Text>
+                <Text style={s.readOnlyVal}>{settings.collegeAttendanceThresholdPct || '75'}%</Text>
+              </View>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={s.label}>Teacher Edit Window</Text>
+                <Text style={s.readOnlyVal}>{settings.teacherAttendanceEditHours || '24'} hours</Text>
+              </View>
+              <View style={{ flex: 1, minWidth: 160 }}>
+                <Text style={s.label}>Default Late Fee / Day</Text>
+                <Text style={s.readOnlyVal}>₹{settings.defaultLateFeePerDay || '50'}</Text>
+              </View>
+            </View>
+            <Text style={s.label}>Partial Payment Priority Order</Text>
+            <Text style={s.readOnlyVal}>{settings.paymentPriorityOrder || 'Fines -> Tuition -> Transport -> Hostel'}</Text>
+          </View>
+
+          <View style={s.card}>
+            <Text style={s.cardTitle}>4. Global Communication, Localization &amp; Module Switches</Text>
+            <Text style={s.label}>Enabled Regional Languages</Text>
+            <Text style={s.readOnlyVal}>{(settings.enabledLanguages || []).join(', ') || 'English'}</Text>
+            <View style={[s.row2, { marginTop: 8 }]}>
+              <View style={{ flex: 1 }}>
+                <Text style={s.label}>DLT SMS Sender ID</Text>
+                <Text style={s.readOnlyVal}>{settings.dltSenderId || 'SKANDA'}</Text>
+              </View>
+              <View style={{ flex: 1 }}>
+                <Text style={s.label}>WhatsApp Business Gateway</Text>
+                <Text style={s.readOnlyVal}>{settings.whatsappGatewayEnabled ? 'Active' : 'Paused'}</Text>
+              </View>
+            </View>
+            <Text style={[s.label, { marginTop: 8 }]}>Enabled Platform Modules</Text>
+            <Text style={s.readOnlyVal}>
+              {[
+                ['library', 'Library'],
+                ['transport', 'Transport'],
+                ['hostel', 'Hostel'],
+                ['ptm', 'PTM'],
+                ['aiCopilot', 'AI Copilot'],
+                ['placements', 'Placements']
+              ]
+                .filter(([k]) => settings.modules?.[k] !== false)
+                .map(([, lbl]) => lbl)
+                .join(', ') || 'None'}
+            </Text>
+          </View>
+        </View>
+      ) : (
+        <>
 
       {/* Card 1: Academic Session & Rollover Governance */}
       <View style={s.card}>
@@ -385,7 +517,6 @@ export const GlobalSettingsPanel: React.FC<{
             ['library', 'Library'],
             ['transport', 'Transport'],
             ['hostel', 'Hostel'],
-            ['gateKiosk', 'Gate Kiosk'],
             ['ptm', 'PTM'],
             ['aiCopilot', 'AI Copilot'],
             ['placements', 'Placements']
@@ -399,38 +530,35 @@ export const GlobalSettingsPanel: React.FC<{
           })}
         </View>
 
-        {saveBanner && (
-          <View
-            style={{
-              backgroundColor: saveBanner.ok ? '#ECFDF5' : '#FEF2F2',
-              borderWidth: 1,
-              borderColor: saveBanner.ok ? '#86EFAC' : '#FECACA',
-              borderRadius: 8,
-              padding: 10,
-              marginTop: 4
+        <View style={{ flexDirection: 'row', gap: 10, marginTop: 8 }}>
+          <TouchableOpacity
+            style={[s.primaryBtn, { opacity: savingSettings ? 0.7 : 1 }]}
+            onPress={handleSaveSettings}
+            disabled={savingSettings}
+          >
+            <Text style={s.primaryBtnText}>
+              {savingSettings
+                ? 'Saving...'
+                : isBranchScoped
+                ? 'Save Branch Settings'
+                : 'Save Global Settings'}
+            </Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={s.secondaryBtn}
+            disabled={savingSettings}
+            onPress={() => {
+              if (savedSnapshot) setSettings(savedSnapshot);
+              setSaveBanner(null);
+              setIsEditing(false);
             }}
           >
-            <Text style={{ fontSize: 12.5, fontWeight: '700', color: saveBanner.ok ? '#15803D' : '#DC2626' }}>
-              {saveBanner.ok ? '✅ ' : '⚠️ '}
-              {saveBanner.text}
-            </Text>
-          </View>
-        )}
-
-        <TouchableOpacity
-          style={[s.primaryBtn, { alignSelf: 'flex-start', marginTop: 8, opacity: savingSettings ? 0.7 : 1 }]}
-          onPress={handleSaveSettings}
-          disabled={savingSettings}
-        >
-          <Text style={s.primaryBtnText}>
-            {savingSettings
-              ? 'Saving...'
-              : isBranchScoped
-              ? 'Save Branch Settings'
-              : 'Save Global Settings'}
-          </Text>
-        </TouchableOpacity>
+            <Text style={s.secondaryBtnText}>Cancel</Text>
+          </TouchableOpacity>
+        </View>
       </View>
+      </>
+      )}
     </View>
   );
 };
@@ -449,6 +577,7 @@ export const AuditAnalyticsPanel: React.FC = () => {
   const [fromDate, setFromDate] = useState('2026-01-01');
   const [toDate, setToDate] = useState('2026-12-31');
   const [category, setCategory] = useState('All');
+  const [hasApplied, setHasApplied] = useState(false);
   const [filterError, setFilterError] = useState('');
 
   useEffect(() => {
@@ -461,7 +590,12 @@ export const AuditAnalyticsPanel: React.FC = () => {
 
   const loadAnalytics = useCallback(
     (force = false) => {
+      if (fromDate && toDate && fromDate > toDate) {
+        setFilterError('From Date cannot be later than To Date.');
+        return;
+      }
       setFilterError('');
+      setHasApplied(true);
       void dispatch(
         fetchAuditAnalytics({
           branchId,
@@ -476,9 +610,15 @@ export const AuditAnalyticsPanel: React.FC = () => {
     [dispatch, branchId, institutionType, fromDate, toDate, category]
   );
 
-  useEffect(() => {
-    loadAnalytics(false);
-  }, [branchId, institutionType, category]);
+  const handleClearFilters = () => {
+    setBranchId(activeBranchId || 'ALL');
+    setInstitutionType('ALL');
+    setFromDate('2026-01-01');
+    setToDate('2026-12-31');
+    setCategory('All');
+    setFilterError('');
+    setHasApplied(false);
+  };
 
   const handleExportCsv = () => {
     const csv = ['Timestamp,Actor,Role,Branch,Module,Action,Status']
@@ -500,23 +640,9 @@ export const AuditAnalyticsPanel: React.FC = () => {
     <View style={{ gap: 14 }}>
       {/* Filter Toolbar */}
       <View style={s.card}>
-        <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 10 }}>
-          <Text style={s.cardTitle}>📊 Cross-Branch Analytics & Audit Filters</Text>
-          <View style={{ flexDirection: 'row', gap: 8 }}>
-            <TouchableOpacity style={s.secondaryBtn} onPress={handleExportCsv}>
-              <Text style={s.secondaryBtnText}>📥 Export CSV</Text>
-            </TouchableOpacity>
-            <TouchableOpacity
-              style={[s.primaryBtn, { minWidth: 128, minHeight: 38, justifyContent: 'center', alignItems: 'center' }, loading && { opacity: 0.75 }]}
-              onPress={() => loadAnalytics(true)}
-              disabled={loading}
-            >
-              <Text style={s.primaryBtnText}>Apply Filters</Text>
-            </TouchableOpacity>
-          </View>
-        </View>
+        <Text style={s.cardTitle}>Cross-Branch Analytics &amp; Audit Filters</Text>
         {!!filterError && (
-          <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '700', marginBottom: 8 }}>⚠️ {filterError}</Text>
+          <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '700', marginBottom: 8 }}>! {filterError}</Text>
         )}
 
         <View style={s.row2}>
@@ -546,7 +672,9 @@ export const AuditAnalyticsPanel: React.FC = () => {
             <View style={s.chipRow}>
               {(['ALL', 'SCHOOL', 'COLLEGE'] as const).map((t) => (
                 <TouchableOpacity key={t} style={[s.chip, institutionType === t && s.chipActive]} onPress={() => setInstitutionType(t)}>
-                  <Text style={[s.chipText, institutionType === t && s.chipTextActive]}>{t}</Text>
+                  <Text style={[s.chipText, institutionType === t && s.chipTextActive]}>
+                    {t === 'ALL' ? 'Both' : t === 'SCHOOL' ? 'School' : 'College'}
+                  </Text>
                 </TouchableOpacity>
               ))}
             </View>
@@ -562,7 +690,53 @@ export const AuditAnalyticsPanel: React.FC = () => {
             </View>
           </View>
         </View>
+
+        <View
+          style={{
+            flexDirection: 'row',
+            justifyContent: 'flex-end',
+            alignItems: 'center',
+            gap: 10,
+            flexWrap: 'wrap',
+            marginTop: 14,
+            paddingTop: 12,
+            borderTopWidth: 1,
+            borderTopColor: '#E2E8F0'
+          }}
+        >
+          {hasApplied && (
+            <TouchableOpacity style={s.secondaryBtn} onPress={handleClearFilters}>
+              <Text style={s.secondaryBtnText}>Clear Filters</Text>
+            </TouchableOpacity>
+          )}
+          <TouchableOpacity
+            style={[s.secondaryBtn, !hasApplied && { opacity: 0.5 }]}
+            onPress={handleExportCsv}
+            disabled={!hasApplied}
+          >
+            <Text style={s.secondaryBtnText}>Export CSV</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[s.primaryBtn, { minWidth: 128, minHeight: 38, justifyContent: 'center', alignItems: 'center' }, loading && { opacity: 0.75 }]}
+            onPress={() => loadAnalytics(true)}
+            disabled={loading}
+          >
+            <Text style={s.primaryBtnText}>{loading ? 'Applying...' : 'Apply Filters'}</Text>
+          </TouchableOpacity>
+        </View>
       </View>
+
+      {!hasApplied ? (
+        <View style={[s.card, { paddingVertical: 40, alignItems: 'center', justifyContent: 'center' }]}>
+          <Text style={{ fontSize: 14, fontWeight: '700', color: '#334155', textAlign: 'center' }}>
+            Select your filters and click Apply Filters to view results
+          </Text>
+          <Text style={{ fontSize: 12.5, color: '#64748B', marginTop: 4, textAlign: 'center' }}>
+            Choose a date range, campus branch, institution type, or action category above.
+          </Text>
+        </View>
+      ) : (
+        <>
 
       {/* Live Filtered Campus Metrics Strip */}
       <View style={s.row2}>
@@ -627,6 +801,8 @@ export const AuditAnalyticsPanel: React.FC = () => {
           )}
         </View>
       </View>
+      </>
+      )}
     </View>
   );
 };
@@ -660,6 +836,7 @@ const s = StyleSheet.create({
   chipActive: { backgroundColor: colors.brandPrimary, borderColor: colors.brandPrimary },
   chipText: { fontSize: 12, fontWeight: '700', color: colors.textSecondary },
   chipTextActive: { color: '#FFFFFF' },
+  readOnlyVal: { fontSize: 13.5, fontWeight: '700', color: '#0F172A', backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8 },
   primaryBtn: { backgroundColor: colors.brandPrimary, paddingHorizontal: 14, paddingVertical: 9, borderRadius: borderRadius.md },
   primaryBtnText: { color: '#FFFFFF', fontSize: 12, fontWeight: '800' },
   secondaryBtn: { borderWidth: 1, borderColor: colors.borderDefault, backgroundColor: '#FFFFFF', paddingHorizontal: 12, paddingVertical: 8, borderRadius: borderRadius.md },

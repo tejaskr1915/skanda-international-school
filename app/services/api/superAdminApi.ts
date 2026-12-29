@@ -112,7 +112,9 @@ export const superAdminApi = {
   },
 
   async getStaffUsers(branchId?: string) {
-    const params = branchId && branchId !== 'ALL' ? { branchId } : undefined;
+    const clean = String(branchId || '').trim();
+    const isAll = !clean || ['all', 'null', 'undefined'].includes(clean.toLowerCase());
+    const params = !isAll ? { branchId: clean } : undefined;
     return apiClient.get('/super-admin/users', params ? { params } : {});
   },
 

@@ -138,10 +138,16 @@ const styles = StyleSheet.create({
     borderRadius: 14,
     borderWidth: 1,
     borderColor: '#E2E8F0',
-    shadowColor: '#0F172A',
-    shadowOpacity: 0.16,
-    shadowRadius: 20,
-    shadowOffset: { width: 0, height: 10 },
+    ...(Platform.select({
+      web: { boxShadow: '0px 8px 24px rgba(15, 23, 42, 0.12)' } as any,
+      default: {
+        shadowColor: '#0F172A',
+        shadowOffset: { width: 0, height: 6 },
+        shadowOpacity: 0.12,
+        shadowRadius: 12,
+        elevation: 6
+      }
+    }) as any),
     overflow: 'hidden'
   },
   header: {

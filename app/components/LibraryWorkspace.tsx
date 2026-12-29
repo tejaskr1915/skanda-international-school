@@ -13,6 +13,7 @@ import api from '../services/api';
 import { borderRadius, spacing, shadows } from '../theme/theme';
 import { AnimatedHoverCard, AnimatedButton } from './AnimatedUI';
 import { DateInput } from './DateInput';
+import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
 interface LibraryWorkspaceProps {
   mode: 'admin' | 'member';
@@ -30,6 +31,7 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
   const [books, setBooks] = useState<any[]>([]);
   const [branchLimits, setBranchLimits] = useState<any>(null);
   const [search, setSearch] = useState('');
+  const debouncedSearch = useDebouncedValue(search, 300);
   const [categoryFilter, setCategoryFilter] = useState('ALL');
 
   // Admin State
@@ -86,7 +88,7 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
 
   useEffect(() => {
     loadData();
-  }, [mode, studentId]);
+  }, [mode, studentId, debouncedSearch]);
 
   const handleSaveBook = async () => {
     if (!isbn.trim() || !title.trim() || !author.trim()) {

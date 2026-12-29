@@ -75,6 +75,12 @@ async function findUserByIdentifier(identifier) {
     include: { branch: true }
   });
   if (!user) {
+    user = await prisma.user.findUnique({
+      where: { id: raw },
+      include: { branch: true }
+    }).catch(() => null);
+  }
+  if (!user) {
     user = await prisma.user.findFirst({
       where: { mobile: raw.replace(/\D/g, '') || raw },
       include: { branch: true }
@@ -135,13 +141,13 @@ router.post('/login', async (req, res) => {
         where: { id: user.id },
         data: {
           failedLoginAttempts: shouldLock ? 0 : nextAttempts,
-          lockedUntil: shouldLock ? new Date(Date.now() + 15 * 60000) : null
+          lockedUntil: shouldLock ? new Date(Date.now() + 5 * 60000) : null
         }
       });
       if (shouldLock) {
         return res.status(423).json({
           success: false,
-          message: 'Account locked for 15 minutes after 5 consecutive failed login attempts.'
+          message: 'Account locked for 5 minutes after 5 consecutive failed login attempts.'
         });
       }
       return res.status(401).json({ success: false, message: 'Invalid email or password.' });

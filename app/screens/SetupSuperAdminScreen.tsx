@@ -14,7 +14,7 @@ import { useAuth } from '../context/AuthContext';
 import api, { setActiveBranchId as persistBranchId } from '../services/api';
 import { useAppDispatch } from '../store/hooks';
 import { logoutUser, setHasSuperAdmin as setReduxHasSuperAdmin } from '../store/slices/authSlice';
-import { getSetupToken, setActiveBranchId, setSetupToken } from '../services/tokenManager';
+import { clearToken, getSetupToken, setActiveBranchId, setSetupToken } from '../services/tokenManager';
 import { SchoolLogoBadge } from '../components/SchoolLogoBadge';
 import { PasswordInput } from '../components/PasswordInput';
 import { borderRadius, shadows } from '../theme/theme';
@@ -32,7 +32,7 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
   const dispatch = useAppDispatch();
   const { navigateTo, portalLogout } = useAuth();
 
-  // Step 1: Master Credentials Gate
+  // System Console Authentication Gate
   const [hydratingSetup, setHydratingSetup] = useState(true);
   const [unlocked, setUnlocked] = useState(false);
   const [setupToken, setSetupTokenState] = useState('');
@@ -60,6 +60,9 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
   const [confirmPassword, setConfirmPassword] = useState('');
   const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({});
   const [savingAdmin, setSavingAdmin] = useState(false);
+
+  // Panel 2 & 3 visibility toggle (Reset Box)
+  const [showResetTools, setShowResetTools] = useState(false);
 
   // Panel 2: One-Click Dummy Data Seeder
   const [seederModalOpen, setSeederModalOpen] = useState(false);
@@ -155,7 +158,7 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
     setUnlockError('');
     setUnlockNotice('');
     if (!setupUser.trim() || !setupPass) {
-      setUnlockError('Setup Username and Setup Password are required.');
+      setUnlockError('Username and Password are required.');
       return;
     }
     setUnlockLoading(true);
@@ -190,12 +193,12 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
       } else {
         await setSetupToken(null);
         setUnlocked(false);
-        setUnlockError(res?.message || 'Invalid Setup Username or Setup Password.');
+        setUnlockError(res?.message || 'Invalid Username or Password.');
       }
     } catch (e: any) {
       await setSetupToken(null);
       setUnlocked(false);
-      setUnlockError(e?.message || 'Invalid Setup Username or Setup Password.');
+      setUnlockError(e?.message || 'Invalid Username or Password.');
     } finally {
       setUnlockLoading(false);
     }
@@ -355,7 +358,7 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
   const handleResetDatabase = async () => {
     const cleanUser = resetUsername.trim();
     if (!cleanUser || !resetPassword) {
-      setResetError('Username and Password are required to confirm Factory Reset.');
+      setResetError('User ID / Username and Password are required to confirm Factory Reset.');
       return;
     }
     setResetting(true);
@@ -418,7 +421,7 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
     );
   }
 
-  // STEP 1 — Master Credentials Login Card
+  // System Console Login Card
   if (!unlocked) {
     return (
       <ScrollView contentContainerStyle={s.gatePage}>
@@ -700,52 +703,75 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
           )}
         </View>
 
-        {/* PANEL 2: One-Click Dummy Data Seeder (Compact Card -> Opens Large Modal) */}
-        <View style={s.panelCard}>
-          <View style={s.panelHeaderRow}>
-            <View style={{ flex: 1 }}>
-              <Text style={s.panelTitle}>2. One-Click Dummy Data Seeder</Text>
-              <Text style={s.panelSub}>
-                Populate realistic Indian school & college dummy data across {tables.length || 0} database tables in dependency-safe order.
-              </Text>
-            </View>
-            <TouchableOpacity
-              style={[s.primaryBtn, { marginTop: 0, paddingHorizontal: 18 }]}
-              onPress={() => {
-                setSeederModalOpen(true);
-                if (tables.length === 0) void fetchTables(setupToken, false);
-              }}
-            >
-              <Text style={s.primaryBtnText}>🌱 One-Click Dummy Data Seeder</Text>
-            </TouchableOpacity>
+        {/* Reset Box Toggle: Hides Dummy Data Seeder & Factory Reset until checked */}
+        <TouchableOpacity
+          style={[s.panelCard, { flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 14 }]}
+          onPress={() => setShowResetTools((v) => !v)}
+          activeOpacity={0.8}
+        >
+          <View style={[s.checkbox, showResetTools && s.checkboxChecked]}>
+            {showResetTools && <Text style={s.checkmark}>✓</Text>}
           </View>
-          {seedSummary && seedSummary.length > 0 && (
-            <View style={s.summaryBanner}>
-              <Text style={s.summaryTitle}>
-                ✅ Last Seeding Summary — {seedSummary.reduce((a, b) => a + b.insertedCount, 0)} rows inserted
-              </Text>
-            </View>
-          )}
-        </View>
+          <View style={{ flex: 1 }}>
+            <Text style={{ fontSize: 14, fontWeight: '800', color: '#0F172A' }}>
+              Enable Reset &amp; Dummy Data Tools
+            </Text>
+            <Text style={{ fontSize: 12, color: '#64748B', marginTop: 2 }}>
+              Check this box to show Dummy Data Seeder and Factory Reset Database options.
+            </Text>
+          </View>
+        </TouchableOpacity>
 
-        {/* PANEL 3: One-Click Database Reset (Danger Zone) */}
-        <View style={[s.panelCard, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}>
-          <Text style={[s.panelTitle, { color: '#991B1B' }]}>3. Danger Zone: Factory Reset Database</Text>
-          <Text style={[s.panelSub, { color: '#B91C1C' }]}>
-            Truncate every table in MySQL, clear local auth tokens, reset Super Admin status, and refresh all table counts to 0.
-          </Text>
-          <TouchableOpacity
-            style={s.dangerBtn}
-            onPress={() => {
-              setResetUsername('');
-              setResetPassword('');
-              setResetError('');
-              setResetModalOpen(true);
-            }}
-          >
-            <Text style={s.dangerBtnText}>🗑️ Clear All Database Data</Text>
-          </TouchableOpacity>
-        </View>
+        {showResetTools && (
+          <>
+            {/* PANEL 2: One-Click Dummy Data Seeder (Compact Card -> Opens Large Modal) */}
+            <View style={s.panelCard}>
+              <View style={s.panelHeaderRow}>
+                <View style={{ flex: 1 }}>
+                  <Text style={s.panelTitle}>2. One-Click Dummy Data Seeder</Text>
+                  <Text style={s.panelSub}>
+                    Populate realistic Indian school &amp; college dummy data across {tables.length || 0} database tables in dependency-safe order.
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={[s.primaryBtn, { marginTop: 0, paddingHorizontal: 18 }]}
+                  onPress={() => {
+                    setSeederModalOpen(true);
+                    if (tables.length === 0) void fetchTables(setupToken, false);
+                  }}
+                >
+                  <Text style={s.primaryBtnText}>🌱 One-Click Dummy Data Seeder</Text>
+                </TouchableOpacity>
+              </View>
+              {seedSummary && seedSummary.length > 0 && (
+                <View style={s.summaryBanner}>
+                  <Text style={s.summaryTitle}>
+                    ✅ Last Seeding Summary — {seedSummary.reduce((a, b) => a + b.insertedCount, 0)} rows inserted
+                  </Text>
+                </View>
+              )}
+            </View>
+
+            {/* PANEL 3: One-Click Database Reset (Danger Zone) */}
+            <View style={[s.panelCard, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}>
+              <Text style={[s.panelTitle, { color: '#991B1B' }]}>3. Danger Zone: Factory Reset Database</Text>
+              <Text style={[s.panelSub, { color: '#B91C1C' }]}>
+                Truncate every table in MySQL, clear local auth tokens, reset Super Admin status, and refresh all table counts to 0.
+              </Text>
+              <TouchableOpacity
+                style={s.dangerBtn}
+                onPress={() => {
+                  setResetUsername('');
+                  setResetPassword('');
+                  setResetError('');
+                  setResetModalOpen(true);
+                }}
+              >
+                <Text style={s.dangerBtnText}>🗑️ Clear All Database Data</Text>
+              </TouchableOpacity>
+            </View>
+          </>
+        )}
       </View>
 
       {/* Large One-Click Dummy Data Seeder Modal */}
@@ -923,13 +949,13 @@ export const SetupSuperAdminScreen: React.FC<{ onSetupComplete?: () => void }> =
             <View style={{ gap: 10, marginBottom: 14 }}>
               <View>
                 <Text style={[s.label, { marginBottom: 6 }]}>
-                  Username <Text style={{ color: '#DC2626' }}>*</Text>
+                  User ID / Username <Text style={{ color: '#DC2626' }}>*</Text>
                 </Text>
                 <TextInput
                   style={[s.input, { borderColor: '#FCA5A5' }]}
                   value={resetUsername}
                   onChangeText={setResetUsername}
-                  placeholder="Enter username"
+                  placeholder="Enter user ID / username"
                   placeholderTextColor="#94A3B8"
                   autoCapitalize="none"
                   autoComplete="off"

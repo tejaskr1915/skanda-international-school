@@ -27,6 +27,7 @@ import { EditBranchWorkspaceModal } from '../components/EditBranchWorkspaceModal
 import { BranchDetailWorkspace } from '../components/BranchDetailWorkspace';
 import { GlobalSettingsPanel, AuditAnalyticsPanel } from '../components/SuperAdminGovernancePanels';
 import { PasswordInput } from '../components/PasswordInput';
+import { FloatingSelect } from '../components/FloatingSelect';
 
 const SUPER_SIDEBAR: SidebarItem[] = [
   { id: 'Dashboard', label: 'Dashboard', icon: '🏠' },
@@ -38,6 +39,8 @@ const SUPER_SIDEBAR: SidebarItem[] = [
 
 const SUB_ADMIN_ROLES = [
   'ADMIN',
+  'PRINCIPAL',
+  'TEACHER',
   'ACCOUNTANT',
   'ADMISSION_OFFICER',
   'EXAM_CONTROLLER',
@@ -45,13 +48,17 @@ const SUB_ADMIN_ROLES = [
   'TRANSPORT_MANAGER',
   'HOSTEL_WARDEN',
   'LAB_ASSISTANT',
+  'RECEPTIONIST',
+  'CLEANING_STAFF',
   'SECURITY_GUARD',
   'DRIVER',
   'PLACEMENT_OFFICER'
 ];
 
 const ROLE_DEFAULT_PERMS: Record<string, string[]> = {
-  ADMIN: ['fees', 'admissions', 'exams', 'library', 'transport', 'hostel', 'labs', 'gate'],
+  ADMIN: ['fees', 'admissions', 'exams', 'library', 'transport', 'hostel', 'labs'],
+  PRINCIPAL: ['admissions', 'exams', 'library', 'labs', 'fees'],
+  TEACHER: ['labs', 'exams'],
   ACCOUNTANT: ['fees'],
   ADMISSION_OFFICER: ['admissions'],
   EXAM_CONTROLLER: ['exams'],
@@ -60,7 +67,9 @@ const ROLE_DEFAULT_PERMS: Record<string, string[]> = {
   DRIVER: ['transport'],
   HOSTEL_WARDEN: ['hostel'],
   LAB_ASSISTANT: ['labs'],
-  SECURITY_GUARD: ['gate'],
+  RECEPTIONIST: ['admissions'],
+  CLEANING_STAFF: [],
+  SECURITY_GUARD: [],
   PLACEMENT_OFFICER: ['placements']
 };
 
@@ -916,8 +925,9 @@ export const SuperAdminScreen: React.FC<{
                     <>
                       <View style={styles.segmentedFilterBar}>
                         <Text style={styles.segmentedFilterLabel}>Filter:</Text>
-                        {(['ALL', 'SCHOOL', 'COLLEGE', 'BOTH'] as const).map((m) => {
+                        {(['ALL', 'SCHOOL', 'COLLEGE'] as const).map((m) => {
                           const active = branchModeFilter === m;
+                          const label = m === 'ALL' ? 'Both' : m === 'SCHOOL' ? 'School' : 'College';
                           return (
                             <TouchableOpacity
                               key={m}
@@ -925,7 +935,7 @@ export const SuperAdminScreen: React.FC<{
                               onPress={() => setBranchModeFilter(m)}
                             >
                               <Text style={[styles.segmentedFilterText, active && styles.segmentedFilterTextActive]}>
-                                {m === 'ALL' ? 'All' : m}
+                                {label}
                               </Text>
                             </TouchableOpacity>
                           );
@@ -1038,9 +1048,19 @@ export const SuperAdminScreen: React.FC<{
                             {branches.filter((child) => child.parentBranchId === b.id).length ? (
                               <View style={{ gap: 5, marginTop: 6 }}>
                                 {branches.filter((child) => child.parentBranchId === b.id).map((child) => (
-                                  <Text key={child.id} style={{ fontSize: 12, color: '#475569', lineHeight: 19 }}>
-                                    • {child.name} ({child.code}){child.city ? ` — ${child.city}` : ''}
-                                  </Text>
+                                  <TouchableOpacity
+                                    key={child.id}
+                                    onPress={() => {
+                                      setSelectedMainBranchId(b.id);
+                                      setBranchDrilldownId(child.id);
+                                      handleSelectBranch(child.id);
+                                    }}
+                                    style={{ paddingVertical: 2 }}
+                                  >
+                                    <Text style={{ fontSize: 12, color: '#1D4ED8', fontWeight: '700', lineHeight: 19 }}>
+                                      • {child.name} ({child.code}){child.city ? ` — ${child.city}` : ''} ↗
+                                    </Text>
+                                  </TouchableOpacity>
                                 ))}
                               </View>
                             ) : (
@@ -1113,19 +1133,26 @@ export const SuperAdminScreen: React.FC<{
             </View>
           )}
 
-          {superTab === 'Branches' && branchDrilldownId && branchConfig && (
+          {superTab === 'Branches' && branchDrilldownId && (
             <View style={styles.contentWrap}>
-              <BranchDetailWorkspace
-                branchConfig={branchConfig}
-                backLabel={selectedMainBranchId ? '← Back to Sub Branches' : '← Back to Main Branch'}
-                onBack={() => setBranchDrilldownId(null)}
-                onOpenEditModal={(b) => openEditModal('branch', b)}
-                onDeleteBranch={(b) => setDeleteTarget({ type: 'branch', id: b.id, label: b.name })}
-                onSaved={async (_updatedBranch, msg) => {
-                  setNotice(msg);
-                  await loadAll(selectedBranchId);
-                }}
-              />
+              {branchConfig?.branch?.id === branchDrilldownId ? (
+                <BranchDetailWorkspace
+                  branchConfig={branchConfig}
+                  backLabel={selectedMainBranchId ? '← Back to Sub Branches' : '← Back to Main Branch'}
+                  onBack={() => setBranchDrilldownId(null)}
+                  onOpenEditModal={(b) => openEditModal('branch', b)}
+                  onDeleteBranch={(b) => setDeleteTarget({ type: 'branch', id: b.id, label: b.name })}
+                  onSaved={async (_updatedBranch, msg) => {
+                    setNotice(msg);
+                    await loadAll(selectedBranchId);
+                  }}
+                />
+              ) : (
+                <View style={{ padding: 32, alignItems: 'center', gap: 10 }}>
+                  <ActivityIndicator size="large" color="#1D4ED8" />
+                  <Text style={{ fontSize: 13, color: '#64748B', fontWeight: '600' }}>Loading sub-branch workspace...</Text>
+                </View>
+              )}
             </View>
           )}
 
@@ -1190,42 +1217,36 @@ export const SuperAdminScreen: React.FC<{
                   </View>
                 </View>
 
-                <Text style={[styles.cardMeta, { marginTop: 14 }]}>Assigned Campus Branch *:</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginVertical: 6 }}>
-                  {branches.map((b) => {
-                    const active = (stBranchId || selectedBranchId) === b.id;
-                    return (
-                      <TouchableOpacity
-                        key={b.id}
-                        style={[styles.modeChip, active && styles.modeChipActive]}
-                        onPress={() => setStBranchId(b.id)}
-                      >
-                        <Text style={[styles.modeChipText, active && styles.modeChipTextActive]}>{b.code} • {b.city}</Text>
-                      </TouchableOpacity>
-                    );
-                  })}
-                  <TouchableOpacity
-                    style={[styles.modeChip, stBranchId === 'ALL' && styles.modeChipActive]}
-                    onPress={() => setStBranchId('ALL')}
-                  >
-                    <Text style={[styles.modeChipText, stBranchId === 'ALL' && styles.modeChipTextActive]}>All Branches (Super Admin)</Text>
-                  </TouchableOpacity>
-                </View>
-
-                <Text style={[styles.cardMeta, { marginTop: 10 }]}>Assigned Role *:</Text>
-                <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8, marginVertical: 8 }}>
-                  {SUB_ADMIN_ROLES.map((r) => (
-                    <TouchableOpacity
-                      key={r}
-                      style={[styles.modeChip, stRole === r && styles.modeChipActive]}
-                      onPress={() => {
+                <View style={[styles.gridRow, { marginTop: 14 }]}>
+                  <View style={{ flex: 1, minWidth: 240 }}>
+                    <FloatingSelect
+                      label="Assigned Campus Branch"
+                      required
+                      value={stBranchId || selectedBranchId || ''}
+                      options={[
+                        ...(branches || []).map((b) => ({
+                          label: `${b.code} • ${b.city || b.name}`,
+                          value: b.id
+                        })),
+                        { label: 'All Branches (Super Admin)', value: 'ALL' }
+                      ]}
+                      placeholder={branches.length === 0 ? 'All Branches (Super Admin)' : 'Select Campus Branch'}
+                      onSelect={(val) => setStBranchId(val)}
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 240 }}>
+                    <FloatingSelect
+                      label="Assigned Role"
+                      required
+                      value={stRole}
+                      options={SUB_ADMIN_ROLES.map((r) => ({ label: r, value: r }))}
+                      placeholder="Select Role"
+                      onSelect={(r) => {
                         setStRole(r);
                         setStPerms(ROLE_DEFAULT_PERMS[r] || []);
                       }}
-                    >
-                      <Text style={[styles.modeChipText, stRole === r && styles.modeChipTextActive]}>{r}</Text>
-                    </TouchableOpacity>
-                  ))}
+                    />
+                  </View>
                 </View>
 
                 <Text style={[styles.cardMeta, { marginTop: 6 }]}>Granular Module CRUD Permissions (auto-selected by role, customizable):</Text>
@@ -1237,8 +1258,7 @@ export const SuperAdminScreen: React.FC<{
                     ['library', 'Library'],
                     ['transport', 'Transport'],
                     ['hostel', 'Hostel'],
-                    ['labs', 'Labs & Academics'],
-                    ['gate', 'Gate Kiosk']
+                    ['labs', 'Labs & Academics']
                   ].map(([modKey, label]) => {
                     const checked = stPerms.includes(modKey);
                     return (
@@ -1386,6 +1406,7 @@ export const SuperAdminScreen: React.FC<{
         onClose={() => {
           setNewBranchModal(false);
           updateBranchModalUrl({ createBranch: null, step: null });
+          void loadAll(selectedBranchId || 'ALL');
         }}
         onCreated={async (branch) => {
           setNewBranchModal(false);
@@ -1704,8 +1725,7 @@ export const SuperAdminScreen: React.FC<{
                     ['library', 'Library'],
                     ['transport', 'Transport'],
                     ['hostel', 'Hostel'],
-                    ['labs', 'Labs & Academics'],
-                    ['gate', 'Gate Kiosk']
+                    ['labs', 'Labs & Academics']
                   ].map(([modKey, label]) => {
                     const checked = (editUserForm.permissions || []).includes(modKey);
                     return (

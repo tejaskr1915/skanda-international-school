@@ -49,7 +49,7 @@ export const PortalLoginCard: React.FC<PortalLoginCardProps> = ({
       const fromUrl = resolveTabFromParam(params.get('tab') || params.get('role'));
       if (fromUrl) return fromUrl;
     }
-    return 'STUDENT_PARENT';
+    return 'ADMIN';
   };
 
   const [roleTab, setRoleTab] = useState<PortalLoginTab>(detectInitialTab);
@@ -58,6 +58,8 @@ export const PortalLoginCard: React.FC<PortalLoginCardProps> = ({
   const [password, setPassword] = useState('');
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
+  const [failedAttempts, setFailedAttempts] = useState(0);
+  const [isLockedOut, setIsLockedOut] = useState(false);
 
   useEffect(() => {
     if (initialTab) {
@@ -113,9 +115,17 @@ export const PortalLoginCard: React.FC<PortalLoginCardProps> = ({
     try {
       const effectiveTab = roleTab === 'STUDENT_PARENT' ? subRole : roleTab;
       await portalLogin(identifier.trim(), password, effectiveTab);
+      setFailedAttempts(0);
+      setIsLockedOut(false);
       onClose?.();
     } catch (err: any) {
-      setError(err.message || 'Login failed. Please verify your credentials.');
+      const msg = String(err?.message || 'Login failed. Please verify your credentials.');
+      const nextAttempts = failedAttempts + 1;
+      setFailedAttempts(nextAttempts);
+      if (msg.toLowerCase().includes('locked') || msg.includes('5 failed') || nextAttempts >= 5) {
+        setIsLockedOut(true);
+      }
+      setError(msg);
     } finally {
       setLoading(false);
     }
@@ -205,12 +215,16 @@ export const PortalLoginCard: React.FC<PortalLoginCardProps> = ({
 
       <Text style={styles.label}>Password</Text>
       <PasswordInput
-        containerStyle={{ marginBottom: 16 }}
+        containerStyle={{ marginBottom: isLockedOut ? 6 : 16 }}
         value={password}
         onChangeText={setPassword}
         placeholder="Enter your password"
         placeholderTextColor="#94A3B8"
       />
+
+      {isLockedOut && (
+        <Text style={styles.lockoutCaption}>5 failed attempts lock login for 5 min</Text>
+      )}
 
       <TouchableOpacity
         testID="unified-login-submit"
@@ -316,7 +330,7 @@ const styles = StyleSheet.create({
     backgroundColor: '#FFFFFF',
     marginBottom: 12
   },
-  helperCaption: { fontSize: 11, color: colors.textSecondary, marginTop: 6, marginBottom: 16 },
+  lockoutCaption: { fontSize: 11, color: '#B91C1C', fontWeight: '600', marginBottom: 14 },
   primaryBtn: {
     backgroundColor: colors.brandPrimary,
     paddingVertical: 12,

@@ -72,8 +72,9 @@ async function executeRequest<T = any>(
     branchId !== undefined
       ? branchId
       : getStoreActiveBranchId() || (await getActiveBranchId());
-  if (resolvedBranchId && resolvedBranchId !== 'ALL') {
-    headers['x-branch-id'] = resolvedBranchId;
+  const cleanBranchId = String(resolvedBranchId || '').trim();
+  if (cleanBranchId && !['all', 'null', 'undefined'].includes(cleanBranchId.toLowerCase())) {
+    headers['x-branch-id'] = cleanBranchId;
   }
 
   const url = buildUrl(endpoint, params);
