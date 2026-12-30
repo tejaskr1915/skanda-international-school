@@ -1264,7 +1264,10 @@ router.get('/branches/:id/config', async (req, res) => {
         users: branchStaff,
         staffCount: branchStaff.length,
         studentCount,
-        bellSchedule
+        bellSchedule,
+        preSchoolPeriods: Array.isArray(ac.preSchoolPeriods) ? ac.preSchoolPeriods : [],
+        gradePeriods: Array.isArray(ac.gradePeriods) ? ac.gradePeriods : bellSchedule,
+        gradeRange: ac.gradeRange || 'Grades 1–12'
       }
     });
   } catch (error) {

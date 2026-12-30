@@ -62,6 +62,35 @@ export const BranchDetailWorkspace: React.FC<Props> = ({
     : Array.isArray(ac.periods)
     ? ac.periods
     : [];
+  const hasExplicitDualSchedules =
+    Array.isArray(branchConfig?.preSchoolPeriods) ||
+    Array.isArray(ac.preSchoolPeriods) ||
+    Array.isArray(branchConfig?.gradePeriods) ||
+    Array.isArray(ac.gradePeriods);
+  const preSchoolPeriods = Array.isArray(branchConfig?.preSchoolPeriods)
+    ? branchConfig.preSchoolPeriods
+    : Array.isArray(ac.preSchoolPeriods)
+    ? ac.preSchoolPeriods
+    : [];
+  const gradePeriods = Array.isArray(branchConfig?.gradePeriods)
+    ? branchConfig.gradePeriods
+    : Array.isArray(ac.gradePeriods)
+    ? ac.gradePeriods
+    : hasExplicitDualSchedules
+    ? []
+    : bellPeriods;
+  const gradeRangeLabel = (() => {
+    if (branchConfig?.gradeRange) return String(branchConfig.gradeRange);
+    if (ac.gradeRange) return String(ac.gradeRange);
+    const nums = grades
+      .map((g: any) => {
+        const m = String(g.name || g.gradeName || '').match(/^Grade\s+(\d+)$/i);
+        return m ? Number(m[1]) : null;
+      })
+      .filter((n: number | null): n is number => n !== null)
+      .sort((a: number, b: number) => a - b);
+    return nums.length > 0 ? `Grades ${nums[0]}–${nums[nums.length - 1]}` : 'Grades 1–12';
+  })();
   const calendarEvents = Array.isArray(branch.academicCalendar)
     ? branch.academicCalendar
     : Array.isArray(ac.calendar)
@@ -277,30 +306,61 @@ export const BranchDetailWorkspace: React.FC<Props> = ({
         </View>
 
         <View style={styles.halfCard}>
-          <Text style={styles.cardTitle}>🔔 Bell Schedule ({bellPeriods.length} Periods)</Text>
-          {bellPeriods.length === 0 ? (
-            <Text style={styles.cardMeta}>
-              No custom periods configured yet (Standard timings: {branch.startTime || '09:00'} – {branch.endTime || '17:00'}). Click Edit Branch to configure periods.
-            </Text>
-          ) : (
-            <View style={{ gap: 6 }}>
-              <Text style={styles.cardMeta}>
-                Standard timings: {branch.campusTimings || `${branch.startTime || '09:00'} – ${branch.endTime || '17:00'}`}
+          <Text style={styles.cardTitle}>🔔 Bell Schedules</Text>
+          <Text style={[styles.cardMeta, { marginBottom: 8 }]}>
+            Standard timings: {branch.campusTimings || `${branch.startTime || '09:00'} – ${branch.endTime || '17:00'}`}
+          </Text>
+          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12 }}>
+            {/* Pre-School Bell Schedule */}
+            <View style={{ flex: 1, minWidth: 210, backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', padding: 10 }}>
+              <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginBottom: 6 }}>
+                Pre-School • Nursery, LKG, UKG ({preSchoolPeriods.length} Periods)
               </Text>
-              {bellPeriods.map((bp: any, idx: number) => {
-                const label = bp.label || bp.period || `Period ${bp.periodNumber || idx + 1}`;
-                const timeRange = bp.startTime && bp.endTime ? `${bp.startTime} – ${bp.endTime}` : (bp.time || '');
-                return (
-                  <View key={idx} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: '#F1F5F9' }}>
-                    <Text style={{ fontSize: 12, fontWeight: '700', color: bp.isBreak ? '#D97706' : '#0F172A' }}>
-                      {bp.isBreak ? '☕ ' : '• '}{label}
-                    </Text>
-                    <Text style={{ fontSize: 12, color: '#475569', fontWeight: '600' }}>{timeRange}</Text>
-                  </View>
-                );
-              })}
+              {preSchoolPeriods.length === 0 ? (
+                <Text style={styles.cardMeta}>No Pre-School periods configured</Text>
+              ) : (
+                <View style={{ gap: 4 }}>
+                  {preSchoolPeriods.map((bp: any, idx: number) => {
+                    const label = bp.label || bp.period || `Period ${bp.periodNumber || idx + 1}`;
+                    const timeRange = bp.startTime && bp.endTime ? `${bp.startTime} – ${bp.endTime}` : (bp.time || '');
+                    return (
+                      <View key={bp.id || idx} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: '#E2E8F0', gap: 6 }}>
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: bp.isBreak ? '#D97706' : '#0F172A', flex: 1 }}>
+                          {label}
+                        </Text>
+                        <Text style={{ fontSize: 11.5, color: '#475569', fontWeight: '600' }}>{timeRange}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
             </View>
-          )}
+
+            {/* Grades Bell Schedule */}
+            <View style={{ flex: 1, minWidth: 210, backgroundColor: '#F8FAFC', borderRadius: 10, borderWidth: 1, borderColor: '#E2E8F0', padding: 10 }}>
+              <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginBottom: 6 }}>
+                {gradeRangeLabel} ({gradePeriods.length} Periods)
+              </Text>
+              {gradePeriods.length === 0 ? (
+                <Text style={styles.cardMeta}>No Grade periods configured</Text>
+              ) : (
+                <View style={{ gap: 4 }}>
+                  {gradePeriods.map((bp: any, idx: number) => {
+                    const label = bp.label || bp.period || `Period ${bp.periodNumber || idx + 1}`;
+                    const timeRange = bp.startTime && bp.endTime ? `${bp.startTime} – ${bp.endTime}` : (bp.time || '');
+                    return (
+                      <View key={bp.id || idx} style={{ flexDirection: 'row', justifyContent: 'space-between', paddingVertical: 4, borderBottomWidth: 1, borderBottomColor: '#E2E8F0', gap: 6 }}>
+                        <Text style={{ fontSize: 11.5, fontWeight: '700', color: bp.isBreak ? '#D97706' : '#0F172A', flex: 1 }}>
+                          {label}
+                        </Text>
+                        <Text style={{ fontSize: 11.5, color: '#475569', fontWeight: '600' }}>{timeRange}</Text>
+                      </View>
+                    );
+                  })}
+                </View>
+              )}
+            </View>
+          </View>
         </View>
       </View>
 

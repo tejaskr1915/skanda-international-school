@@ -269,7 +269,8 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
     { label: 'Term 2', startDate: '2026-11-01', endDate: '2027-03-31' },
     { label: 'Term 3', startDate: '', endDate: '' }
   ]);
-  const [bellSchedule, setBellSchedule] = useState<BellPeriod[]>([
+  const [preSchoolPeriods, setPreSchoolPeriods] = useState<BellPeriod[]>([]);
+  const [gradePeriods, setGradePeriods] = useState<BellPeriod[]>([
     { id: 'eb_p1', label: 'Period 1', time: '09:00 AM - 09:45 AM' },
     { id: 'eb_p2', label: 'Period 2', time: '09:45 AM - 10:30 AM' },
     { id: 'eb_b1', label: 'Short Break', time: '10:30 AM - 10:45 AM' },
@@ -404,14 +405,25 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
       setBellIntervalMinutes(45);
     }
     const rawBell = Array.isArray(bRec.bellScheduleJson) && bRec.bellScheduleJson.length > 0 ? bRec.bellScheduleJson : ac.bellSchedule;
-    if (Array.isArray(rawBell) && rawBell.length > 0) {
-      setBellSchedule(
-        rawBell.map((p: any, idx: number) => ({
-          id: p.id || `eb_hyd_${idx}_${createPeriodRowId()}`,
-          label: p.label ?? p.period ?? `Period ${idx + 1}`,
-          time: p.time || '09:00 AM - 09:45 AM',
-        }))
-      );
+    const mapPeriodList = (list: any[], prefix: string): BellPeriod[] =>
+      list.map((p: any, idx: number) => ({
+        id: p.id || `${prefix}_${idx}_${createPeriodRowId()}`,
+        label: p.label ?? p.period ?? `Period ${idx + 1}`,
+        time: p.time || '09:00 AM - 09:45 AM',
+      }));
+
+    if (Array.isArray(ac.preSchoolPeriods)) {
+      setPreSchoolPeriods(mapPeriodList(ac.preSchoolPeriods, 'eb_pre'));
+    } else {
+      setPreSchoolPeriods([]);
+    }
+
+    if (Array.isArray(ac.gradePeriods)) {
+      setGradePeriods(mapPeriodList(ac.gradePeriods, 'eb_grd'));
+    } else if (Array.isArray(rawBell) && rawBell.length > 0) {
+      setGradePeriods(mapPeriodList(rawBell, 'eb_hyd'));
+    } else {
+      setGradePeriods([]);
     }
 
     if (Array.isArray(ac.gradeConfigs) && ac.gradeConfigs.length > 0) {
@@ -916,7 +928,19 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
           workingDays,
           termStructure,
           terms: terms.slice(0, termStructure === '3_TERMS' ? 3 : 2),
-          bellSchedule,
+          bellSchedule: gradePeriods.length > 0 ? gradePeriods : preSchoolPeriods,
+          preSchoolPeriods,
+          gradePeriods,
+          gradeRange: (() => {
+            const nums = gradeRows
+              .map((g) => {
+                const m = String(g.gradeName || '').match(/^Grade\s+(\d+)$/i);
+                return m ? Number(m[1]) : null;
+              })
+              .filter((n): n is number => n !== null)
+              .sort((a, b) => a - b);
+            return nums.length > 0 ? `Grades ${nums[0]}–${nums[nums.length - 1]}` : 'Grades 1–12';
+          })(),
           bellIntervalMinutes,
           gradeConfigs: normalizedGradeConfigs,
         },
@@ -1727,8 +1751,23 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
 
                   <View style={{ marginTop: 10 }}>
                     <BellScheduleEditor
-                      periods={bellSchedule}
-                      onChange={(next) => setBellSchedule(next as any)}
+                      splitByGroup
+                      periods={gradePeriods}
+                      onChange={(next) => setGradePeriods(next as any)}
+                      preSchoolPeriods={preSchoolPeriods}
+                      onChangePreSchool={(next) => setPreSchoolPeriods(next as any)}
+                      gradePeriods={gradePeriods}
+                      onChangeGrades={(next) => setGradePeriods(next as any)}
+                      gradeRangeLabel={(() => {
+                        const nums = gradeRows
+                          .map((g) => {
+                            const m = String(g.gradeName || '').match(/^Grade\s+(\d+)$/i);
+                            return m ? Number(m[1]) : null;
+                          })
+                          .filter((n): n is number => n !== null)
+                          .sort((a, b) => a - b);
+                        return nums.length > 0 ? `Grades ${nums[0]}–${nums[nums.length - 1]}` : 'Grades 1–12';
+                      })()}
                       bellIntervalMinutes={bellIntervalMinutes}
                       onChangeInterval={setBellIntervalMinutes}
                     />

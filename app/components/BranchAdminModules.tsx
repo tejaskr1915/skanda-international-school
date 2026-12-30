@@ -212,9 +212,26 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   useEffect(() => {
     if (!autoOpenAdd) return;
     if (tab === 'students') {
+      setStudentErrors({});
       setAddStudentOpen(true);
       onConsumeAutoOpenAdd?.();
     } else if (tab === 'teachers') {
+      setEditingStaffId(null);
+      setStName('');
+      setStEmail('');
+      setStPhone('');
+      setStPassword('');
+      setStDept('');
+      setStQualification('');
+      setStJoiningDate('');
+      setStSalary('');
+      setStSubjects([]);
+      setStIsClassTeacher(false);
+      setStAssignedClass('');
+      setStAssignedSection('');
+      setStRole('TEACHER');
+      setStPerms(ROLE_DEFAULT_MODULES.TEACHER || ['attendance', 'exams', 'academic']);
+      setTeacherErrors({});
       setAddStaffOpen(true);
       onConsumeAutoOpenAdd?.();
     }

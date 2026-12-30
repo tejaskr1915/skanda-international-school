@@ -222,7 +222,8 @@ export function SuperAdminWizardModal({
     { label: 'Term 2', startDate: '2026-11-01', endDate: '2027-03-31' },
     { label: 'Term 3', startDate: '', endDate: '' }
   ]);
-  const [bellSchedule, setBellSchedule] = useState<Array<{ id: string; period: string; time: string }>>(DEFAULT_BELL_SCHEDULE);
+  const [preSchoolPeriods, setPreSchoolPeriods] = useState<Array<{ id: string; period?: string; label?: string; time: string }>>([]);
+  const [gradePeriods, setGradePeriods] = useState<Array<{ id: string; period?: string; label?: string; time: string }>>(DEFAULT_BELL_SCHEDULE);
   const [bellIntervalMinutes, setBellIntervalMinutes] = useState<number>(45);
 
   // Step 3: Operational Policies, Communication, Facilities & Branch Admin (UC-BR-03)
@@ -313,7 +314,8 @@ export function SuperAdminWizardModal({
       { label: 'Term 2', startDate: '2026-11-01', endDate: '2027-03-31' },
       { label: 'Term 3', startDate: '', endDate: '' }
     ]);
-    setBellSchedule(DEFAULT_BELL_SCHEDULE);
+    setPreSchoolPeriods([]);
+    setGradePeriods(DEFAULT_BELL_SCHEDULE);
     setBellIntervalMinutes(45);
     setReceiptPrefix('');
     setLateFeeRule('₹50/day after 10th of due month');
@@ -419,7 +421,9 @@ export function SuperAdminWizardModal({
             if (d.workingDays === 'MON_FRI' || d.workingDays === 'MON_SAT') setWorkingDays(d.workingDays);
             if (d.termStructure === '2_TERMS' || d.termStructure === '3_TERMS') setTermStructure(d.termStructure);
             if (Array.isArray(d.terms)) setTerms(d.terms);
-            if (Array.isArray(d.bellSchedule)) setBellSchedule(d.bellSchedule);
+            if (Array.isArray(d.preSchoolPeriods)) setPreSchoolPeriods(d.preSchoolPeriods);
+            if (Array.isArray(d.gradePeriods)) setGradePeriods(d.gradePeriods);
+            else if (Array.isArray(d.bellSchedule)) setGradePeriods(d.bellSchedule);
             if (typeof d.bellIntervalMinutes === 'number') setBellIntervalMinutes(d.bellIntervalMinutes);
             if (typeof d.receiptPrefix === 'string') setReceiptPrefix(d.receiptPrefix);
             if (typeof d.lateFeeRule === 'string') setLateFeeRule(d.lateFeeRule);
@@ -483,7 +487,8 @@ export function SuperAdminWizardModal({
             workingDays,
             termStructure,
             terms,
-            bellSchedule,
+            preSchoolPeriods,
+            gradePeriods,
             bellIntervalMinutes,
             receiptPrefix,
             lateFeeRule,
@@ -539,7 +544,8 @@ export function SuperAdminWizardModal({
     workingDays,
     termStructure,
     terms,
-    bellSchedule,
+    preSchoolPeriods,
+    gradePeriods,
     bellIntervalMinutes,
     receiptPrefix,
     lateFeeRule,
@@ -923,11 +929,22 @@ export function SuperAdminWizardModal({
     }
     const termErr = validateAcademicTerms(termStructure, terms);
     if (termErr) return termErr;
-    if (bellSchedule.some((b) => !b.period.trim() || !b.time.trim())) {
+    if ([...preSchoolPeriods, ...gradePeriods].some((b) => !(b.period ?? b.label ?? '').trim() || !b.time.trim())) {
       return 'Every Bell Schedule row must have a Period Label and 12-hour IST timing.';
     }
     return null;
   };
+
+  const wizardGradeRangeLabel = (() => {
+    const nums = selectedGrades
+      .map((g) => {
+        const m = String(g || '').match(/^Grade\s+(\d+)$/i);
+        return m ? Number(m[1]) : null;
+      })
+      .filter((n): n is number => n !== null)
+      .sort((a, b) => a - b);
+    return nums.length > 0 ? `Grades ${nums[0]}–${nums[nums.length - 1]}` : 'Grades 1–12';
+  })();
 
   const handleSaveStep2 = async () => {
     setErrorMsg(null);
@@ -947,7 +964,10 @@ export function SuperAdminWizardModal({
           workingDays,
           termStructure,
           terms: terms.slice(0, termStructure === '3_TERMS' ? 3 : 2),
-          bellSchedule,
+          bellSchedule: gradePeriods.length > 0 ? gradePeriods : preSchoolPeriods,
+          preSchoolPeriods,
+          gradePeriods,
+          gradeRange: wizardGradeRangeLabel,
           bellIntervalMinutes,
           gradeConfigs
         }
@@ -2029,8 +2049,14 @@ export function SuperAdminWizardModal({
                   ))}
 
                   <BellScheduleEditor
-                    periods={bellSchedule}
-                    onChange={(next) => setBellSchedule(next as any)}
+                    splitByGroup
+                    periods={gradePeriods}
+                    onChange={(next) => setGradePeriods(next as any)}
+                    preSchoolPeriods={preSchoolPeriods}
+                    onChangePreSchool={(next) => setPreSchoolPeriods(next as any)}
+                    gradePeriods={gradePeriods}
+                    onChangeGrades={(next) => setGradePeriods(next as any)}
+                    gradeRangeLabel={wizardGradeRangeLabel}
                     bellIntervalMinutes={bellIntervalMinutes}
                     onChangeInterval={setBellIntervalMinutes}
                   />

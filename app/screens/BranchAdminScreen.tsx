@@ -110,7 +110,7 @@ const ADMIN_TAB_TO_SLUG: Record<string, string> = {
   settings: 'settings'
 };
 
-export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initialTab }) => {
+export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab; initialCreateMode?: 'student' | 'teacher' }> = ({ initialTab, initialCreateMode }) => {
   const dispatch = useAppDispatch();
   const { portalUser, portalLogout, activeBranchId, navigateTo } = useAuth();
   const { registerPageSearchItems, clearPageSearchItems } = usePageSearch();
@@ -135,6 +135,9 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
   useEffect(() => {
     if (initialTab) setActiveTab(initialTab);
   }, [initialTab]);
+  useEffect(() => {
+    if (initialCreateMode) setQuickAddTarget(initialCreateMode);
+  }, [initialCreateMode]);
   const [copilotQuery, setCopilotQuery] = useState('Show students with attendance under 75% and pending fees');
   const [copilotResult, setCopilotResult] = useState<string>('');
   const [adminEditTarget, setAdminEditTarget] = useState<{ type: 'application' | 'exam' | 'fee' | 'notice' | 'leave' | 'cms'; item: any } | null>(null);
@@ -454,7 +457,7 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
   const [applications, setApplications] = useState<any[]>([]);
   const [admSearch, setAdmSearch] = useState('');
   const debouncedAdmSearch = useDebouncedValue(admSearch, 300);
-  const [quickAddTarget, setQuickAddTarget] = useState<'student' | 'teacher' | null>(null);
+  const [quickAddTarget, setQuickAddTarget] = useState<'student' | 'teacher' | null>(initialCreateMode || null);
   const [admStatusFilter, setAdmStatusFilter] = useState('ALL');
   const [admDetailTarget, setAdmDetailTarget] = useState<any>(null);
   const loadedTabsRef = useRef<Record<string, boolean>>({});
@@ -701,6 +704,7 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
       sidebarItems={visibleSidebar}
       activeTab={activeTab}
       onSelectTab={(id) => {
+        setQuickAddTarget(null);
         setActiveTab(id as AdminTab);
         navigateTo(`/admin/${ADMIN_TAB_TO_SLUG[id] || 'dashboard'}`);
       }}
@@ -785,10 +789,26 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab }> = ({ initial
                 <View style={styles.card}>
                   <Text style={styles.cardTitle}>⚡ Quick Branch Actions</Text>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10 }}>
-                    <AnimatedButton style={styles.convertBtn} onPress={() => { setQuickAddTarget('student'); setActiveTab('students'); navigateTo('/admin/students'); }}>
+                    <AnimatedButton
+                      style={styles.convertBtn}
+                      onPress={() => {
+                        const bq = activeBranchId && activeBranchId !== 'ALL' ? `&branchId=${encodeURIComponent(activeBranchId)}` : '';
+                        setQuickAddTarget('student');
+                        setActiveTab('students');
+                        navigateTo(`/admin/students/new?mode=create${bq}`);
+                      }}
+                    >
                       <Text style={styles.convertBtnText}>+ Add Student</Text>
                     </AnimatedButton>
-                    <AnimatedButton style={styles.convertBtn} onPress={() => { setQuickAddTarget('teacher'); setActiveTab('teachers'); navigateTo('/admin/teachers'); }}>
+                    <AnimatedButton
+                      style={styles.convertBtn}
+                      onPress={() => {
+                        const bq = activeBranchId && activeBranchId !== 'ALL' ? `&branchId=${encodeURIComponent(activeBranchId)}` : '';
+                        setQuickAddTarget('teacher');
+                        setActiveTab('teachers');
+                        navigateTo(`/admin/teachers/new?mode=create${bq}`);
+                      }}
+                    >
                       <Text style={styles.convertBtnText}>+ Add Teacher</Text>
                     </AnimatedButton>
                     <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => { setActiveTab('notices'); navigateTo('/admin/notices'); }}>

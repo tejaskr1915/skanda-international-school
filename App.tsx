@@ -224,7 +224,9 @@ const MainNavigator: React.FC = () => {
           dashboard: 'kpis',
           admissions: 'admissions',
           students: 'students',
+          'students/new': 'students',
           teachers: 'teachers',
+          'teachers/new': 'teachers',
           'academic-setup': 'academic',
           timetable: 'timetable',
           attendance: 'attendance',
@@ -244,7 +246,9 @@ const MainNavigator: React.FC = () => {
           users: 'users',
           settings: 'settings'
         };
-        return <BranchAdminScreen initialTab={adminMap[slug]} />;
+        const createMode =
+          slug === 'students/new' ? 'student' : slug === 'teachers/new' ? 'teacher' : undefined;
+        return <BranchAdminScreen initialTab={adminMap[slug]} initialCreateMode={createMode} />;
       }
       return <UnifiedLoginScreen />;
     }
