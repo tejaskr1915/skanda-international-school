@@ -129,7 +129,7 @@ export const updateAdminApplication = createAsyncThunk(
 export const fetchAdminStudents = createAsyncThunk(
   'branchAdmin/fetchStudents',
   async (params?: Record<string, any>) => {
-    const res = await api.getAdminStudents(params);
+    const res = await api.getBranchStudents(params);
     return res?.students || res || [];
   }
 );
@@ -226,6 +226,16 @@ const branchAdminSlice = createSlice({
     setTeachersList(state, action: PayloadAction<any[]>) {
       state.teachers.list = action.payload;
     },
+    patchTeacherInList(state, action: PayloadAction<any>) {
+      const updated = action.payload;
+      if (!updated?.id) return;
+      state.teachers.list = state.teachers.list.map((t) => (t.id === updated.id ? { ...t, ...updated } : t));
+    },
+    patchStudentInList(state, action: PayloadAction<any>) {
+      const updated = action.payload;
+      if (!updated?.id) return;
+      state.students.list = state.students.list.map((s) => (s.id === updated.id ? { ...s, ...updated } : s));
+    },
     setAttendanceRecords(state, action: PayloadAction<any[]>) {
       state.attendance.records = action.payload;
       state.attendance.summary = computeAttendanceSummary(action.payload);
@@ -304,6 +314,27 @@ const branchAdminSlice = createSlice({
     },
     setAcademicSetup(state, action: PayloadAction<any>) {
       state.academicSetup = action.payload;
+    },
+    setPtmEvents(state, action: PayloadAction<any[]>) {
+      state.ptm = Array.isArray(action.payload) ? action.payload : [];
+    },
+    upsertPtmEvent(state, action: PayloadAction<any>) {
+      const ev = action.payload;
+      if (!ev?.id) return;
+      const idx = state.ptm.findIndex((p) => p.id === ev.id);
+      if (idx === -1) state.ptm.unshift(ev);
+      else state.ptm[idx] = ev;
+    },
+    patchPtmSlotInEvent(state, action: PayloadAction<{ eventId: string; slot: any }>) {
+      const { eventId, slot } = action.payload || {};
+      if (!eventId || !slot?.id) return;
+      const ev = state.ptm.find((p) => p.id === eventId);
+      if (!ev) return;
+      const slots = Array.isArray(ev.slots) ? ev.slots : [];
+      const sIdx = slots.findIndex((s: any) => s.id === slot.id);
+      if (sIdx === -1) slots.push(slot);
+      else slots[sIdx] = { ...slots[sIdx], ...slot };
+      ev.slots = slots;
     }
   },
   extraReducers: (builder) => {
@@ -407,6 +438,8 @@ export const {
   setSelectedApplication,
   setStudentsList,
   setTeachersList,
+  patchTeacherInList,
+  patchStudentInList,
   setAttendanceRecords,
   setAttendanceFilters,
   openAttendanceOverrideModal,
@@ -420,7 +453,10 @@ export const {
   setLeavesList,
   setExamsList,
   setTransportData,
-  setAcademicSetup
+  setAcademicSetup,
+  setPtmEvents,
+  upsertPtmEvent,
+  patchPtmSlotInEvent
 } = branchAdminSlice.actions;
 
 export default branchAdminSlice.reducer;

@@ -466,6 +466,12 @@ if (Platform.OS === 'web' && typeof document !== 'undefined') {
       ::-webkit-scrollbar-thumb:hover {
         background: #1D4ED8;
       }
+
+      @media print {
+        .no-print {
+          display: none !important;
+        }
+      }
     `;
     document.head.appendChild(styleEl);
   }

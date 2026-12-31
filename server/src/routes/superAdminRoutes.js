@@ -7,6 +7,13 @@ const {
   validateAcademicTermsBackend,
   validateConsecutiveAcademicYearBackend
 } = require('../utils/branchValidation');
+const {
+  validateIndianPhone,
+  validateStrongPassword,
+  INDIAN_PHONE_ERROR,
+  STRONG_PASSWORD_ERROR
+} = require('../utils/validators');
+const { verifyPincodeForLocation } = require('../utils/pincodeValidator');
 const { portalAuthMiddleware, requireRole } = require('../middleware/rbac');
 
 router.use(portalAuthMiddleware);
@@ -23,7 +30,7 @@ router.get('/branches', async (req, res) => {
     const isScoped = rawBranch && rawBranch.toUpperCase() !== 'ALL';
     const branches = await prisma.branch.findMany({
       where: isScoped ? { OR: [{ id: rawBranch }, { code: rawBranch }] } : undefined,
-      orderBy: { createdAt: 'asc' },
+      orderBy: [{ isMainBranch: 'desc' }, { createdAt: 'asc' }],
       include: {
         academicYears: true,
         _count: {
@@ -71,8 +78,11 @@ router.post('/branches/main', async (req, res) => {
     if (cleanAddress.length > 500) {
       return res.status(400).json({ success: false, message: 'Address must be 500 characters or fewer.' });
     }
-    if (cleanPincode && !/^\d{6}$/.test(cleanPincode)) {
-      return res.status(400).json({ success: false, message: 'Pincode must be a valid 6-digit number.' });
+    if (cleanPincode) {
+      const pinCheck = await verifyPincodeForLocation({ pincode: cleanPincode, state: cleanState, city: cleanCity });
+      if (!pinCheck.valid) {
+        return res.status(400).json({ success: false, message: pinCheck.message });
+      }
     }
     if (cleanPhone && !isValidOfficialPhone(cleanPhone)) {
       return res.status(400).json({ success: false, message: 'Contact phone must be a valid 10-digit number.' });
@@ -103,10 +113,10 @@ router.post('/branches/main', async (req, res) => {
       const adminEmail = String(branchAdmin.email || '').trim().toLowerCase();
       const adminPhone = String(branchAdmin.phone || '').replace(/\D/g, '');
       const adminPassword = String(branchAdmin.password || '');
-      if (!adminName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail) || !isValidIndianMobile(adminPhone) || adminPassword.length < 8) {
+      if (!adminName || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail) || !isValidIndianMobile(adminPhone) || !validateStrongPassword(adminPassword).valid) {
         return res.status(400).json({
           success: false,
-          message: 'Admin requires a name, valid email, valid 10-digit Indian mobile number, and password of at least 8 characters.'
+          message: `Admin requires a name, valid email, ${INDIAN_PHONE_ERROR} ${STRONG_PASSWORD_ERROR}`
         });
       }
       const duplicateAdmin = await prisma.user.findFirst({
@@ -183,13 +193,11 @@ router.post('/branches/main', async (req, res) => {
 });
 
 function isValidOfficialPhone(raw) {
-  const d = String(raw || '').replace(/\D/g, '');
-  return /^[2-9]\d{9}$/.test(d) && !/^(\d)\1{9}$/.test(d);
+  return validateIndianPhone(raw).valid;
 }
 
 function isValidIndianMobile(raw) {
-  const d = String(raw || '').replace(/\D/g, '');
-  return /^[6-9]\d{9}$/.test(d) && !/^(\d)\1{9}$/.test(d);
+  return validateIndianPhone(raw).valid;
 }
 
 function mapInstitutionMode(institutionType, fallbackMode) {
@@ -415,8 +423,11 @@ router.post('/branches', async (req, res) => {
     if (cleanAddress && !cleanPincode) {
       return res.status(400).json({ success: false, message: '6-digit Pincode is required when campus address is entered.' });
     }
-    if (cleanPincode && !/^\d{6}$/.test(cleanPincode)) {
-      return res.status(400).json({ success: false, message: 'Pincode must be a valid 6-digit number.' });
+    if (cleanPincode) {
+      const pinCheck = await verifyPincodeForLocation({ pincode: cleanPincode, state: cleanState, city: cleanCity });
+      if (!pinCheck.valid) {
+        return res.status(400).json({ success: false, message: pinCheck.message });
+      }
     }
     if (cleanPhone && !isValidOfficialPhone(cleanPhone)) {
       return res.status(400).json({ success: false, message: 'Official Phone must be a valid 10-digit number (digits 2-9 start, no repeating digits).' });
@@ -483,10 +494,10 @@ router.post('/branches', async (req, res) => {
       const admEmail = String(branchAdmin.email || '').trim().toLowerCase();
       const admPhone = String(branchAdmin.phone || '').replace(/\D/g, '');
       const admPass = String(branchAdmin.password || '');
-      if (!String(branchAdmin.fullName || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(admEmail) || !isValidIndianMobile(admPhone) || admPass.length < 8) {
+      if (!String(branchAdmin.fullName || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(admEmail) || !isValidIndianMobile(admPhone) || !validateStrongPassword(admPass).valid) {
         return res.status(400).json({
           success: false,
-          message: 'Branch Admin requires Full Name, valid Email, valid 10-digit Indian mobile (starts 6-9), and Password (min 8 chars).'
+          message: `Branch Admin requires Full Name, valid Email, ${INDIAN_PHONE_ERROR} ${STRONG_PASSWORD_ERROR}`
         });
       }
       const dupUser = await prisma.user.findFirst({
@@ -639,6 +650,14 @@ router.post('/branches', async (req, res) => {
             hasLabs: true,
             hasSmartClassrooms: true
           }
+        }
+      });
+
+      await tx.academicYear.create({
+        data: {
+          branchId: branch.id,
+          name: cleanYear,
+          isCurrent: true
         }
       });
 
@@ -929,8 +948,13 @@ router.put('/branches/:id', async (req, res) => {
     }
     if (pincode !== undefined && String(pincode || '').trim() !== '') {
       const cleanPin = String(pincode || '').replace(/\D/g, '');
-      if (!/^\d{6}$/.test(cleanPin)) {
-        return res.status(400).json({ success: false, message: 'Pincode must be a valid 6-digit number.' });
+      const pinCheck = await verifyPincodeForLocation({
+        pincode: cleanPin,
+        state: state !== undefined ? state : existing.state,
+        city: city !== undefined ? city : existing.city
+      });
+      if (!pinCheck.valid) {
+        return res.status(400).json({ success: false, message: pinCheck.message });
       }
     }
     const resolvedPhoneInput = officialPhone !== undefined ? officialPhone : phone;
@@ -975,20 +999,27 @@ router.put('/branches/:id', async (req, res) => {
         for (const gc of academicConfig.gradeConfigs) {
           const gradeName = String(gc.gradeName || gc.name || '').trim();
           if (!gradeName) continue;
-          const intakeNum = Number(gc.maxIntake);
+          const intakeNum = Number(gc.maxIntakePerSection ?? gc.maxIntake);
           if (!Number.isInteger(intakeNum) || intakeNum < 1 || intakeNum > 500) {
             return res.status(400).json({
               success: false,
-              message: `Max Intake for ${gradeName} must be a whole number between 1 and 500.`
+              message: `Max Intake / Sec for ${gradeName} must be a whole number between 1 and 500.`
             });
           }
-          const enrolledCount = await prisma.studentProfile.count({
-            where: { branchId, classOrCourse: gradeName }
+          const enrolledRows = await prisma.studentProfile.findMany({
+            where: { branchId, classOrCourse: gradeName },
+            select: { section: true }
           });
-          if (intakeNum < enrolledCount) {
+          const secCounts = {};
+          for (const row of enrolledRows) {
+            const secKey = String(row.section || 'A').trim().toUpperCase();
+            secCounts[secKey] = (secCounts[secKey] || 0) + 1;
+          }
+          const maxSecEntry = Object.entries(secCounts).sort((a, b) => b[1] - a[1])[0];
+          if (maxSecEntry && intakeNum < maxSecEntry[1]) {
             return res.status(400).json({
               success: false,
-              message: `Cannot reduce intake for ${gradeName} to ${intakeNum} because ${enrolledCount} students are already enrolled.`
+              message: `Cannot reduce Max Intake / Sec for ${gradeName} to ${intakeNum} because Section ${maxSecEntry[0]} already has ${maxSecEntry[1]} enrolled students.`
             });
           }
           const tuition = gc.tuitionFee === '' || gc.tuitionFee === undefined || gc.tuitionFee === null ? 0 : Number(gc.tuitionFee);
@@ -1061,10 +1092,10 @@ router.put('/branches/:id', async (req, res) => {
       const admEmail = String(branchAdmin.email || '').trim().toLowerCase();
       const admPhone = String(branchAdmin.phone || '').replace(/\D/g, '');
       const admPass = String(branchAdmin.password || '');
-      if (!String(branchAdmin.fullName || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(admEmail) || !isValidIndianMobile(admPhone) || admPass.length < 8) {
+      if (!String(branchAdmin.fullName || '').trim() || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(admEmail) || !isValidIndianMobile(admPhone) || !validateStrongPassword(admPass).valid) {
         return res.status(400).json({
           success: false,
-          message: 'Branch Admin requires Full Name, valid Email, valid 10-digit Indian mobile (starts 6-9), and Password (min 8 chars).'
+          message: `Branch Admin requires Full Name, valid Email, ${INDIAN_PHONE_ERROR} ${STRONG_PASSWORD_ERROR}`
         });
       }
       const dupUser = await prisma.user.findFirst({
@@ -1156,7 +1187,7 @@ router.put('/branches/:id', async (req, res) => {
                 name: gradeName,
                 institutionType: rowInstType,
                 sections: Array.isArray(gc.sections) ? gc.sections : ['A'],
-                seatCapacity: Number(gc.maxIntake) || 40
+                seatCapacity: Number(gc.maxIntakePerSection ?? gc.maxIntake) || 40
               }
             });
 
@@ -1537,22 +1568,22 @@ router.post('/users', async (req, res) => {
     if (rawMob && !isValidIndianMobile(rawMob)) {
       return res.status(400).json({
         success: false,
-        message: 'Phone number must be a valid 10-digit Indian mobile number (starts with 6-9).'
+        message: INDIAN_PHONE_ERROR
       });
     }
-    if (password && password.length < 8) {
+    if (password && !validateStrongPassword(password).valid) {
       return res.status(400).json({
         success: false,
-        message: 'Temporary password must be at least 8 characters.'
+        message: STRONG_PASSWORD_ERROR
       });
     }
 
     if (cleanRole === 'TEACHER') {
-      if (!mobile || !/^\d{10}$/.test(String(mobile).replace(/\D/g, ''))) {
-        return res.status(400).json({ success: false, message: '10-digit phone number is required for teachers.' });
+      if (!mobile || !validateIndianPhone(mobile).valid) {
+        return res.status(400).json({ success: false, message: INDIAN_PHONE_ERROR });
       }
-      if (!password || password.length < 8) {
-        return res.status(400).json({ success: false, message: 'Password (min 8 characters) is required for teachers.' });
+      if (!password || !validateStrongPassword(password).valid) {
+        return res.status(400).json({ success: false, message: STRONG_PASSWORD_ERROR });
       }
       const p = permissions || {};
       const hasTeacherProfileFields =
@@ -1845,7 +1876,7 @@ async function handleUpdateAdminUser(req, res) {
     if (mobile !== undefined || phone !== undefined) {
       const rawPhone = String(mobile ?? phone ?? '').replace(/\D/g, '');
       if (!isValidIndianMobile(rawPhone)) {
-        return res.status(400).json({ success: false, message: 'Phone must be a valid 10-digit Indian mobile number (starts with 6-9).' });
+        return res.status(400).json({ success: false, message: INDIAN_PHONE_ERROR });
       }
       updateData.mobile = rawPhone;
     }
@@ -1861,8 +1892,8 @@ async function handleUpdateAdminUser(req, res) {
     const rawPwd = newPassword !== undefined ? newPassword : password;
     if (rawPwd !== undefined && String(rawPwd).trim().length > 0) {
       const pwdStr = String(rawPwd);
-      if (pwdStr.length < 8) {
-        return res.status(400).json({ success: false, message: 'Password must be at least 8 characters.' });
+      if (!validateStrongPassword(pwdStr).valid) {
+        return res.status(400).json({ success: false, message: STRONG_PASSWORD_ERROR });
       }
       if (confirmPassword !== undefined && pwdStr !== String(confirmPassword)) {
         return res.status(400).json({ success: false, message: 'New Password and Confirm New Password do not match.' });

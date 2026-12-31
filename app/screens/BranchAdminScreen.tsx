@@ -12,7 +12,8 @@ import {
 } from 'react-native';
 import { useAuth } from '../context/AuthContext';
 import { usePageSearch } from '../context/PageSearchContext';
-import { useAppDispatch } from '../store/hooks';
+import { useAppDispatch, useAppSelector } from '../store/hooks';
+import { printStructuredReport } from '../utils/printReport';
 import {
   setAcademicSetup,
   setAdmissionsList,
@@ -36,8 +37,9 @@ import { ConfirmDeleteModal } from '../components/ConfirmDeleteModal';
 import { BranchAdminModules } from '../components/BranchAdminModules';
 import { DateInput } from '../components/DateInput';
 import { FloatingSelect } from '../components/FloatingSelect';
+import { NoticesModule } from '../components/NoticesModule';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
-import { sortGradeNames } from '../constants/branchRules';
+import { getSectionsForClass, sortGradeNames } from '../constants/branchRules';
 
 type AdminTab =
   | 'kpis'
@@ -167,28 +169,25 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab; initialCreateM
   const [overrideSubmitting, setOverrideSubmitting] = useState(false);
   const [overrideError, setOverrideError] = useState('');
 
-  // Issue 7: Create Exam Modal
+  // Issue 7: Create & Edit Exam Modal
   const [createExamOpen, setCreateExamOpen] = useState(false);
+  const [editingExamId, setEditingExamId] = useState<string | null>(null);
   const [ceName, setCeName] = useState('');
   const [ceType, setCeType] = useState('Mid-Term');
+  const [ceMaxPapersPerDay, setCeMaxPapersPerDay] = useState<1 | 2>(1);
   const [ceAcademicYear, setCeAcademicYear] = useState('2026-2027');
   const [ceClass, setCeClass] = useState('Grade 10');
   const [ceSection, setCeSection] = useState('All Sections');
   const [ceDate, setCeDate] = useState('2026-12-15');
   const [ceEndDate, setCeEndDate] = useState('2026-12-22');
   const [ceMinPassingPct, setCeMinPassingPct] = useState('35');
-  const [cePapers, setCePapers] = useState<Array<{ subject: string; examDate: string; startTime: string; durationMins: string; maxMarks: string; passMarks: string; room: string }>>([
-    { subject: 'Mathematics', examDate: '2026-12-15', startTime: '09:30', durationMins: '180', maxMarks: '100', passMarks: '35', room: 'Hall A' }
+  const [ceModalError, setCeModalError] = useState('');
+  const [cePapers, setCePapers] = useState<Array<{ subject: string; examDate: string; startTime: string; endTime: string; durationMins: string; maxMarks: string; passMarks: string; room: string }>>([
+    { subject: 'Mathematics', examDate: '2026-12-15', startTime: '09:30 AM', endTime: '11:00 AM', durationMins: '90', maxMarks: '100', passMarks: '35', room: 'Hall A' }
   ]);
 
-  // Notices & WhatsApp Group Broadcast
+  // Notices list (for page search & edit modal)
   const [noticesList, setNoticesList] = useState<any[]>([]);
-  const [noticeTitle, setNoticeTitle] = useState('');
-  const [noticeBody, setNoticeBody] = useState('');
-  const [noticeAudience, setNoticeAudience] = useState('Students & Parents');
-  const [noticeClass, setNoticeClass] = useState('ALL');
-  const [noticeWhatsappGroup, setNoticeWhatsappGroup] = useState(false);
-  const [noticeWaSentBadge, setNoticeWaSentBadge] = useState(false);
 
   // Issue 8: Scholarship & Payment Modals
   const [scholarshipTarget, setScholarshipTarget] = useState<any>(null);
@@ -526,11 +525,11 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab; initialCreateM
       );
     } else if (activeTab === 'notices') {
       registerPageSearchItems(
-        (noticesList || []).map((n: any) => ({
-          id: `not-${n.id}`,
-          title: n.title || 'Notice',
-          subtitle: n.body || '',
-          badge: n.targetAudience || 'NOTICE',
+        (Array.isArray(noticesList) ? noticesList : []).filter(Boolean).map((n: any, idx: number) => ({
+          id: `not-${n?.id || idx}`,
+          title: String(n?.title || 'Notice'),
+          subtitle: String(n?.body || ''),
+          badge: String(n?.targetAudience || 'NOTICE'),
           category: 'Notices',
           onSelect: () => openAdminEdit('notice', n)
         }))
@@ -609,9 +608,18 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab; initialCreateM
         setInvoices(res.invoices || []);
         dispatch(setFeesList(res.invoices || []));
       } else if (tabToLoad === 'notices') {
-        const res = await api.getBranchNotices();
-        setNoticesList(res.notices || []);
-        dispatch(setReduxNoticesList(res.notices || []));
+        const [res, kpiRes] = await Promise.all([
+          api.getBranchNotices(),
+          !branchInfo ? api.getBranchKpis().catch(() => null) : Promise.resolve(null)
+        ]);
+        const list = Array.isArray(res?.notices) ? res.notices : Array.isArray(res) ? res : [];
+        setNoticesList(list);
+        dispatch(setReduxNoticesList(list));
+        if (kpiRes?.branch) {
+          setBranchInfo(kpiRes.branch);
+          setKpis(kpiRes.kpis || null);
+          dispatch(setAcademicSetup(kpiRes.branch));
+        }
       } else if (!branchInfo) {
         const kpiRes = await api.getBranchKpis();
         setBranchInfo(kpiRes.branch);
@@ -1007,7 +1015,28 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab; initialCreateM
                       </TouchableOpacity>
                       <TouchableOpacity
                         style={styles.smallOutlineBtn}
-                        onPress={() => { if (Platform.OS === 'web' && typeof window !== 'undefined') window.print(); }}
+                        onPress={() => {
+                          printStructuredReport({
+                            title: 'Attendance Monitor Report',
+                            subtitle: `Date: ${attDate} • Class: ${attClass || 'All'} • Section: ${attSection || 'All'}`,
+                            branchName: branchInfo?.name || 'Skanda International School',
+                            summaryCards: [
+                              { label: 'Total Enrolled', value: totalEnrolled },
+                              { label: 'Present', value: presentTotal },
+                              { label: 'Absent', value: absentTotal },
+                              { label: 'Late', value: lateTotal },
+                              { label: 'Attendance %', value: `${pct}%` }
+                            ],
+                            columns: ['Admission No', 'Student Name', 'Class / Section', 'Status', 'Remarks'],
+                            rows: (classRows || []).map((r: any) => [
+                              r.admissionNo || r.student?.admissionNo || '—',
+                              r.studentName || r.student?.user?.fullName || r.fullName || '—',
+                              `${r.classOrCourse || r.student?.classOrCourse || '—'}${r.section || r.student?.section ? ` - ${r.section || r.student?.section}` : ''}`,
+                              r.status || 'UNMARKED',
+                              r.remarks || r.reason || '—'
+                            ])
+                          });
+                        }}
                       >
                         <Text style={styles.smallOutlineText}>🖨️ Print</Text>
                       </TouchableOpacity>
@@ -1281,7 +1310,18 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab; initialCreateM
               <View style={styles.card}>
                 <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10, marginBottom: 12 }}>
                   <Text style={styles.cardTitle}>🎓 Exam Results Lock/Publish & QR Hall Tickets</Text>
-                  <AnimatedButton style={styles.convertBtn} onPress={() => setCreateExamOpen(true)}>
+                  <AnimatedButton
+                    style={styles.convertBtn}
+                    onPress={() => {
+                      setEditingExamId(null);
+                      setCeName('');
+                      setCeType('Mid-Term');
+                      setCeMaxPapersPerDay(1);
+                      setCeModalError('');
+                      setCePapers([{ subject: 'Mathematics', examDate: ceDate, startTime: '09:30 AM', endTime: '11:00 AM', durationMins: '90', maxMarks: '100', passMarks: '35', room: 'Hall A' }]);
+                      setCreateExamOpen(true);
+                    }}
+                  >
                     <Text style={styles.convertBtnText}>+ Create Exam</Text>
                   </AnimatedButton>
                 </View>
@@ -1299,7 +1339,36 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab; initialCreateM
                       <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
                         <TouchableOpacity
                           style={styles.smallOutlineBtn}
-                          onPress={() => openAdminEdit('exam', ex)}
+                          onPress={() => {
+                            const resolvedType = ex.examType || ex.examCategory || 'Mid-Term';
+                            const isInt = String(resolvedType).toLowerCase().includes('internal') || String(resolvedType).toLowerCase().includes('unit');
+                            setEditingExamId(ex.id);
+                            setCeName(ex.name || '');
+                            setCeType(resolvedType);
+                            setCeMaxPapersPerDay(ex.maxPapersPerDay === 2 || isInt ? 2 : 1);
+                            setCeAcademicYear(ex.academicYear || '2026-2027');
+                            setCeClass(ex.classOrCourse || 'Grade 10');
+                            setCeSection(ex.section || 'All Sections');
+                            setCeDate(ex.startDate || ex.examDate || '2026-12-15');
+                            setCeEndDate(ex.endDate || ex.examDate || '2026-12-22');
+                            setCeMinPassingPct(String(ex.minPassingPct ?? 35));
+                            setCeModalError('');
+                            setCePapers(
+                              Array.isArray(ex.papers) && ex.papers.length > 0
+                                ? ex.papers.map((p: any) => ({
+                                    subject: p.subject || '',
+                                    examDate: p.examDate || ex.examDate || '2026-12-15',
+                                    startTime: p.startTime || '09:30 AM',
+                                    endTime: p.endTime || '11:00 AM',
+                                    durationMins: String(p.durationMins ?? 90),
+                                    maxMarks: String(p.maxMarks ?? 100),
+                                    passMarks: String(p.passMarks ?? 35),
+                                    room: p.room || 'Hall A'
+                                  }))
+                                : [{ subject: 'Mathematics', examDate: ex.examDate || '2026-12-15', startTime: '09:30 AM', endTime: '11:00 AM', durationMins: '90', maxMarks: '100', passMarks: '35', room: 'Hall A' }]
+                            );
+                            setCreateExamOpen(true);
+                          }}
                         >
                           <Text style={styles.smallOutlineText}>✏️ Edit</Text>
                         </TouchableOpacity>
@@ -1430,149 +1499,11 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab; initialCreateM
             {activeTab === 'ptm' && <CommsPtmWorkspace mode="admin" />}
 
             {activeTab === 'notices' && (
-              <View style={{ gap: 14 }}>
-                <View style={styles.card}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 8, marginBottom: 10 }}>
-                    <View>
-                      <Text style={styles.cardTitle}>📢 School Notices & Circulars</Text>
-                      <Text style={styles.rowMeta}>Publish official notices to the portal and optionally broadcast to the WhatsApp Group.</Text>
-                    </View>
-                    {noticeWaSentBadge ? (
-                      <View style={{ backgroundColor: '#ECFDF5', borderColor: '#A7F3D0', borderWidth: 1, borderRadius: 999, paddingHorizontal: 12, paddingVertical: 5 }}>
-                        <Text style={{ color: '#047857', fontSize: 12, fontWeight: '800' }}>Sent to WhatsApp Group ✓</Text>
-                      </View>
-                    ) : null}
-                  </View>
-
-                  <View style={{ marginBottom: 10 }}>
-                    <Text style={styles.fieldLabel}>Notice Title <Text style={{ color: '#DC2626' }}>*</Text></Text>
-                    <TextInput
-                      style={styles.input}
-                      placeholder="e.g. Annual Sports Day Circular"
-                      placeholderTextColor="#94A3B8"
-                      value={noticeTitle}
-                      onChangeText={setNoticeTitle}
-                    />
-                  </View>
-                  <View>
-                    <Text style={styles.fieldLabel}>Message Body <Text style={{ color: '#DC2626' }}>*</Text></Text>
-                    <TextInput
-                      style={[styles.input, { minHeight: 80, textAlignVertical: 'top' }]}
-                      placeholder="e.g. Dear parents, Annual Sports Day will be held on..."
-                      placeholderTextColor="#94A3B8"
-                      multiline
-                      value={noticeBody}
-                      onChangeText={setNoticeBody}
-                    />
-                  </View>
-
-                  <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 12, marginTop: 10 }}>
-                    <View style={{ flex: 1, minWidth: 200 }}>
-                      <FloatingSelect
-                        label="Target Audience"
-                        value={noticeAudience}
-                        options={['All', 'Teachers', 'Students', 'Parents', 'Students & Parents']}
-                        onSelect={setNoticeAudience}
-                      />
-                    </View>
-                    <View style={{ flex: 1, minWidth: 200 }}>
-                      <FloatingSelect
-                        label="Target Class / Grade"
-                        value={noticeClass || 'ALL'}
-                        options={[
-                          'ALL',
-                          ...sortGradeNames([
-                            'Nursery', 'LKG', 'UKG',
-                            'Grade 1', 'Grade 2', 'Grade 3', 'Grade 4', 'Grade 5',
-                            'Grade 6', 'Grade 7', 'Grade 8', 'Grade 9', 'Grade 10',
-                            '1st PU', '2nd PU', 'B.Tech', 'B.E.', 'BCA', 'BBA', 'B.Com', 'B.Sc'
-                          ])
-                        ]}
-                        onSelect={setNoticeClass}
-                      />
-                    </View>
-                  </View>
-
-                  <TouchableOpacity
-                    style={[
-                      styles.smallOutlineBtn,
-                      { alignSelf: 'flex-start', marginTop: 10 },
-                      noticeWhatsappGroup && { backgroundColor: '#ECFDF5', borderColor: '#15803D' }
-                    ]}
-                    onPress={() => setNoticeWhatsappGroup((v) => !v)}
-                  >
-                    <Text style={[styles.smallOutlineText, noticeWhatsappGroup && { color: '#15803D' }]}>
-                      {noticeWhatsappGroup ? '✓ Broadcast to WhatsApp Group (Group Message)' : '+ Broadcast to WhatsApp Group (Group Message)'}
-                    </Text>
-                  </TouchableOpacity>
-
-                  <AnimatedButton
-                    style={[styles.convertBtn, { alignSelf: 'flex-start', marginTop: 12, marginBottom: 14 }]}
-                    onPress={async () => {
-                      if (!noticeTitle.trim() || !noticeBody.trim()) {
-                        setNotice('⚠️ Notice Title and Message Body are required.');
-                        return;
-                      }
-                      try {
-                        setNoticeWaSentBadge(false);
-                        const res = await api.publishBranchNotice({
-                          title: noticeTitle.trim(),
-                          body: noticeBody.trim(),
-                          targetAudience: noticeAudience,
-                          targetClass: noticeClass.trim() || 'ALL',
-                          broadcastToWhatsappGroup: noticeWhatsappGroup
-                        });
-                        if (res?.sentToWhatsappGroup) setNoticeWaSentBadge(true);
-                        setNotice(
-                          res?.sentToWhatsappGroup
-                            ? '✅ Notice published & Sent to WhatsApp Group ✓'
-                            : '✅ Notice published to portal.'
-                        );
-                        setNoticeTitle('');
-                        setNoticeBody('');
-                        const nRes = await api.getBranchNotices().catch(() => null);
-                        if (nRes?.notices) setNoticesList(nRes.notices);
-                      } catch (e: any) {
-                        setNotice(`⚠️ ${e.message || 'Failed to publish notice.'}`);
-                      }
-                    }}
-                  >
-                    <Text style={styles.convertBtnText}>Publish Notice</Text>
-                  </AnimatedButton>
-
-                  {noticesList.length === 0 ? (
-                    <Text style={styles.rowMeta}>No notices published yet.</Text>
-                  ) : (
-                    noticesList.map((n) => (
-                      <View key={n.id} style={styles.rowCard}>
-                        <View style={{ flex: 1 }}>
-                          <Text style={styles.rowTitle}>{n.title}</Text>
-                          <Text style={styles.rowMeta}>{n.body}</Text>
-                        </View>
-                        <View style={{ flexDirection: 'row', gap: 6 }}>
-                          <TouchableOpacity
-                            style={styles.smallOutlineBtn}
-                            onPress={() => openAdminEdit('notice' as any, n)}
-                          >
-                            <Text style={styles.smallOutlineText}>✏️ Edit</Text>
-                          </TouchableOpacity>
-                          <TouchableOpacity
-                            style={[styles.smallOutlineBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
-                            onPress={async () => {
-                              await api.deleteBranchNotice(n.id);
-                              setNoticesList((prev) => prev.filter((x) => x.id !== n.id));
-                            }}
-                          >
-                            <Text style={[styles.smallOutlineText, { color: '#DC2626' }]}>🗑️</Text>
-                          </TouchableOpacity>
-                        </View>
-                      </View>
-                    ))
-                  )}
-                </View>
-
-                <CommsPtmWorkspace mode="admin" whatsappOnly />
-              </View>
+              <NoticesModule
+                branchInfo={branchInfo}
+                onEditNotice={(n) => openAdminEdit('notice' as any, n)}
+                onNotify={setNotice}
+              />
             )}
 
             {activeTab === 'copilot' && (
@@ -2050,13 +1981,13 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab; initialCreateM
         </View>
       </Modal>
 
-      {/* Create Exam Modal */}
-      <Modal visible={createExamOpen} transparent animationType="fade" onRequestClose={() => setCreateExamOpen(false)}>
+      {/* Create / Edit Exam Modal */}
+      <Modal visible={createExamOpen} transparent animationType="fade" onRequestClose={() => { setEditingExamId(null); setCeModalError(''); setCreateExamOpen(false); }}>
         <View style={{ flex: 1, backgroundColor: 'rgba(15, 23, 42, 0.55)', justifyContent: 'center', alignItems: 'center', padding: 16 }}>
-          <View style={{ width: '100%', maxWidth: 680, maxHeight: '90%', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
+          <View style={{ width: '100%', maxWidth: 720, maxHeight: '90%', backgroundColor: '#FFFFFF', borderRadius: 16, padding: 20 }}>
             <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 8 }}>
-              <Text style={styles.cardTitle}>🎓 + Create Exam & Timetable</Text>
-              <TouchableOpacity onPress={() => setCreateExamOpen(false)} style={{ padding: 4 }}>
+              <Text style={styles.cardTitle}>{editingExamId ? '✏️ Edit Exam & Timetable' : '🎓 + Create Exam & Timetable'}</Text>
+              <TouchableOpacity onPress={() => { setEditingExamId(null); setCeModalError(''); setCreateExamOpen(false); }} style={{ padding: 4 }}>
                 <Text style={{ fontSize: 16, fontWeight: '800', color: '#475569' }}>✕</Text>
               </TouchableOpacity>
             </View>
@@ -2066,17 +1997,36 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab; initialCreateM
                 <TextInput style={styles.input} value={ceName} onChangeText={setCeName} placeholder="e.g. Term 1 Examination 2026" placeholderTextColor="#94A3B8" />
               </View>
 
-              <Text style={styles.fieldLabel}>Exam Category <Text style={{ color: '#DC2626' }}>*</Text></Text>
-              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
-                {['Unit Test', 'Mid-Term', 'Final / Annual', 'Practical', 'Internal'].map((cat) => (
-                  <TouchableOpacity
-                    key={cat}
-                    style={[styles.smallOutlineBtn, ceType === cat && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]}
-                    onPress={() => setCeType(cat)}
-                  >
-                    <Text style={[styles.smallOutlineText, ceType === cat && { color: '#FFFFFF' }]}>{cat}</Text>
-                  </TouchableOpacity>
-                ))}
+              <View style={{ flexDirection: 'row', gap: 12, flexWrap: 'wrap' }}>
+                <View style={{ flex: 1.4, minWidth: 240 }}>
+                  <FloatingSelect
+                    label="Exam Type *"
+                    value={ceType}
+                    options={['Internal Assessment / Unit Test', 'Mid-Term', 'Final / Annual', 'Practical']}
+                    onSelect={(val) => {
+                      setCeType(val);
+                      const isInt = val.toLowerCase().includes('internal') || val.toLowerCase().includes('unit');
+                      setCeMaxPapersPerDay(isInt ? 2 : 1);
+                    }}
+                  />
+                </View>
+                <View style={{ flex: 1, minWidth: 200 }}>
+                  <Text style={styles.fieldLabel}>Papers Allowed Per Day <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <View style={{ flexDirection: 'row', gap: 8 }}>
+                    {([
+                      { label: '1 Exam / Day', val: 1 as const },
+                      { label: 'Up to 2 Exams / Day', val: 2 as const }
+                    ]).map((opt) => (
+                      <TouchableOpacity
+                        key={opt.val}
+                        style={[styles.smallOutlineBtn, ceMaxPapersPerDay === opt.val && { backgroundColor: '#1D4ED8', borderColor: '#1D4ED8' }]}
+                        onPress={() => setCeMaxPapersPerDay(opt.val)}
+                      >
+                        <Text style={[styles.smallOutlineText, ceMaxPapersPerDay === opt.val && { color: '#FFFFFF' }]}>{opt.label}</Text>
+                      </TouchableOpacity>
+                    ))}
+                  </View>
+                </View>
               </View>
 
               <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
@@ -2104,151 +2054,298 @@ export const BranchAdminScreen: React.FC<{ initialTab?: AdminTab; initialCreateM
               </View>
 
               <Text style={{ fontSize: 13, fontWeight: '800', color: '#1E3A8A', marginTop: 6 }}>Subject-Wise Timetable & Marks * (Min 1 Paper)</Text>
-              {cePapers.map((p, idx) => (
-                <View key={idx} style={{ padding: 12, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', gap: 8 }}>
-                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center' }}>
-                    <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>Paper #{idx + 1}</Text>
-                    {cePapers.length > 1 && (
-                      <TouchableOpacity onPress={() => setCePapers((prev) => prev.filter((_, i) => i !== idx))}>
-                        <Text style={{ color: '#DC2626', fontWeight: '800', fontSize: 12 }}>Remove</Text>
-                      </TouchableOpacity>
-                    )}
+              {(() => {
+                const istTimeSlots = (() => {
+                  const arr: string[] = [];
+                  for (let mins = 7 * 60; mins <= 18 * 60; mins += 15) {
+                    let h = Math.floor(mins / 60);
+                    const m = mins % 60;
+                    const mer = h >= 12 ? 'PM' : 'AM';
+                    if (h > 12) h -= 12;
+                    arr.push(`${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')} ${mer}`);
+                  }
+                  return arr;
+                })();
+                const parseIstMins = (t: string): number | null => {
+                  const m = String(t || '').trim().toUpperCase().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
+                  if (!m) return null;
+                  let hh = parseInt(m[1], 10);
+                  const mm = parseInt(m[2], 10);
+                  if (m[3] === 'AM' && hh === 12) hh = 0;
+                  if (m[3] === 'PM' && hh !== 12) hh += 12;
+                  return hh * 60 + mm;
+                };
+                const subjectPresets = Array.from(
+                  new Set([
+                    'Mathematics',
+                    'Science',
+                    'Physics',
+                    'Chemistry',
+                    'Biology',
+                    'English',
+                    'Social Studies',
+                    'Computer Science',
+                    'Kannada',
+                    'Hindi'
+                  ])
+                );
+                return cePapers.map((p, idx) => (
+                  <View key={idx} style={{ padding: 12, borderRadius: 10, backgroundColor: '#F8FAFC', borderWidth: 1, borderColor: '#E2E8F0', gap: 8 }}>
+                    <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 6 }}>
+                      <Text style={{ fontSize: 12, fontWeight: '800', color: '#0F172A' }}>Paper #{idx + 1}</Text>
+                      <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                        <TouchableOpacity
+                          style={[styles.smallOutlineBtn, { paddingVertical: 4, paddingHorizontal: 8 }]}
+                          onPress={() =>
+                            setCePapers((prev) =>
+                              prev.map((x, i) => (i === idx ? { ...x, startTime: '09:30 AM', endTime: '11:00 AM', durationMins: '90' } : x))
+                            )
+                          }
+                        >
+                          <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#1D4ED8' }}>Session 1: 09:30 AM – 11:00 AM</Text>
+                        </TouchableOpacity>
+                        <TouchableOpacity
+                          style={[styles.smallOutlineBtn, { paddingVertical: 4, paddingHorizontal: 8 }]}
+                          onPress={() =>
+                            setCePapers((prev) =>
+                              prev.map((x, i) => (i === idx ? { ...x, startTime: '02:00 PM', endTime: '03:30 PM', durationMins: '90' } : x))
+                            )
+                          }
+                        >
+                          <Text style={{ fontSize: 10.5, fontWeight: '700', color: '#1D4ED8' }}>Session 2: 02:00 PM – 03:30 PM</Text>
+                        </TouchableOpacity>
+                        {cePapers.length > 1 && (
+                          <TouchableOpacity onPress={() => setCePapers((prev) => prev.filter((_, i) => i !== idx))}>
+                            <Text style={{ color: '#DC2626', fontWeight: '800', fontSize: 12 }}>Remove</Text>
+                          </TouchableOpacity>
+                        )}
+                      </View>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                      <View style={{ flex: 1.2, minWidth: 170 }}>
+                        <FloatingSelect
+                          label="Subject *"
+                          value={subjectPresets.includes(p.subject) ? p.subject : ''}
+                          placeholder="Choose Subject..."
+                          options={subjectPresets}
+                          onSelect={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, subject: v } : x)))}
+                        />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 150 }}>
+                        <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Or Custom Subject</Text>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="e.g. Data Structures"
+                          placeholderTextColor="#94A3B8"
+                          value={p.subject}
+                          onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, subject: v } : x)))}
+                        />
+                      </View>
+                      <DateInput
+                        label="Exam Date"
+                        required
+                        value={p.examDate}
+                        onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, examDate: v } : x)))}
+                        containerStyle={{ width: 165 }}
+                      />
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
+                      <View style={{ flex: 1, minWidth: 135 }}>
+                        <FloatingSelect
+                          label="Start Time (IST) *"
+                          value={p.startTime}
+                          options={istTimeSlots}
+                          onSelect={(v) => {
+                            const sm = parseIstMins(v);
+                            const em = parseIstMins(p.endTime);
+                            const dur = sm !== null && em !== null && em > sm ? String(em - sm) : p.durationMins;
+                            setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, startTime: v, durationMins: dur } : x)));
+                          }}
+                        />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 135 }}>
+                        <FloatingSelect
+                          label="End Time (IST) *"
+                          value={p.endTime}
+                          options={istTimeSlots}
+                          onSelect={(v) => {
+                            const sm = parseIstMins(p.startTime);
+                            const em = parseIstMins(v);
+                            const dur = sm !== null && em !== null && em > sm ? String(em - sm) : p.durationMins;
+                            setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, endTime: v, durationMins: dur } : x)));
+                          }}
+                        />
+                      </View>
+                      <View style={{ width: 95 }}>
+                        <Text style={styles.fieldLabel}>Max Marks <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="e.g. 100"
+                          placeholderTextColor="#94A3B8"
+                          keyboardType="numeric"
+                          value={p.maxMarks}
+                          onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, maxMarks: v } : x)))}
+                        />
+                      </View>
+                      <View style={{ width: 95 }}>
+                        <Text style={styles.fieldLabel}>Pass Marks <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="e.g. 35"
+                          placeholderTextColor="#94A3B8"
+                          keyboardType="numeric"
+                          value={p.passMarks}
+                          onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, passMarks: v } : x)))}
+                        />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 120 }}>
+                        <Text style={styles.fieldLabel}>Exam Hall / Room</Text>
+                        <TextInput
+                          style={styles.input}
+                          placeholder="e.g. Hall A"
+                          placeholderTextColor="#94A3B8"
+                          value={p.room}
+                          onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, room: v } : x)))}
+                        />
+                      </View>
+                    </View>
                   </View>
-                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-                    <View style={{ flex: 1, minWidth: 150 }}>
-                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Subject *</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="e.g. Mathematics"
-                        placeholderTextColor="#94A3B8"
-                        value={p.subject}
-                        onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, subject: v } : x)))}
-                      />
-                    </View>
-                    <DateInput
-                      label="Exam Date"
-                      required
-                      value={p.examDate}
-                      onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, examDate: v } : x)))}
-                      containerStyle={{ width: 165 }}
-                    />
-                    <View style={{ width: 110 }}>
-                      <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Start Time</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="09:30 AM"
-                        placeholderTextColor="#94A3B8"
-                        value={p.startTime}
-                        onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, startTime: v } : x)))}
-                      />
-                    </View>
-                  </View>
-                  <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
-                    <View style={{ width: 105 }}>
-                      <Text style={styles.fieldLabel}>Duration (Mins) <Text style={{ color: '#DC2626' }}>*</Text></Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="e.g. 180"
-                        placeholderTextColor="#94A3B8"
-                        keyboardType="numeric"
-                        value={p.durationMins}
-                        onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, durationMins: v } : x)))}
-                      />
-                    </View>
-                    <View style={{ width: 95 }}>
-                      <Text style={styles.fieldLabel}>Max Marks <Text style={{ color: '#DC2626' }}>*</Text></Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="e.g. 100"
-                        placeholderTextColor="#94A3B8"
-                        keyboardType="numeric"
-                        value={p.maxMarks}
-                        onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, maxMarks: v } : x)))}
-                      />
-                    </View>
-                    <View style={{ width: 95 }}>
-                      <Text style={styles.fieldLabel}>Pass Marks <Text style={{ color: '#DC2626' }}>*</Text></Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="e.g. 35"
-                        placeholderTextColor="#94A3B8"
-                        keyboardType="numeric"
-                        value={p.passMarks}
-                        onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, passMarks: v } : x)))}
-                      />
-                    </View>
-                    <View style={{ flex: 1, minWidth: 120 }}>
-                      <Text style={styles.fieldLabel}>Exam Hall / Room</Text>
-                      <TextInput
-                        style={styles.input}
-                        placeholder="e.g. Hall A"
-                        placeholderTextColor="#94A3B8"
-                        value={p.room}
-                        onChangeText={(v) => setCePapers((prev) => prev.map((x, i) => (i === idx ? { ...x, room: v } : x)))}
-                      />
-                    </View>
-                  </View>
-                </View>
-              ))}
+                ));
+              })()}
               <TouchableOpacity
                 style={[styles.smallOutlineBtn, { alignSelf: 'flex-start' }]}
                 onPress={() =>
                   setCePapers((prev) => [
                     ...prev,
-                    { subject: '', examDate: ceDate, startTime: '09:30', durationMins: '180', maxMarks: '100', passMarks: '35', room: 'Hall A' }
+                    { subject: '', examDate: ceDate, startTime: '09:30 AM', endTime: '11:00 AM', durationMins: '90', maxMarks: '100', passMarks: '35', room: 'Hall A' }
                   ])
                 }
               >
                 <Text style={styles.smallOutlineText}>+ Add Subject Paper</Text>
               </TouchableOpacity>
             </ScrollView>
-            <View style={{ flexDirection: 'row', gap: 10, marginTop: 16, justifyContent: 'flex-end' }}>
-              <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => setCreateExamOpen(false)}>
+            {ceModalError ? (
+              <View style={{ backgroundColor: '#FEF2F2', borderColor: '#FECACA', borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 }}>
+                <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '700' }}>⚠️ {ceModalError}</Text>
+              </View>
+            ) : null}
+            <View style={{ flexDirection: 'row', gap: 10, marginTop: 12, justifyContent: 'flex-end' }}>
+              <TouchableOpacity style={styles.smallOutlineBtn} onPress={() => { setEditingExamId(null); setCeModalError(''); setCreateExamOpen(false); }}>
                 <Text style={styles.smallOutlineText}>Cancel</Text>
               </TouchableOpacity>
               <AnimatedButton
                 style={styles.convertBtn}
                 onPress={async () => {
+                  setCeModalError('');
                   if (!ceName.trim() || !ceClass.trim() || !ceDate.trim()) {
-                    setNotice('⚠️ Exam Name, Target Class/Grade, and Start Date are required.');
+                    setCeModalError('Exam Name, Target Class/Grade, and Start Date are required.');
                     return;
                   }
-                  if (cePapers.length === 0 || cePapers.some((p) => !p.subject.trim() || !p.examDate.trim() || !p.startTime.trim())) {
-                    setNotice('⚠️ At least 1 complete Subject Paper schedule is required.');
-                    return;
+                  const parseIstMins = (t: string): number | null => {
+                    const m = String(t || '').trim().toUpperCase().match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
+                    if (!m) return null;
+                    let hh = parseInt(m[1], 10);
+                    const mm = parseInt(m[2], 10);
+                    if (m[3] === 'AM' && hh === 12) hh = 0;
+                    if (m[3] === 'PM' && hh !== 12) hh += 12;
+                    return hh * 60 + mm;
+                  };
+                  const seenSubj = new Set<string>();
+                  const byDate: Record<string, Array<{ subject: string; startMins: number; endMins: number; startTime: string; endTime: string }>> = {};
+                  for (let i = 0; i < cePapers.length; i++) {
+                    const p = cePapers[i];
+                    const subj = p.subject.trim();
+                    if (!subj || !p.examDate.trim() || !p.startTime.trim() || !p.endTime.trim()) {
+                      setCeModalError(`Paper #${i + 1}: Subject, Exam Date, Start Time (IST), and End Time (IST) are required.`);
+                      return;
+                    }
+                    const sMins = parseIstMins(p.startTime);
+                    const eMins = parseIstMins(p.endTime);
+                    if (sMins === null || eMins === null || eMins <= sMins) {
+                      setCeModalError(`Paper #${i + 1} (${subj}): End Time (IST) must be strictly later than Start Time (IST).`);
+                      return;
+                    }
+                    const subjKey = subj.toLowerCase().replace(/\s+/g, ' ');
+                    if (seenSubj.has(subjKey)) {
+                      setCeModalError(`Duplicate subject "${subj}" is not allowed within the same exam.`);
+                      return;
+                    }
+                    seenSubj.add(subjKey);
+                    if (!byDate[p.examDate.trim()]) byDate[p.examDate.trim()] = [];
+                    byDate[p.examDate.trim()].push({ subject: subj, startMins: sMins, endMins: eMins, startTime: p.startTime, endTime: p.endTime });
                   }
-                  try {
-                    const createdRes = await api.createBranchExam({
-                      name: ceName.trim(),
-                      examCategory: ceType,
-                      academicYear: ceAcademicYear.trim(),
-                      classOrCourse: ceClass.trim(),
-                      section: ceSection.trim() || 'All Sections',
-                      startDate: ceDate.trim(),
-                      endDate: ceEndDate.trim() || ceDate.trim(),
-                      minPassingPct: Number(ceMinPassingPct) || 35,
-                      papers: cePapers.map((p) => ({
+                  for (const [dStr, list] of Object.entries(byDate)) {
+                    if (list.length > ceMaxPapersPerDay) {
+                      setCeModalError(
+                        ceMaxPapersPerDay === 1
+                          ? `Only 1 exam per day is allowed for this exam type (found ${list.length} papers on ${dStr}).`
+                          : `Maximum 2 internal papers allowed on ${dStr} (non-overlapping timings).`
+                      );
+                      return;
+                    }
+                    const sorted = [...list].sort((a, b) => a.startMins - b.startMins);
+                    for (let j = 1; j < sorted.length; j++) {
+                      if (sorted[j].startMins < sorted[j - 1].endMins) {
+                        setCeModalError(
+                          `Overlapping timings on ${dStr}: "${sorted[j - 1].subject}" (${sorted[j - 1].startTime}–${sorted[j - 1].endTime}) collides with "${sorted[j].subject}" (${sorted[j].startTime}–${sorted[j].endTime}).`
+                        );
+                        return;
+                      }
+                    }
+                  }
+
+                  const payload = {
+                    name: ceName.trim(),
+                    examType: ceType,
+                    examCategory: ceType,
+                    maxPapersPerDay: ceMaxPapersPerDay,
+                    academicYear: ceAcademicYear.trim(),
+                    classOrCourse: ceClass.trim(),
+                    section: ceSection.trim() || 'All Sections',
+                    startDate: ceDate.trim(),
+                    endDate: ceEndDate.trim() || ceDate.trim(),
+                    minPassingPct: Number(ceMinPassingPct) || 35,
+                    papers: cePapers.map((p) => {
+                      const sm = parseIstMins(p.startTime) ?? 570;
+                      const em = parseIstMins(p.endTime) ?? (sm + 90);
+                      return {
                         subject: p.subject.trim(),
                         examDate: p.examDate.trim(),
                         startTime: p.startTime.trim(),
-                        durationMins: Number(p.durationMins) || 180,
+                        endTime: p.endTime.trim(),
+                        durationMins: Math.max(15, em - sm),
                         maxMarks: Number(p.maxMarks) || 100,
                         passMarks: Number(p.passMarks) || 35,
                         room: p.room.trim() || 'Hall A'
-                      }))
-                    });
-                    if (createdRes?.exam) {
-                      setExams((prev) => [createdRes.exam, ...prev]);
+                      };
+                    })
+                  };
+
+                  try {
+                    if (editingExamId) {
+                      const updatedRes = await api.updateBranchExam(editingExamId, payload);
+                      if (updatedRes?.exam) {
+                        setExams((prev) => prev.map((ex) => (ex.id === editingExamId ? updatedRes.exam : ex)));
+                      }
+                      setNotice(`✅ Updated exam ${ceName.trim()} (${cePapers.length} paper(s)).`);
+                    } else {
+                      const createdRes = await api.createBranchExam(payload);
+                      if (createdRes?.exam) {
+                        setExams((prev) => [createdRes.exam, ...prev]);
+                      }
+                      setNotice(`✅ Created exam ${ceName.trim()} with ${cePapers.length} subject paper(s).`);
                     }
-                    setNotice(`✅ Created exam ${ceName.trim()} with ${cePapers.length} subject paper(s).`);
+                    setEditingExamId(null);
+                    setCeModalError('');
                     setCeName('');
                     setCreateExamOpen(false);
                   } catch (e: any) {
-                    setNotice(`⚠️ ${e.message || 'Failed to create exam.'}`);
+                    const msg = e?.message || 'Failed to save exam.';
+                    setCeModalError(msg);
                   }
                 }}
               >
-                <Text style={styles.convertBtnText}>Create Exam</Text>
+                <Text style={styles.convertBtnText}>{editingExamId ? 'Save Exam Changes' : 'Create Exam'}</Text>
               </AnimatedButton>
             </View>
           </View>

@@ -31,6 +31,7 @@ const financeDocRoutes = require('./routes/financeDocRoutes');
 const placementRoutes = require('./routes/placementRoutes');
 const gateRoutes = require('./routes/gateRoutes');
 const catalogueRoutes = require('./routes/catalogueRoutes');
+const locationRoutes = require('./routes/locationRoutes');
 const { notificationsRouter, messagesRouter } = require('./routes/notificationsAndMessagesRoutes');
 const prisma = require('./db');
 const { portalAuthMiddleware, requireRole } = require('./middleware/rbac');
@@ -108,6 +109,41 @@ app.use('/api/academic', applicationRoutes); // alias for academic metadata
 app.use('/api/portal-auth', portalAuthRoutes);
 app.use('/api/super-admin', superAdminRoutes);
 app.use('/api/branch-admin', branchAdminRoutes);
+app.get(
+  '/api/branch-admin/ptm',
+  portalAuthMiddleware,
+  commsRoutes.ptmHandlers.handleGetPtmEvents
+);
+app.post(
+  '/api/branch-admin/ptm',
+  portalAuthMiddleware,
+  requireRole('SUPER_ADMIN', 'ADMIN', 'BRANCH_ADMIN', 'PRINCIPAL', 'TEACHER'),
+  commsRoutes.ptmHandlers.handleCreatePtmEvent
+);
+app.put(
+  '/api/branch-admin/ptm/:id',
+  portalAuthMiddleware,
+  requireRole('SUPER_ADMIN', 'ADMIN', 'BRANCH_ADMIN', 'PRINCIPAL', 'TEACHER'),
+  commsRoutes.ptmHandlers.handleUpdatePtmEvent
+);
+app.patch(
+  '/api/branch-admin/ptm/:ptmId/attendance',
+  portalAuthMiddleware,
+  requireRole('SUPER_ADMIN', 'ADMIN', 'BRANCH_ADMIN', 'PRINCIPAL', 'TEACHER'),
+  commsRoutes.ptmHandlers.handlePtmAttendance
+);
+app.post(
+  '/api/branch-admin/ptm/:ptmId/notify-missed',
+  portalAuthMiddleware,
+  requireRole('SUPER_ADMIN', 'ADMIN', 'BRANCH_ADMIN', 'PRINCIPAL', 'TEACHER'),
+  commsRoutes.ptmHandlers.handleNotifyMissedPtm
+);
+app.post(
+  '/api/parent/ptm/:ptmId/request-followup',
+  portalAuthMiddleware,
+  requireRole('PARENT', 'STUDENT'),
+  commsRoutes.ptmHandlers.handleParentRequestFollowUp
+);
 app.delete(
   '/api/admin/admissions/:id',
   portalAuthMiddleware,
@@ -116,6 +152,8 @@ app.delete(
 );
 app.use('/api/portal', rolePortalRoutes);
 app.use('/api/library', libraryRoutes);
+app.use('/api/branch-admin/library', libraryRoutes);
+app.use('/api/location', locationRoutes);
 app.use('/api/transport', transportRoutes);
 app.use('/api/hostel', hostelRoutes);
 app.use('/api/kiosk', kioskRoutes);

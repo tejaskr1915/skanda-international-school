@@ -288,7 +288,12 @@ model User {
   role         UserRole
   permissions  Json?     // Granular module-level CRUD permissions for Scoped Sub-Admins
   department          String?   @db.VarChar(100)
+  staffId             String?   @db.VarChar(48)
+  bloodGroup          String?   @db.VarChar(16)
+  experienceYears     Int?
   isActive            Boolean   @default(true)
+  isArchived          Boolean   @default(false)
+  archivedAt          DateTime?
   mustChangePassword  Boolean   @default(false)
   resetOtp            String?   @db.VarChar(10)
   resetOtpExpiresAt   DateTime?
@@ -325,12 +330,19 @@ model StudentProfile {
   aadhaarNumber  String?  @db.VarChar(16)
   bloodGroup     String?  @db.VarChar(16)
   address        String?  @db.Text
+  state          String?  @db.VarChar(120)
+  district       String?  @db.VarChar(120)
+  city           String?  @db.VarChar(120)
+  pincode        String?  @db.VarChar(12)
   fatherName     String?  @db.VarChar(150)
   motherName     String?  @db.VarChar(150)
   hostelOpted    Boolean  @default(false)
   transportOpted Boolean  @default(false)
+  transportDestination String? @db.VarChar(200)
   libraryOpted   Boolean  @default(true)
-  labDuesCleared  Boolean  @default(true)
+  labDuesCleared Boolean  @default(true)
+  tcIssuedAt     DateTime?
+  tcNumber       String?  @db.VarChar(64)
   promotionStatus           String?  @db.VarChar(32)
   admissionType             String?  @default("FRESH") @db.VarChar(32)
   stateUt                   String?  @db.VarChar(120)
@@ -474,7 +486,9 @@ model Exam {
   branchId       String   @db.Char(36)
   academicYearId String   @db.Char(36)
   name           String   @db.VarChar(150) // e.g. Mid-Term Examination 2026
+  examType       String?  @db.VarChar(64)  // Internal Assessment / Unit Test, Mid-Term, Final / Annual, Practical
   examCategory   String?  @db.VarChar(64)
+  maxPapersPerDay Int     @default(1)
   academicYear   String?  @db.VarChar(32)
   classOrCourse  String   @db.VarChar(100)
   section        String?  @db.VarChar(32)
@@ -584,8 +598,12 @@ model CmsContent {
   branchId  String   @db.Char(36)
   title     String   @db.VarChar(255)
   body      String   @db.Text
-  category  String   @default("ANNOUNCEMENT") @db.VarChar(32) // ANNOUNCEMENT | BANNER
-  isActive  Boolean  @default(true)
+  category        String   @default("ANNOUNCEMENT") @db.VarChar(32) // ANNOUNCEMENT | BANNER | NOTICE
+  targetAudience  String?  @db.VarChar(32)
+  targetClass     String?  @db.VarChar(100)
+  targetSection   String?  @db.VarChar(16)
+  targetStudentId String?  @db.Char(36)
+  isActive        Boolean  @default(true)
   updatedAt DateTime @updatedAt
 
   branch    Branch   @relation(fields: [branchId], references: [id], onDelete: Cascade)
@@ -907,40 +925,71 @@ model GatePass {
 // ============================================================================
 
 model PTMEvent {
-  id            String    @id @default(uuid()) @db.Char(36)
-  branchId      String    @db.Char(36)
-  teacherUserId String    @db.Char(36)
-  title         String    @db.VarChar(200)
-  eventDate     String    @db.VarChar(16) // YYYY-MM-DD
-  startTime     String    @db.VarChar(8)  // HH:MM
-  endTime       String    @db.VarChar(8)  // HH:MM
-  slotMinutes   Int       @default(10)
-  meetingMode   String    @default("IN_PERSON") @db.VarChar(24) // IN_PERSON, ONLINE
-  meetingLink   String?   @db.VarChar(300)
-  createdAt     DateTime  @default(now())
+  id             String    @id @default(uuid()) @db.Char(36)
+  branchId       String    @db.Char(36)
+  teacherUserId  String    @db.Char(36)
+  title          String    @db.VarChar(200)
+  targetClass    String    @default("ALL") @db.VarChar(100)
+  targetSection  String    @default("ALL") @db.VarChar(32)
+  targetStudentId String?  @db.Char(36)
+  linkedNoticeId String?   @db.Char(36)
+  eventDate      String    @db.VarChar(16) // YYYY-MM-DD
+  startTime      String    @db.VarChar(8)  // HH:MM
+  endTime        String    @db.VarChar(8)  // HH:MM
+  slotMinutes    Int       @default(10)
+  meetingMode    String    @default("IN_PERSON") @db.VarChar(24) // IN_PERSON, ONLINE
+  meetingLink    String?   @db.VarChar(300)
+  createdAt      DateTime  @default(now())
 
-  slots         PTMSlot[]
+  slots          PTMSlot[]
+  attendances    PTMAttendance[]
 
   @@index([branchId, eventDate])
   @@map("ptm_events")
 }
 
-model PTMSlot {
-  id                  String    @id @default(uuid()) @db.Char(36)
-  eventId             String    @db.Char(36)
-  branchId            String    @db.Char(36)
-  startTime           String    @db.VarChar(8)
-  endTime             String    @db.VarChar(8)
-  status              String    @default("AVAILABLE") @db.VarChar(24) // AVAILABLE, BOOKED, CANCELLED
-  bookedByParentUserId String?  @db.Char(36)
-  studentId           String?   @db.Char(36)
-  notes               String?   @db.VarChar(300)
-  bookedAt            DateTime?
+model PTMAttendance {
+  id                    String    @id @default(uuid()) @db.Char(36)
+  eventId               String    @db.Char(36)
+  branchId              String    @db.Char(36)
+  studentId             String    @db.Char(36)
+  slotId                String?   @db.Char(36)
+  attendanceStatus      String    @default("SCHEDULED") @db.VarChar(24) // SCHEDULED, ATTENDED, MISSED, RESCHEDULED
+  teacherFeedback       String?   @db.Text
+  missedNoticeSentAt    DateTime?
+  followUpRequestedDate String?   @db.VarChar(24)
+  parentAckNote         String?   @db.Text
+  updatedAt             DateTime  @updatedAt
 
-  event               PTMEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+  event                 PTMEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
+
+  @@unique([eventId, studentId])
+  @@index([branchId, eventId])
+  @@map("ptm_attendances")
+}
+
+model PTMSlot {
+  id                   String    @id @default(uuid()) @db.Char(36)
+  eventId              String    @db.Char(36)
+  branchId             String    @db.Char(36)
+  startTime            String    @db.VarChar(8)
+  endTime              String    @db.VarChar(8)
+  status               String    @default("AVAILABLE") @db.VarChar(24) // AVAILABLE, BOOKED, BLOCKED, CANCELLED
+  bookedByParentUserId String?   @db.Char(36)
+  studentId            String?   @db.Char(36)
+  notes                String?   @db.VarChar(300)
+  bookedAt             DateTime?
+  attendanceStatus     String    @default("SCHEDULED") @db.VarChar(24) // SCHEDULED, ATTENDED, MISSED, RESCHEDULED
+  teacherFeedback      String?   @db.Text
+  missedNoticeSentAt   DateTime?
+  followUpRequestedDate String?  @db.VarChar(24)
+  parentAckNote        String?   @db.Text
+
+  event                PTMEvent  @relation(fields: [eventId], references: [id], onDelete: Cascade)
 
   @@index([eventId, status])
   @@index([bookedByParentUserId])
+  @@index([studentId])
   @@map("ptm_slots")
 }
 

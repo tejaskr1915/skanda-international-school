@@ -17,10 +17,20 @@ import { PasswordInput } from './PasswordInput';
 import { GateWorkspace } from './GateWorkspace';
 import { CatalogueOfferingsPanel } from './CatalogueOfferingsPanel';
 import { DateInput } from './DateInput';
+import { FloatingSelect } from './FloatingSelect';
+import { PincodeInput } from './PincodeInput';
+import { INDIA_STATES_AND_UTS, getCitiesForState, getDistrictsForState } from '../constants/indiaStatesCities';
+import { getSectionsForClass, sortGradeNames, sortGradeRows } from '../constants/branchRules';
+import {
+  formatAadhaarSpaced,
+  normalizeAadhaarDigits,
+  validateIndianPhone,
+  validateStrongPassword
+} from '../utils/validators';
+import { printStructuredReport } from '../utils/printReport';
 import { usePageSearch } from '../context/PageSearchContext';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { setAcademicSetup, setStudentsList, setTeachersList, setTimetableSlots } from '../store/slices/branchAdminSlice';
-import { sortGradeNames, sortGradeRows } from '../constants/branchRules';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
 interface BranchAdminModulesProps {
@@ -185,17 +195,30 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   const [nsPhone, setNsPhone] = useState('');
   const [nsParentEmail, setNsParentEmail] = useState('');
   const [nsAddress, setNsAddress] = useState('');
+  const [nsState, setNsState] = useState('Karnataka');
+  const [nsDistrict, setNsDistrict] = useState('');
+  const [nsCity, setNsCity] = useState('');
+  const [nsPincode, setNsPincode] = useState('');
   const [nsTransport, setNsTransport] = useState(false);
+  const [nsTransportDest, setNsTransportDest] = useState('');
   const [nsHostel, setNsHostel] = useState(false);
+  const [sectionFilter, setSectionFilter] = useState('ALL');
+  const [tcModalError, setTcModalError] = useState('');
+  const [tcModalSuccess, setTcModalSuccess] = useState('');
+  const [tcIssuedData, setTcIssuedData] = useState<any>(null);
+  const [tcClearingLabs, setTcClearingLabs] = useState(false);
 
   // Issue 4 & 10: Teachers / Users CRUD (strictly empty initial states, no dummy passwords)
   const [addStaffOpen, setAddStaffOpen] = useState(false);
+  const [teacherTab, setTeacherTab] = useState<'active' | 'archived'>('active');
   const [stName, setStName] = useState('');
   const [stEmail, setStEmail] = useState('');
   const [stPhone, setStPhone] = useState('');
   const [stPassword, setStPassword] = useState('');
   const [stShowPwd, setStShowPwd] = useState(false);
   const [stDept, setStDept] = useState('');
+  const [stBloodGroup, setStBloodGroup] = useState('');
+  const [stExpYears, setStExpYears] = useState('');
   const [stQualification, setStQualification] = useState('');
   const [stSubjects, setStSubjects] = useState<string[]>([]);
   const [stDeptFilter, setStDeptFilter] = useState<string>('ALL');
@@ -243,8 +266,11 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   const [mapSubjectInput, setMapSubjectInput] = useState('');
   const [mapCompulsory, setMapCompulsory] = useState(true);
   const [acSession, setAcSession] = useState('2026-2027');
+  const [acStartDate, setAcStartDate] = useState('2026-06-01');
+  const [acEndDate, setAcEndDate] = useState('2027-03-31');
   const [acGradingScale, setAcGradingScale] = useState('CBSE_CGPA');
   const [acPassingPct, setAcPassingPct] = useState('35');
+  const [acMinPassingGrade, setAcMinPassingGrade] = useState('C');
   const [acWorkingDays, setAcWorkingDays] = useState<'MON_FRI' | 'MON_SAT'>('MON_SAT');
   const [acTerm1, setAcTerm1] = useState('2026-06-01 to 2026-10-15');
   const [acTerm2, setAcTerm2] = useState('2026-11-02 to 2027-03-25');
@@ -267,6 +293,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
   const [availTeachers, setAvailTeachers] = useState<any[]>([]);
   const [availTeachersLoading, setAvailTeachersLoading] = useState(false);
   const [availTeachersError, setAvailTeachersError] = useState('');
+  const [assignSlotError, setAssignSlotError] = useState('');
   const [studentModalError, setStudentModalError] = useState('');
   const [staffModalError, setStaffModalError] = useState('');
 
@@ -285,6 +312,20 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
 
   const branchId = branchInfo?.id;
   const orderedGradeRows = sortGradeRows<any>(branchCfg?.gradesOrCourses || []);
+
+  useEffect(() => {
+    if (orderedGradeRows.length === 0) return;
+    const validNames = orderedGradeRows.map((g: any) => g.name).filter(Boolean);
+    if (validNames.length > 0 && !validNames.includes(nsClass)) {
+      const firstClass = validNames[0];
+      setNsClass(firstClass);
+      const firstSecs = getSectionsForClass(branchCfg || branchInfo, firstClass);
+      if (!firstSecs.includes(nsSection)) setNsSection(firstSecs[0]);
+    } else {
+      const secs = getSectionsForClass(branchCfg || branchInfo, nsClass);
+      if (!secs.includes(nsSection)) setNsSection(secs[0]);
+    }
+  }, [branchCfg, branchInfo]);
 
   useEffect(() => {
     if (!branchId) return;
@@ -443,9 +484,21 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
       const name = String(st.studentDetails?.fullName || st.applicantUser?.fullName || '').toLowerCase();
       const matchSearch = !q || name.includes(q) || String(st.applicationNo).toLowerCase().includes(q);
       const matchClass = classFilter === 'ALL' || st.classOrCourse === classFilter;
-      return matchSearch && matchClass;
+      const matchSection = sectionFilter === 'ALL' || String(st.section || 'A').toUpperCase() === sectionFilter.toUpperCase();
+      return matchSearch && matchClass && matchSection;
     });
     const classes = sortGradeNames(Array.from(new Set(enrolledStudents.map((s) => s.classOrCourse).filter(Boolean))));
+    const sectionOpts = [
+      'ALL',
+      ...Array.from(
+        new Set([
+          ...(classFilter !== 'ALL'
+            ? getSectionsForClass(branchCfg || branchInfo, classFilter)
+            : (orderedGradeRows || []).flatMap((g: any) => getSectionsForClass(branchCfg || branchInfo, g.name))),
+          ...enrolledStudents.map((s) => String(s.section || 'A').toUpperCase())
+        ])
+      )
+    ];
 
     return (
       <View style={s.card}>
@@ -474,8 +527,8 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           </View>
         </View>
 
-        <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', marginBottom: 12, alignItems: 'flex-end' }}>
-          <View style={{ flex: 1, minWidth: 200 }}>
+        <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', marginBottom: 12, alignItems: 'flex-end' }}>
+          <View style={{ flex: 2, minWidth: 200 }}>
             <Text style={s.label}>Search Students</Text>
             <TextInput
               style={s.input}
@@ -485,14 +538,31 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
               onChangeText={setSearch}
             />
           </View>
-          <TouchableOpacity style={[s.chip, classFilter === 'ALL' && s.chipActive]} onPress={() => setClassFilter('ALL')}>
-            <Text style={[s.chipText, classFilter === 'ALL' && s.chipTextActive]}>All Classes</Text>
-          </TouchableOpacity>
-          {classes.map((cls: any) => (
-            <TouchableOpacity key={cls} style={[s.chip, classFilter === cls && s.chipActive]} onPress={() => setClassFilter(cls)}>
-              <Text style={[s.chipText, classFilter === cls && s.chipTextActive]}>{cls}</Text>
-            </TouchableOpacity>
-          ))}
+          <View style={{ flex: 1, minWidth: 160 }}>
+            <FloatingSelect
+              label="Filter by Class / Grade"
+              value={classFilter}
+              options={[
+                { label: 'All Classes', value: 'ALL' },
+                ...classes.map((cls: string) => ({ label: cls, value: cls }))
+              ]}
+              onSelect={(v) => {
+                setClassFilter(v);
+                setSectionFilter('ALL');
+              }}
+            />
+          </View>
+          <View style={{ flex: 1, minWidth: 130 }}>
+            <FloatingSelect
+              label="Filter by Section"
+              value={sectionFilter}
+              options={sectionOpts.map((sec) => ({
+                label: sec === 'ALL' ? 'All Sections' : `Section ${sec}`,
+                value: sec
+              }))}
+              onSelect={setSectionFilter}
+            />
+          </View>
         </View>
 
         {filtered.length === 0 ? (
@@ -526,6 +596,10 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                       aadhaarNumber: rawDb.aadhaarNumber || st.studentDetails?.aadhaarNumber || '',
                       bloodGroup: rawDb.bloodGroup || st.studentDetails?.bloodGroup || '',
                       address: rawDb.address || st.studentDetails?.address || '',
+                      state: rawDb.state || rawDb.stateUt || 'Karnataka',
+                      district: rawDb.district || '',
+                      city: rawDb.city || '',
+                      pincode: rawDb.pincode || '',
                       classOrCourse: rawDb.classOrCourse || st.classOrCourse || '',
                       section: rawDb.section || st.section || 'A',
                       fatherName: rawDb.fatherName || st.parentDetails?.fatherName || '',
@@ -535,6 +609,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                       promotionStatus: rawDb.promotionStatus || 'ACTIVE',
                       hostelOpted: Boolean(rawDb.hostelOpted),
                       transportOpted: Boolean(rawDb.transportOpted),
+                      transportDestination: rawDb.transportDestination || '',
                       studentPassword: '',
                       parentPassword: '',
                     });
@@ -542,7 +617,15 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 >
                   <Text style={s.outlineBtnText}>✏️ Edit</Text>
                 </TouchableOpacity>
-                <TouchableOpacity style={s.outlineBtn} onPress={() => setSelectedStudent(st)}>
+                <TouchableOpacity
+                  style={s.outlineBtn}
+                  onPress={() => {
+                    setTcModalError('');
+                    setTcModalSuccess('');
+                    setTcIssuedData(null);
+                    setSelectedStudent(st);
+                  }}
+                >
                   <Text style={s.outlineBtnText}>Profile / TC</Text>
                 </TouchableOpacity>
               </View>
@@ -627,7 +710,40 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 </View>
 
                 <View style={s.subCard}>
-                  <Text style={s.subTitle}>5. Digital No-Dues Clearance Status</Text>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6 }}>
+                    <Text style={s.subTitle}>5. Digital No-Dues Clearance Status</Text>
+                    {selectedStudent?.noDues?.labs === false ? (
+                      <TouchableOpacity
+                        style={[s.outlineBtn, { paddingHorizontal: 10, paddingVertical: 5 }]}
+                        disabled={tcClearingLabs}
+                        onPress={async () => {
+                          if (!selectedStudent?.id) return;
+                          setTcClearingLabs(true);
+                          setTcModalError('');
+                          try {
+                            await api.toggleLabClearance(selectedStudent.id, true);
+                            setSelectedStudent((prev: any) =>
+                              prev ? { ...prev, noDues: { ...(prev.noDues || {}), labs: true } } : prev
+                            );
+                            setDbStudents((prev) =>
+                              prev.map((st) =>
+                                st.id === selectedStudent.id
+                                  ? { ...st, noDues: { ...(st.noDues || {}), labs: true } }
+                                  : st
+                              )
+                            );
+                            setTcModalSuccess('Labs No-Dues clearance marked as Cleared ✓');
+                          } catch (err: any) {
+                            setTcModalError(err?.message || 'Failed to update Labs clearance.');
+                          } finally {
+                            setTcClearingLabs(false);
+                          }
+                        }}
+                      >
+                        <Text style={s.outlineBtnText}>{tcClearingLabs ? 'Updating...' : '✓ Mark Labs Cleared'}</Text>
+                      </TouchableOpacity>
+                    ) : null}
+                  </View>
                   <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                     {[
                       ['Accounts', selectedStudent?.noDues?.accounts !== false],
@@ -655,11 +771,24 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 </View>
               </ScrollView>
 
+              {tcModalError ? (
+                <View style={{ backgroundColor: '#FEF2F2', borderColor: '#FECACA', borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 }}>
+                  <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '700' }}>⚠️ {tcModalError}</Text>
+                </View>
+              ) : null}
+              {tcModalSuccess ? (
+                <View style={{ backgroundColor: '#ECFDF5', borderColor: '#A7F3D0', borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 }}>
+                  <Text style={{ color: '#047857', fontSize: 12, fontWeight: '700' }}>✅ {tcModalSuccess}</Text>
+                </View>
+              ) : null}
+
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, borderTopWidth: 1, borderTopColor: '#E2E8F0', paddingTop: 12, flexWrap: 'wrap' }}>
                 <TouchableOpacity
                   style={s.primaryBtn}
                   onPress={async () => {
                     if (!selectedStudent?.id) return;
+                    setTcModalError('');
+                    setTcModalSuccess('');
                     try {
                       const res = await api.generateTransferCertificate(selectedStudent.id);
                       setDbStudents((prev) =>
@@ -667,15 +796,51 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                           st.id === selectedStudent.id ? { ...st, promotionStatus: 'TC_ISSUED' } : st
                         )
                       );
-                      onNotify(`✅ Issued TC ${res.tcNumber} for ${selectedStudent?.fullName || selectedStudent?.admissionNo}`);
-                      setSelectedStudent(null);
+                      setTcIssuedData(res);
+                      setTcModalSuccess(`Issued TC ${res.tcNumber} for ${selectedStudent?.studentDetails?.fullName || selectedStudent?.applicantUser?.fullName || selectedStudent?.applicationNo}`);
+                      onNotify(`✅ Issued TC ${res.tcNumber}`);
                     } catch (e: any) {
-                      onNotify(`⚠️ ${e?.message || 'Transfer Certificate blocked by pending dues.'}`);
+                      const msg = e?.blockedReasons?.length
+                        ? `${e.message} (${e.blockedReasons.join(' | ')})`
+                        : (e?.message || 'Transfer Certificate blocked by pending dues.');
+                      setTcModalError(msg);
                     }
                   }}
                 >
                   <Text style={s.primaryBtnText}>Issue TC (No-Dues Check)</Text>
                 </TouchableOpacity>
+                {(tcIssuedData || selectedStudent?.promotionStatus === 'TC_ISSUED') ? (
+                  <TouchableOpacity
+                    style={s.outlineBtn}
+                    onPress={() => {
+                      const stuName = selectedStudent?.studentDetails?.fullName || selectedStudent?.applicantUser?.fullName || 'Student';
+                      const tcNo = tcIssuedData?.tcNumber || `SKD-TC-${new Date().getFullYear()}-${selectedStudent?.applicationNo}`;
+                      printStructuredReport({
+                        title: 'Transfer Certificate (TC)',
+                        subtitle: `Certificate No: ${tcNo} • Admission No: ${selectedStudent?.applicationNo || '—'}`,
+                        branchName: branchInfo?.name || 'Skanda International School',
+                        summaryCards: [
+                          { label: 'Student Name', value: stuName },
+                          { label: 'Class / Section', value: `${selectedStudent?.classOrCourse || '—'} (${selectedStudent?.section || 'A'})` },
+                          { label: 'Academic Year', value: selectedStudent?.academicYear || '2026-2027' },
+                          { label: 'Status', value: 'TC ISSUED' }
+                        ],
+                        columns: ['Particulars', 'Verified Record'],
+                        rows: [
+                          ['Student Full Name', stuName],
+                          ['Father / Guardian Name', selectedStudent?.parentDetails?.fatherName || '—'],
+                          ['Date of Birth', selectedStudent?.studentDetails?.dob || '—'],
+                          ['Class / Course Completed', `${selectedStudent?.classOrCourse || '—'} (Section ${selectedStudent?.section || 'A'})`],
+                          ['Board / Affiliation', selectedStudent?.boardOrDept || 'CBSE'],
+                          ['No-Dues Clearance', 'Accounts ✓ | Library ✓ | Hostel ✓ | Labs ✓'],
+                          ['Date of Issue', new Date().toLocaleDateString('en-IN')]
+                        ]
+                      });
+                    }}
+                  >
+                    <Text style={s.outlineBtnText}>🖨️ Print TC</Text>
+                  </TouchableOpacity>
+                ) : null}
                 <TouchableOpacity style={s.outlineBtn} onPress={() => setSelectedStudent(null)}>
                   <Text style={s.outlineBtnText}>Close</Text>
                 </TouchableOpacity>
@@ -716,30 +881,90 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     <Text style={s.label}>Gender *</Text>
                     <TextInput style={s.input} placeholder="Male / Female" placeholderTextColor="#94A3B8" value={editStudentForm.gender || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, gender: v })} />
                   </View>
-                  <View style={{ flex: 1, minWidth: 150 }}>
+                  <View style={{ flex: 1, minWidth: 165 }}>
                     <Text style={s.label}>12-Digit Aadhaar *</Text>
-                    <TextInput style={s.input} placeholder="e.g. 123456789012" placeholderTextColor="#94A3B8" maxLength={12} keyboardType="numeric" value={editStudentForm.aadhaarNumber || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, aadhaarNumber: v.replace(/\D/g, '') })} />
+                    <TextInput
+                      style={s.input}
+                      placeholder="XXXX XXXX XXXX"
+                      placeholderTextColor="#94A3B8"
+                      maxLength={14}
+                      keyboardType="numeric"
+                      value={formatAadhaarSpaced(editStudentForm.aadhaarNumber || '')}
+                      onChangeText={(v) => setEditStudentForm({ ...editStudentForm, aadhaarNumber: normalizeAadhaarDigits(v) })}
+                    />
                   </View>
-                  <View style={{ width: 105 }}>
-                    <Text style={s.label}>Blood Group</Text>
-                    <TextInput style={s.input} placeholder="e.g. O+" placeholderTextColor="#94A3B8" value={editStudentForm.bloodGroup || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, bloodGroup: v })} />
+                  <View style={{ flex: 1, minWidth: 135 }}>
+                    <FloatingSelect
+                      label="Blood Group"
+                      value={editStudentForm.bloodGroup || ''}
+                      placeholder="Select"
+                      options={['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']}
+                      onSelect={(v) => setEditStudentForm({ ...editStudentForm, bloodGroup: v })}
+                    />
+                  </View>
+                </View>
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 1, minWidth: 160 }}>
+                    <FloatingSelect
+                      label="State"
+                      value={editStudentForm.state || 'Karnataka'}
+                      options={INDIA_STATES_AND_UTS.map((st) => st.name)}
+                      onSelect={(v) => setEditStudentForm({ ...editStudentForm, state: v, district: '', city: '' })}
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 150 }}>
+                    <FloatingSelect
+                      label="District"
+                      value={editStudentForm.district || ''}
+                      placeholder="Select District"
+                      options={getDistrictsForState(editStudentForm.state || 'Karnataka')}
+                      onSelect={(v) => setEditStudentForm({ ...editStudentForm, district: v })}
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 150 }}>
+                    <FloatingSelect
+                      label="City"
+                      value={editStudentForm.city || ''}
+                      placeholder="Select City"
+                      options={getCitiesForState(editStudentForm.state || 'Karnataka')}
+                      onSelect={(v) => setEditStudentForm({ ...editStudentForm, city: v })}
+                    />
+                  </View>
+                  <View style={{ minWidth: 165, flex: 1 }}>
+                    <PincodeInput
+                      label="Pincode"
+                      value={editStudentForm.pincode || ''}
+                      onChangeText={(v) => setEditStudentForm({ ...editStudentForm, pincode: v })}
+                      state={editStudentForm.state || 'Karnataka'}
+                      district={editStudentForm.district || ''}
+                      city={editStudentForm.city || ''}
+                      placeholder="560001"
+                    />
                   </View>
                 </View>
                 <View>
-                  <Text style={s.label}>Residential Address *</Text>
-                  <TextInput style={s.input} placeholder="House no, street, city, PIN" placeholderTextColor="#94A3B8" value={editStudentForm.address || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, address: v })} />
+                  <Text style={s.label}>Street / House Address *</Text>
+                  <TextInput style={s.input} placeholder="House no, street, locality" placeholderTextColor="#94A3B8" value={editStudentForm.address || ''} onChangeText={(v) => setEditStudentForm({ ...editStudentForm, address: v })} />
                 </View>
 
                 <Text style={s.subTitle}>2. Academic Enrollment & Status</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {(orderedGradeRows.length > 0 ? orderedGradeRows.map((g: any) => g.name) : ['Nursery', 'Grade 1', 'Grade 6', 'Grade 10', 'B.Tech CSE']).map((c: string) => (
-                    <TouchableOpacity key={c} style={[s.chip, editStudentForm.classOrCourse === c && s.chipActive]} onPress={() => setEditStudentForm({ ...editStudentForm, classOrCourse: c })}>
+                    <TouchableOpacity
+                      key={c}
+                      style={[s.chip, editStudentForm.classOrCourse === c && s.chipActive]}
+                      onPress={() => {
+                        const nextSecs = getSectionsForClass(branchCfg || branchInfo, c);
+                        const nextSec = nextSecs.includes(editStudentForm.section) ? editStudentForm.section : nextSecs[0];
+                        setEditStudentForm({ ...editStudentForm, classOrCourse: c, section: nextSec });
+                      }}
+                    >
                       <Text style={[s.chipText, editStudentForm.classOrCourse === c && s.chipTextActive]}>{c}</Text>
                     </TouchableOpacity>
                   ))}
                 </View>
                 <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'center' }}>
-                  {['A', 'B', 'C', 'D'].map((sec) => (
+                  {getSectionsForClass(branchCfg || branchInfo, editStudentForm.classOrCourse).map((sec) => (
                     <TouchableOpacity key={sec} style={[s.chip, editStudentForm.section === sec && s.chipActive]} onPress={() => setEditStudentForm({ ...editStudentForm, section: sec })}>
                       <Text style={[s.chipText, editStudentForm.section === sec && s.chipTextActive]}>Sec {sec}</Text>
                     </TouchableOpacity>
@@ -784,6 +1009,18 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     <Text style={[s.chipText, editStudentForm.transportOpted && s.chipTextActive]}>Transport: {editStudentForm.transportOpted ? 'Yes' : 'No'}</Text>
                   </TouchableOpacity>
                 </View>
+                {editStudentForm.transportOpted && (
+                  <View>
+                    <Text style={s.label}>Transport Pickup Stop / Destination</Text>
+                    <TextInput
+                      style={s.input}
+                      placeholder="e.g. Route 3 - Indiranagar Metro Stop"
+                      placeholderTextColor="#94A3B8"
+                      value={editStudentForm.transportDestination || ''}
+                      onChangeText={(v) => setEditStudentForm({ ...editStudentForm, transportDestination: v })}
+                    />
+                  </View>
+                )}
               </ScrollView>
               <View style={{ flexDirection: 'row', gap: 8, marginTop: 12, justifyContent: 'flex-end' }}>
                 <TouchableOpacity style={s.outlineBtn} onPress={() => setEditStudent(null)}>
@@ -795,6 +1032,27 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     if (!editStudentForm.fullName?.trim() || !editStudentForm.classOrCourse?.trim()) {
                       onNotify('⚠️ Full Name and Class/Course are required.');
                       return;
+                    }
+                    if (editStudentForm.parentMobile?.trim()) {
+                      const pmCheck = validateIndianPhone(editStudentForm.parentMobile);
+                      if (!pmCheck.valid) {
+                        onNotify(`⚠️ ${pmCheck.error}`);
+                        return;
+                      }
+                    }
+                    if (editStudentForm.studentPassword?.trim()) {
+                      const spCheck = validateStrongPassword(editStudentForm.studentPassword);
+                      if (!spCheck.valid) {
+                        onNotify(`⚠️ Student Password: ${spCheck.error}`);
+                        return;
+                      }
+                    }
+                    if (editStudentForm.parentPassword?.trim()) {
+                      const ppCheck = validateStrongPassword(editStudentForm.parentPassword);
+                      if (!ppCheck.valid) {
+                        onNotify(`⚠️ Parent Password: ${ppCheck.error}`);
+                        return;
+                      }
                     }
                     try {
                       await api.updateBranchStudent(editStudent.id, editStudentForm);
@@ -846,14 +1104,19 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                   <View style={{ flex: 1, minWidth: 160 }}>
                     <DateInput label="Date of Birth" required value={nsDob} onChangeText={setNsDob} error={studentErrors.nsDob} />
                   </View>
-                  <View style={{ flex: 1, minWidth: 160 }}>
+                  <View style={{ flex: 1, minWidth: 165 }}>
                     <Text style={s.label}>12-Digit Aadhaar *</Text>
-                    <TextInput style={s.input} placeholder="e.g. 123456789012" placeholderTextColor="#94A3B8" value={nsAadhaar} onChangeText={(v) => setNsAadhaar(v.replace(/\D/g, ''))} keyboardType="numeric" maxLength={12} />
+                    <TextInput style={s.input} placeholder="XXXX XXXX XXXX" placeholderTextColor="#94A3B8" value={formatAadhaarSpaced(nsAadhaar)} onChangeText={(v) => setNsAadhaar(normalizeAadhaarDigits(v))} keyboardType="numeric" maxLength={14} />
                     {studentErrors.nsAadhaar ? <Text style={s.errText}>{studentErrors.nsAadhaar}</Text> : null}
                   </View>
-                  <View style={{ flex: 1, minWidth: 110 }}>
-                    <Text style={s.label}>Blood Group (Optional)</Text>
-                    <TextInput style={s.input} placeholder="e.g. O+" placeholderTextColor="#94A3B8" value={nsBlood} onChangeText={setNsBlood} />
+                  <View style={{ flex: 1, minWidth: 135 }}>
+                    <FloatingSelect
+                      label="Blood Group"
+                      value={nsBlood}
+                      placeholder="Select"
+                      options={['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']}
+                      onSelect={setNsBlood}
+                    />
                   </View>
                 </View>
 
@@ -867,9 +1130,52 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 </View>
                 {studentErrors.nsGender ? <Text style={s.errText}>{studentErrors.nsGender}</Text> : null}
 
+                <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap' }}>
+                  <View style={{ flex: 1, minWidth: 160 }}>
+                    <FloatingSelect
+                      label="State *"
+                      value={nsState}
+                      options={INDIA_STATES_AND_UTS.map((st) => st.name)}
+                      onSelect={(v) => {
+                        setNsState(v);
+                        setNsDistrict('');
+                        setNsCity('');
+                      }}
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 150 }}>
+                    <FloatingSelect
+                      label="District"
+                      value={nsDistrict}
+                      placeholder="Select District"
+                      options={getDistrictsForState(nsState || 'Karnataka')}
+                      onSelect={setNsDistrict}
+                    />
+                  </View>
+                  <View style={{ flex: 1, minWidth: 150 }}>
+                    <FloatingSelect
+                      label="City"
+                      value={nsCity}
+                      placeholder="Select City"
+                      options={getCitiesForState(nsState || 'Karnataka')}
+                      onSelect={setNsCity}
+                    />
+                  </View>
+                  <View style={{ minWidth: 165, flex: 1 }}>
+                    <PincodeInput
+                      label="Pincode"
+                      value={nsPincode}
+                      onChangeText={setNsPincode}
+                      state={nsState}
+                      district={nsDistrict}
+                      city={nsCity}
+                      placeholder="560001"
+                    />
+                  </View>
+                </View>
                 <View>
-                  <Text style={s.label}>Residential Address <Text style={{ color: '#DC2626' }}>*</Text></Text>
-                  <TextInput style={s.input} placeholder="e.g. #42, 4th Main, Indiranagar, Bengaluru" placeholderTextColor="#94A3B8" value={nsAddress} onChangeText={setNsAddress} />
+                  <Text style={s.label}>Street / House Address <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <TextInput style={s.input} placeholder="e.g. #42, 4th Main, Indiranagar" placeholderTextColor="#94A3B8" value={nsAddress} onChangeText={setNsAddress} />
                   {studentErrors.nsAddress ? <Text style={s.errText}>{studentErrors.nsAddress}</Text> : null}
                 </View>
 
@@ -879,9 +1185,20 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     <Text style={s.label}>Admission Number <Text style={{ color: '#DC2626' }}>*</Text></Text>
                     <TextInput style={s.input} placeholder="e.g. SIS-2026-0001" placeholderTextColor="#94A3B8" value={nsAdmissionNo} onChangeText={setNsAdmissionNo} />
                   </View>
-                  <View style={{ flex: 1, minWidth: 120 }}>
-                    <Text style={s.label}>Academic Year <Text style={{ color: '#DC2626' }}>*</Text></Text>
-                    <TextInput style={s.input} placeholder="e.g. 2026-2027" placeholderTextColor="#94A3B8" value={nsAcademicYear} onChangeText={setNsAcademicYear} />
+                  <View style={{ flex: 1, minWidth: 140 }}>
+                    <FloatingSelect
+                      label="Academic Year *"
+                      value={nsAcademicYear}
+                      options={Array.from(
+                        new Set([
+                          ...(branchCfg?.academicYears || []).map((ay: any) => ay.name).filter(Boolean),
+                          '2025-2026',
+                          '2026-2027',
+                          '2027-2028'
+                        ])
+                      )}
+                      onSelect={setNsAcademicYear}
+                    />
                   </View>
                   <View style={{ flex: 1, minWidth: 120 }}>
                     <Text style={s.label}>Roll Number <Text style={{ color: '#DC2626' }}>*</Text></Text>
@@ -893,7 +1210,17 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 <Text style={s.label}>Class / Grade / Course *</Text>
                 <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                   {(orderedGradeRows.length > 0 ? orderedGradeRows.map((g: any) => g.name) : ['Nursery', 'Grade 1', 'Grade 6', 'Grade 10', 'B.Tech CSE']).map((c: string) => (
-                    <TouchableOpacity key={c} style={[s.chip, nsClass === c && s.chipActive]} onPress={() => setNsClass(c)}>
+                    <TouchableOpacity
+                      key={c}
+                      style={[s.chip, nsClass === c && s.chipActive]}
+                      onPress={() => {
+                        setNsClass(c);
+                        const nextSecs = getSectionsForClass(branchCfg || branchInfo, c);
+                        if (!nextSecs.includes(nsSection)) {
+                          setNsSection(nextSecs[0]);
+                        }
+                      }}
+                    >
                       <Text style={[s.chipText, nsClass === c && s.chipTextActive]}>{c}</Text>
                     </TouchableOpacity>
                   ))}
@@ -904,7 +1231,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                   <View style={{ flex: 1, minWidth: 180 }}>
                     <Text style={s.label}>Section <Text style={{ color: '#DC2626' }}>*</Text></Text>
                     <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
-                      {['A', 'B', 'C', 'D'].map((sec) => (
+                      {getSectionsForClass(branchCfg || branchInfo, nsClass).map((sec) => (
                         <TouchableOpacity key={sec} style={[s.chip, nsSection === sec && s.chipActive]} onPress={() => setNsSection(sec)}>
                           <Text style={[s.chipText, nsSection === sec && s.chipTextActive]}>{sec}</Text>
                         </TouchableOpacity>
@@ -912,8 +1239,20 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     </View>
                   </View>
                   <View style={{ flex: 1, minWidth: 160 }}>
-                    <Text style={s.label}>Board / Department</Text>
-                    <TextInput style={s.input} placeholder="e.g. CBSE" placeholderTextColor="#94A3B8" value={nsBoard} onChangeText={setNsBoard} />
+                    <FloatingSelect
+                      label="Board / Department"
+                      value={nsBoard}
+                      options={Array.from(
+                        new Set([
+                          ...(branchCfg?.syllabi || []).map((sy: any) => sy.name).filter(Boolean),
+                          'CBSE',
+                          'ICSE',
+                          'State Board',
+                          'PU Board'
+                        ])
+                      )}
+                      onSelect={setNsBoard}
+                    />
                   </View>
                 </View>
 
@@ -981,6 +1320,18 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     <Text style={[s.chipText, nsHostel && s.chipTextActive]}>{nsHostel ? '✓ ' : '+ '}Opt Hostel</Text>
                   </TouchableOpacity>
                 </View>
+                {nsTransport && (
+                  <View>
+                    <Text style={s.label}>Transport Pickup Stop / Destination</Text>
+                    <TextInput
+                      style={s.input}
+                      placeholder="e.g. Route 2 - Koramangala 4th Block"
+                      placeholderTextColor="#94A3B8"
+                      value={nsTransportDest}
+                      onChangeText={setNsTransportDest}
+                    />
+                  </View>
+                )}
               </ScrollView>
               {studentModalError ? (
                 <View style={{ backgroundColor: '#FEF2F2', borderColor: '#FECACA', borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 }}>
@@ -1000,16 +1351,19 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     if (!nsLast.trim()) errs.nsLast = 'Last Name is required.';
                     if (!/^\d{4}-\d{2}-\d{2}$/.test(nsDob.trim())) errs.nsDob = 'Valid DOB (YYYY-MM-DD) required.';
                     if (!nsGender.trim()) errs.nsGender = 'Gender is required.';
-                    if (!/^\d{12}$/.test(nsAadhaar.trim())) errs.nsAadhaar = 'Aadhaar must be exactly 12 digits.';
+                    if (!/^\d{12}$/.test(normalizeAadhaarDigits(nsAadhaar))) errs.nsAadhaar = 'Aadhaar must be exactly 12 digits.';
                     if (!nsAddress.trim()) errs.nsAddress = 'Residential Address is required.';
                     if (!nsClass.trim()) errs.nsClass = 'Class / Grade is required.';
                     if (!nsRollNumber.trim()) errs.nsRollNumber = 'Roll Number is required.';
                     if (!nsParentName.trim()) errs.nsParentName = "Father's / Guardian's Name is required.";
                     if (!nsMotherName.trim()) errs.nsMotherName = "Mother's Name is required.";
-                    if (!/^\d{10}$/.test(nsPhone.trim())) errs.nsPhone = 'Parent Mobile must be 10 digits.';
+                    const nsPhCheck = validateIndianPhone(nsPhone);
+                    if (!nsPhCheck.valid) errs.nsPhone = nsPhCheck.error;
                     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(nsParentEmail.trim())) errs.nsParentEmail = 'Valid Parent Email is required.';
-                    if (nsStudentPassword.length < 6) errs.nsStudentPassword = 'Min 6 chars required.';
-                    if (nsParentPassword.length < 6) errs.nsParentPassword = 'Min 6 chars required.';
+                    const sPwdCheck = validateStrongPassword(nsStudentPassword);
+                    if (!sPwdCheck.valid) errs.nsStudentPassword = sPwdCheck.error;
+                    const pPwdCheck = validateStrongPassword(nsParentPassword);
+                    if (!pPwdCheck.valid) errs.nsParentPassword = pPwdCheck.error;
                     setStudentErrors(errs);
                     if (Object.keys(errs).length > 0) {
                       setStudentModalError(Object.values(errs)[0]);
@@ -1024,8 +1378,12 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                         dob: nsDob.trim(),
                         gender: nsGender.trim(),
                         bloodGroup: nsBlood.trim(),
-                        aadhaarNumber: nsAadhaar.trim(),
+                        aadhaarNumber: normalizeAadhaarDigits(nsAadhaar),
                         address: nsAddress.trim(),
+                        state: nsState.trim(),
+                        district: nsDistrict.trim(),
+                        city: nsCity.trim(),
+                        pincode: nsPincode.trim(),
                         admissionNo: nsAdmissionNo.trim(),
                         academicYear: nsAcademicYear.trim(),
                         classOrCourse: nsClass,
@@ -1039,6 +1397,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                         studentPassword: nsStudentPassword,
                         parentPassword: nsParentPassword,
                         transportOpted: nsTransport,
+                        transportDestination: nsTransport ? nsTransportDest.trim() : '',
                         hostelOpted: nsHostel
                       });
                       onNotify(`✅ Enrolled ${nsFirst} ${nsLast} | Student: ${res.provisioned?.studentEmail} | Parent: ${res.provisioned?.parentEmail}`);
@@ -1069,14 +1428,21 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
 
   if (tab === 'teachers' || tab === 'users') {
     const isTeachersOnly = tab === 'teachers';
-    const filteredUsers = staffList.filter((u) => (isTeachersOnly ? u.role === 'TEACHER' : u.role !== 'STUDENT' && u.role !== 'PARENT'));
+    const roleScopedUsers = staffList.filter((u) => (isTeachersOnly ? u.role === 'TEACHER' : u.role !== 'STUDENT' && u.role !== 'PARENT'));
+    const activeTeachersCount = roleScopedUsers.filter((u) => !u.isArchived).length;
+    const archivedTeachersCount = roleScopedUsers.filter((u) => Boolean(u.isArchived)).length;
+    const filteredUsers = isTeachersOnly
+      ? roleScopedUsers.filter((u) => (teacherTab === 'archived' ? Boolean(u.isArchived) : !u.isArchived))
+      : roleScopedUsers;
 
     return (
       <View style={s.card}>
         <View style={s.headerRow}>
           <View>
             <Text style={s.title}>{isTeachersOnly ? '👩‍🏫 Teachers & Faculty Roster' : '🛡️ Branch Users & Scoped Sub-Admins'}</Text>
-            <Text style={s.sub}>Branch: {branchInfo?.name || 'Active Campus'} • {filteredUsers.length} Staff Accounts</Text>
+            <Text style={s.sub}>
+              Branch: {branchInfo?.name || 'Active Campus'} • {activeTeachersCount} Active{isTeachersOnly && archivedTeachersCount > 0 ? ` • ${archivedTeachersCount} Archived` : ''}
+            </Text>
           </View>
           <TouchableOpacity
             style={s.primaryBtn}
@@ -1084,6 +1450,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
               setEditingStaffId(null);
               setEditStaffActive(true);
               setStName(''); setStEmail(''); setStPhone(''); setStPassword('');
+              setStBloodGroup(''); setStExpYears('');
               setStQualification(''); setStJoiningDate(''); setStSalary(''); setStSubjects([]);
               setStIsClassTeacher(false); setStAssignedClass(''); setStAssignedSection('');
               setStRole(isTeachersOnly ? 'TEACHER' : 'ADMISSION_OFFICER');
@@ -1096,21 +1463,61 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           </TouchableOpacity>
         </View>
 
+        {isTeachersOnly && (
+          <View style={{ flexDirection: 'row', gap: 8, marginBottom: 12 }}>
+            <TouchableOpacity
+              style={[s.chip, teacherTab === 'active' && s.chipActive]}
+              onPress={() => setTeacherTab('active')}
+            >
+              <Text style={[s.chipText, teacherTab === 'active' && s.chipTextActive]}>Active Staff ({activeTeachersCount})</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={[s.chip, teacherTab === 'archived' && s.chipActive]}
+              onPress={() => setTeacherTab('archived')}
+            >
+              <Text style={[s.chipText, teacherTab === 'archived' && s.chipTextActive]}>Archived ({archivedTeachersCount})</Text>
+            </TouchableOpacity>
+          </View>
+        )}
+
         {filteredUsers.length === 0 ? (
           <View style={s.emptyBox}>
-            <Text style={s.emptyTitle}>No {isTeachersOnly ? 'teachers' : 'staff accounts'} provisioned for this branch yet</Text>
-            <Text style={s.emptySub}>Click the button above to create and assign branch staff.</Text>
+            <Text style={s.emptyTitle}>
+              {isTeachersOnly && teacherTab === 'archived'
+                ? 'No archived teachers'
+                : `No ${isTeachersOnly ? 'teachers' : 'staff accounts'} provisioned for this branch yet`}
+            </Text>
+            <Text style={s.emptySub}>
+              {isTeachersOnly && teacherTab === 'archived'
+                ? 'Archived teachers will appear here and can be restored anytime.'
+                : 'Click the button above to create and assign branch staff.'}
+            </Text>
           </View>
         ) : (
           filteredUsers.map((u) => (
             <View key={u.id} style={s.rowCard}>
               <View style={{ flex: 1 }}>
-                <Text style={s.rowTitle}>{u.fullName}</Text>
+                <View style={{ flexDirection: 'row', alignItems: 'center', gap: 8, flexWrap: 'wrap' }}>
+                  <Text style={s.rowTitle}>{u.fullName}</Text>
+                  {u.staffId ? (
+                    <View style={s.badge}>
+                      <Text style={s.badgeText}>{u.staffId}</Text>
+                    </View>
+                  ) : null}
+                  {u.isArchived ? (
+                    <View style={[s.badge, { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}>
+                      <Text style={[s.badgeText, { color: '#DC2626' }]}>ARCHIVED</Text>
+                    </View>
+                  ) : null}
+                </View>
                 <Text style={s.rowMeta}>
-                  {u.email} • Role: <Text style={{ fontWeight: '700', color: '#1D4ED8' }}>{u.role}</Text> • Status: {u.isActive ? 'ACTIVE' : 'DISABLED'}
+                  {u.email} • Role: <Text style={{ fontWeight: '700', color: '#1D4ED8' }}>{u.role}</Text>
+                  {u.bloodGroup ? ` • Blood: ${u.bloodGroup}` : ''}
+                  {u.experienceYears !== null && u.experienceYears !== undefined ? ` • Exp: ${u.experienceYears} yrs` : ''}
+                  {' • '}Status: {u.isActive ? 'ACTIVE' : 'DISABLED'}
                 </Text>
               </View>
-              <View style={{ flexDirection: 'row', gap: 6 }}>
+              <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
                 <TouchableOpacity
                   style={s.outlineBtn}
                   onPress={() => {
@@ -1123,6 +1530,8 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     setStPassword('');
                     setStRole(u.role || (isTeachersOnly ? 'TEACHER' : 'ADMIN'));
                     setStDept(u.department || '');
+                    setStBloodGroup(u.bloodGroup || '');
+                    setStExpYears(u.experienceYears !== null && u.experienceYears !== undefined ? String(u.experienceYears) : '');
                     setStQualification(p.qualification || '');
                     setStJoiningDate(p.joiningDate || '');
                     setStSalary(p.salary ? String(p.salary) : '');
@@ -1137,20 +1546,54 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 >
                   <Text style={s.outlineBtnText}>✏️ Edit</Text>
                 </TouchableOpacity>
-                <TouchableOpacity
-                  style={s.outlineBtn}
-                  onPress={async () => {
-                    try {
-                      await api.updateStaffUser(u.id, { isActive: !u.isActive });
-                      onNotify(`✅ Updated ${u.fullName} status.`);
-                      api.getStaffUsers(branchId).then((r) => setStaffList(r?.users || []));
-                    } catch (e: any) {
-                      onNotify(`⚠️ ${e.message}`);
-                    }
-                  }}
-                >
-                  <Text style={s.outlineBtnText}>{u.isActive ? 'Deactivate' : 'Activate'}</Text>
-                </TouchableOpacity>
+                {isTeachersOnly ? (
+                  u.isArchived ? (
+                    <TouchableOpacity
+                      style={[s.outlineBtn, { borderColor: '#BBF7D0', backgroundColor: '#F0FDF4' }]}
+                      onPress={async () => {
+                        try {
+                          const res = await api.restoreTeacher(u.id);
+                          setStaffList((prev) => prev.map((x) => (x.id === u.id ? (res?.teacher || { ...x, isArchived: false, isActive: true }) : x)));
+                          onNotify(`✅ Restored ${u.fullName} to Active Staff.`);
+                        } catch (e: any) {
+                          onNotify(`⚠️ ${e?.message || 'Failed to restore teacher.'}`);
+                        }
+                      }}
+                    >
+                      <Text style={[s.outlineBtnText, { color: '#15803D' }]}>Restore</Text>
+                    </TouchableOpacity>
+                  ) : (
+                    <TouchableOpacity
+                      style={[s.outlineBtn, { borderColor: '#FECACA', backgroundColor: '#FEF2F2' }]}
+                      onPress={async () => {
+                        try {
+                          const res = await api.archiveTeacher(u.id);
+                          setStaffList((prev) => prev.map((x) => (x.id === u.id ? (res?.teacher || { ...x, isArchived: true, isActive: false }) : x)));
+                          onNotify(`✅ Archived ${u.fullName}.`);
+                        } catch (e: any) {
+                          onNotify(`⚠️ ${e?.message || 'Failed to archive teacher.'}`);
+                        }
+                      }}
+                    >
+                      <Text style={[s.outlineBtnText, { color: '#DC2626' }]}>Archive</Text>
+                    </TouchableOpacity>
+                  )
+                ) : (
+                  <TouchableOpacity
+                    style={s.outlineBtn}
+                    onPress={async () => {
+                      try {
+                        await api.updateStaffUser(u.id, { isActive: !u.isActive });
+                        onNotify(`✅ Updated ${u.fullName} status.`);
+                        api.getStaffUsers(branchId).then((r) => setStaffList(r?.users || []));
+                      } catch (e: any) {
+                        onNotify(`⚠️ ${e.message}`);
+                      }
+                    }}
+                  >
+                    <Text style={s.outlineBtnText}>{u.isActive ? 'Deactivate' : 'Activate'}</Text>
+                  </TouchableOpacity>
+                )}
               </View>
             </View>
           ))
@@ -1221,22 +1664,42 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                         {teacherErrors.stSalary ? <Text style={s.errText}>{teacherErrors.stSalary}</Text> : null}
                       </View>
                     </View>
-                    <Text style={s.label}>Department / Programme</Text>
-                    <ScrollView horizontal showsHorizontalScrollIndicator={false} contentContainerStyle={{ gap: 6, marginBottom: 4 }}>
-                      {['ALL', ...sortGradeNames(Array.from(new Set([
-                        ...orderedGradeRows.map((g: any) => g.name),
-                        ...(branchCfg?.subjects?.map((sub: any) => sub.gradeOrCourse).filter(Boolean) || [])
-                      ])))].map((dept) => {
-                        const active = stDeptFilter === dept;
-                        return (
-                          <TouchableOpacity key={dept} style={[s.chip, active && s.chipActive]} onPress={() => setStDeptFilter(dept)}>
-                            <Text style={[s.chipText, active && s.chipTextActive]}>
-                              {dept === 'ALL' ? 'All Branch Subjects' : dept}
-                            </Text>
-                          </TouchableOpacity>
-                        );
-                      })}
-                    </ScrollView>
+                    <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+                      <View style={{ flex: 1, minWidth: 140 }}>
+                        <FloatingSelect
+                          label="Blood Group"
+                          value={stBloodGroup}
+                          placeholder="Select"
+                          options={['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-']}
+                          onSelect={setStBloodGroup}
+                        />
+                      </View>
+                      <View style={{ flex: 1, minWidth: 150 }}>
+                        <Text style={s.label}>Experience (Years)</Text>
+                        <TextInput
+                          style={s.input}
+                          placeholder="e.g. 5 (Optional)"
+                          placeholderTextColor="#94A3B8"
+                          keyboardType="numeric"
+                          maxLength={2}
+                          value={stExpYears}
+                          onChangeText={(v) => setStExpYears(v.replace(/\D/g, '').slice(0, 2))}
+                        />
+                        {teacherErrors.stExpYears ? <Text style={s.errText}>{teacherErrors.stExpYears}</Text> : null}
+                      </View>
+                    </View>
+                    <FloatingSelect
+                      label="Department / Programme"
+                      value={stDeptFilter}
+                      options={[
+                        { label: 'All Branch Subjects', value: 'ALL' },
+                        ...sortGradeNames(Array.from(new Set([
+                          ...orderedGradeRows.map((g: any) => g.name),
+                          ...(branchCfg?.subjects?.map((sub: any) => sub.gradeOrCourse).filter(Boolean) || [])
+                        ]))).map((dept) => ({ label: dept, value: dept }))
+                      ]}
+                      onSelect={setStDeptFilter}
+                    />
 
                     <Text style={s.label}>Subjects Taught * (Select at least 1)</Text>
                     <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
@@ -1323,8 +1786,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                         <Text style={s.label}>Assigned Section *</Text>
                         <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
                           {(() => {
-                            const gradeObj = orderedGradeRows.find((g: any) => g.name === stAssignedClass);
-                            const secs = Array.isArray(gradeObj?.sections) && gradeObj.sections.length > 0 ? gradeObj.sections : ['A', 'B', 'C', 'D'];
+                            const secs = getSectionsForClass(branchCfg || branchInfo, stAssignedClass);
                             return secs.map((sec: string) => (
                               <TouchableOpacity
                                 key={sec}
@@ -1405,9 +1867,21 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     const errs: Record<string, string> = {};
                     if (!stName.trim()) errs.stName = 'Full Name is required.';
                     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(stEmail.trim())) errs.stEmail = 'Valid Official Email is required.';
-                    if (!/^\d{10}$/.test(stPhone.trim())) errs.stPhone = 'Phone must be exactly 10 digits.';
-                    if (!editingStaffId && stPassword.length < 8) errs.stPassword = 'Password must be at least 8 characters.';
-                    if (editingStaffId && stPassword.length > 0 && stPassword.length < 8) errs.stPassword = 'New password must be at least 8 characters.';
+                    const stPhCheck = validateIndianPhone(stPhone);
+                    if (!stPhCheck.valid) errs.stPhone = stPhCheck.error;
+                    if (!editingStaffId) {
+                      const stPwdCheck = validateStrongPassword(stPassword);
+                      if (!stPwdCheck.valid) errs.stPassword = stPwdCheck.error;
+                    } else if (stPassword.length > 0) {
+                      const stPwdCheck = validateStrongPassword(stPassword);
+                      if (!stPwdCheck.valid) errs.stPassword = stPwdCheck.error;
+                    }
+                    if (isTeachersOnly && stExpYears.trim()) {
+                      const expNum = Number(stExpYears);
+                      if (!Number.isFinite(expNum) || expNum < 0 || expNum > 60) {
+                        errs.stExpYears = 'Experience (Years) must be between 0 and 60.';
+                      }
+                    }
                     if (isTeachersOnly) {
                       if (!stQualification.trim()) errs.stQualification = 'Qualification is required.';
                       if (!/^\d{4}-\d{2}-\d{2}$/.test(stJoiningDate.trim())) errs.stJoiningDate = 'Joining Date (YYYY-MM-DD) is required.';
@@ -1443,6 +1917,8 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                           email: stEmail.trim(),
                           mobile: stPhone.trim(),
                           department: isTeachersOnly ? stSubjects.join(', ') : stDept.trim(),
+                          bloodGroup: stBloodGroup || null,
+                          experienceYears: stExpYears.trim() ? Number(stExpYears) : null,
                           role: stRole,
                           permissions: permsPayload,
                           isActive: editStaffActive,
@@ -1463,6 +1939,8 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                           mobile: stPhone.trim(),
                           password: stPassword,
                           department: isTeachersOnly ? stSubjects.join(', ') : stDept.trim(),
+                          bloodGroup: stBloodGroup || null,
+                          experienceYears: stExpYears.trim() ? Number(stExpYears) : null,
                           qualification: stQualification.trim(),
                           joiningDate: stJoiningDate.trim(),
                           monthlySalary: Number(stSalary) || 0,
@@ -1531,16 +2009,34 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           {/* 1. Academic Sessions */}
           <View style={s.subCard}>
             <Text style={s.subTitle}>1. Academic Sessions</Text>
-            <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
+            <View style={{ flexDirection: 'row', gap: 10, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 8 }}>
               <View style={{ flex: 1, minWidth: 160 }}>
-                <Text style={s.label}>Academic Year <Text style={{ color: '#DC2626' }}>*</Text></Text>
-                <TextInput style={s.input} placeholder="e.g. 2026-2027" placeholderTextColor="#94A3B8" value={acSession} onChangeText={setAcSession} />
+                <FloatingSelect
+                  label="Academic Year *"
+                  value={acSession}
+                  options={Array.from(
+                    new Set([
+                      ...academicYears.map((ay: any) => ay.name).filter(Boolean),
+                      '2025-2026',
+                      '2026-2027',
+                      '2027-2028',
+                      '2028-2029'
+                    ])
+                  )}
+                  onSelect={setAcSession}
+                />
               </View>
+              <DateInput label="Session Start Date" value={acStartDate} onChangeText={setAcStartDate} containerStyle={{ flex: 1, minWidth: 155 }} />
+              <DateInput label="Session End Date" value={acEndDate} onChangeText={setAcEndDate} containerStyle={{ flex: 1, minWidth: 155 }} />
               <TouchableOpacity
                 style={s.primaryBtn}
                 onPress={async () => {
                   try {
-                    await api.saveAcademicSetup({ activeAcademicYear: acSession.trim() });
+                    await api.saveAcademicSetup({
+                      activeAcademicYear: acSession.trim(),
+                      sessionStartDate: acStartDate.trim(),
+                      sessionEndDate: acEndDate.trim()
+                    });
                     onNotify(`✅ Activated Academic Session ${acSession.trim()}`);
                     if (branchId) api.getBranchConfig(branchId).then((r) => setBranchCfg(r?.config || null));
                   } catch (e: any) {
@@ -1718,7 +2214,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           {/* 5. Grading Scale & Passing Rules */}
           <View style={s.subCard}>
             <Text style={s.subTitle}>5. Grading Scale & Passing Rules</Text>
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 8 }}>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6, marginBottom: 10 }}>
               {(isEditingAcademic ? ['A+ to F', 'CBSE_CGPA', 'GPA_10', 'PERCENTAGE'] : [acGradingScale]).map((gs) => (
                 <TouchableOpacity
                   key={gs}
@@ -1730,10 +2226,47 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 </TouchableOpacity>
               ))}
             </View>
-            <View style={{ width: 160 }}>
-              <Text style={s.label}>Minimum Passing %</Text>
-              <TextInput style={s.input} placeholder="e.g. 35" placeholderTextColor="#94A3B8" value={acPassingPct} onChangeText={setAcPassingPct} keyboardType="numeric" />
-            </View>
+            {acGradingScale === 'CBSE_CGPA' && (
+              <View style={{ backgroundColor: '#EFF6FF', borderRadius: 8, padding: 10, borderWidth: 1, borderColor: '#BFDBFE', marginBottom: 10 }}>
+                <Text style={{ fontSize: 11.5, fontWeight: '700', color: '#1E3A8A' }}>
+                  CBSE 9-Point Scale: A1 91–100 (10) • A2 81–90 (9) • B1 71–80 (8) • B2 61–70 (7) • C1 51–60 (6) • C2 41–50 (5) • D 33–40 (4) • E {'<'}33 (Needs Improvement)
+                </Text>
+              </View>
+            )}
+            {acGradingScale === 'A+ to F' ? (
+              <View style={{ width: 220 }}>
+                <FloatingSelect
+                  label="Minimum Passing Grade"
+                  value={acMinPassingGrade}
+                  options={['A+', 'A', 'B+', 'B', 'C+', 'C', 'D', 'E']}
+                  onSelect={setAcMinPassingGrade}
+                />
+              </View>
+            ) : acGradingScale === 'GPA_10' ? (
+              <View style={{ width: 200 }}>
+                <Text style={s.label}>Minimum Passing GPA (0–10)</Text>
+                <TextInput
+                  style={s.input}
+                  placeholder="e.g. 4.0"
+                  placeholderTextColor="#94A3B8"
+                  value={acPassingPct}
+                  onChangeText={setAcPassingPct}
+                  keyboardType="numeric"
+                />
+              </View>
+            ) : (
+              <View style={{ width: 200 }}>
+                <Text style={s.label}>Minimum Passing Percentage (%)</Text>
+                <TextInput
+                  style={s.input}
+                  placeholder="e.g. 35"
+                  placeholderTextColor="#94A3B8"
+                  value={acPassingPct}
+                  onChangeText={setAcPassingPct}
+                  keyboardType="numeric"
+                />
+              </View>
+            )}
           </View>
 
           {/* 6. Academic Calendar & Holidays */}
@@ -1797,10 +2330,14 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                 try {
                   const res = await api.saveAcademicSetup({
                     activeAcademicYear: acSession.trim(),
+                    sessionStartDate: acStartDate.trim(),
+                    sessionEndDate: acEndDate.trim(),
                     workingDays: acWorkingDays,
                     termDates: { term1: acTerm1.trim(), term2: acTerm2.trim() },
                     holidays: acHolidays,
                     gradingScale: acGradingScale,
+                    minPassingGrade: acGradingScale === 'A+ to F' ? acMinPassingGrade : null,
+                    minPassingValue: Number(acPassingPct) || 35,
                     passingPercentage: Number(acPassingPct) || 35,
                     minPassingPercent: Number(acPassingPct) || 35
                   });
@@ -1863,9 +2400,32 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
             <Text style={s.title}>🕒 Interactive Timetable & Available-Teacher Picker</Text>
             <Text style={s.sub}>Click any cell to assign subject, room & an available teacher for {ttClass} ({ttSection})</Text>
           </View>
-          <TouchableOpacity
-            style={s.primaryBtn}
-            onPress={async () => {
+          <View style={{ flexDirection: 'row', gap: 8, flexWrap: 'wrap' }}>
+            <TouchableOpacity
+              style={s.outlineBtn}
+              onPress={() => {
+                const visibleDays = DAYS.filter((d) => (branchCfg?.branch?.academicConfig?.workingDays || branchInfo?.academicConfig?.workingDays) !== 'MON_FRI' || d !== 'Saturday');
+                printStructuredReport({
+                  title: `Class Timetable — ${ttClass} (Sec ${ttSection})`,
+                  subtitle: `Working Days: ${visibleDays.length === 5 ? 'Mon - Fri' : 'Mon - Sat'}`,
+                  branchName: branchInfo?.name || 'Skanda International School',
+                  landscape: true,
+                  columns: ['Day', ...PERIODS.map((p) => p.label)],
+                  rows: visibleDays.map((day) => [
+                    day,
+                    ...PERIODS.map((p) => {
+                      const v = ttGrid[`${day}-${p.no}`];
+                      return v ? `${v.subject}\n${v.teacherName}${v.room ? ` (${v.room})` : ''}` : '—';
+                    })
+                  ])
+                });
+              }}
+            >
+              <Text style={s.outlineBtnText}>🖨️ Print Timetable</Text>
+            </TouchableOpacity>
+            <TouchableOpacity
+              style={s.primaryBtn}
+              onPress={async () => {
               try {
                 const slots = Object.entries(ttGrid).map(([k, v]) => {
                   const [dayOfWeek, pNo] = k.split('-');
@@ -1889,6 +2449,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
           >
             <Text style={s.primaryBtnText}>Save & Publish</Text>
           </TouchableOpacity>
+          </View>
         </View>
 
         <ScrollView
@@ -1903,7 +2464,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
             </TouchableOpacity>
           ))}
           <View style={{ width: 1, height: 22, backgroundColor: '#CBD5E1', marginHorizontal: 4 }} />
-          {['A', 'B', 'C'].map((sec) => (
+          {getSectionsForClass(branchCfg || branchInfo, ttClass).map((sec) => (
             <TouchableOpacity key={sec} style={[s.chip, ttSection === sec && s.chipActive]} onPress={() => setTtSection(sec)}>
               <Text style={[s.chipText, ttSection === sec && s.chipTextActive]}>Sec {sec}</Text>
             </TouchableOpacity>
@@ -1930,6 +2491,7 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                       style={{ width: 144, marginRight: 4, padding: 8, borderRadius: 8, backgroundColor: val ? '#EFF6FF' : '#F8FAFC', borderWidth: 1, borderColor: val ? '#BFDBFE' : '#E2E8F0' }}
                       onPress={async () => {
                         setEditCell({ day, periodNo: p.no, label: p.label });
+                        setAssignSlotError('');
                         setCellSubject(val?.subject || subjectChoices[0] || '');
                         setCellRoom(val?.room || 'Room 101');
                         setCellTeacher(val ? { id: val.teacherUserId, fullName: val.teacherName } : null);
@@ -2065,6 +2627,11 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                           <View style={{ flex: 1 }}>
                             <View style={{ flexDirection: 'row', alignItems: 'center', gap: 6, flexWrap: 'wrap' }}>
                               <Text style={s.rowTitle}>{t.fullName}</Text>
+                              {t.staffId ? (
+                                <View style={s.badge}>
+                                  <Text style={s.badgeText}>{t.staffId}</Text>
+                                </View>
+                              ) : null}
                               {isSubjectMatch && (
                                 <View style={{ backgroundColor: '#DBEAFE', paddingHorizontal: 7, paddingVertical: 2, borderRadius: 6 }}>
                                   <Text style={{ fontSize: 10, fontWeight: '800', color: '#1D4ED8' }}>Subject Match</Text>
@@ -2081,6 +2648,11 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                     })
                 )}
               </ScrollView>
+              {assignSlotError ? (
+                <View style={{ backgroundColor: '#FEF2F2', borderColor: '#FECACA', borderWidth: 1, borderRadius: 8, padding: 10, marginTop: 8 }}>
+                  <Text style={{ color: '#DC2626', fontSize: 12, fontWeight: '700' }}>⚠️ {assignSlotError}</Text>
+                </View>
+              ) : null}
               <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', gap: 8, marginTop: 12 }}>
                 <TouchableOpacity
                   style={[s.outlineBtn, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
@@ -2107,8 +2679,9 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
                   <TouchableOpacity
                     style={[s.primaryBtn, Platform.OS === 'web' ? ({ outlineStyle: 'none' } as any) : null]}
                     onPress={() => {
+                      setAssignSlotError('');
                       if (!cellSubject.trim() || !cellTeacher?.id) {
-                        onNotify('⚠️ Please select a subject and an available teacher.');
+                        setAssignSlotError('Please enter/select a subject and choose an available teacher.');
                         return;
                       }
                       if (editCell) {
@@ -2227,7 +2800,13 @@ export const BranchAdminModules: React.FC<BranchAdminModulesProps> = ({
             <TouchableOpacity
               style={s.outlineBtn}
               onPress={() => {
-                if (Platform.OS === 'web' && typeof window !== 'undefined') window.print();
+                printStructuredReport({
+                  title: `${reportType} Analytics Report`,
+                  subtitle: `Class: ${reportClass} • Section: ${reportSection} • Period: ${reportFromDate || 'Start'} to ${reportToDate || 'Today'}`,
+                  branchName: branchInfo?.name || 'Skanda International School',
+                  columns: cols.map((c: string) => String(c)),
+                  rows: rows.map((r: any[]) => r.map((c) => (c ?? '—')))
+                });
               }}
             >
               <Text style={s.outlineBtnText}>🖨️ Print Report</Text>

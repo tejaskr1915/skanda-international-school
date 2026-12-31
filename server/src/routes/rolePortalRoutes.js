@@ -135,6 +135,24 @@ router.get('/student-view', requireRole('STUDENT', 'PARENT'), async (req, res) =
     const parentEmail = primaryParent?.user?.email || '';
     const studentMobile = student.user?.mobile || parentMobile || '';
 
+    const filteredCms = (cms || []).filter((item) => {
+      if (String(item.category || '').toUpperCase() !== 'NOTICE') return true;
+      const aud = String(item.targetAudience || 'All').trim();
+      if (aud === 'Teachers') return false;
+      if (req.portalUser?.role === 'STUDENT' && aud === 'Parents') return false;
+      if (req.portalUser?.role === 'PARENT' && aud === 'Students') return false;
+      if (aud === 'Particular Student') {
+        return Boolean(item.targetStudentId && item.targetStudentId === student.id);
+      }
+      if (item.targetClass && item.targetClass !== 'ALL' && item.targetClass !== student.classOrCourse) {
+        return false;
+      }
+      if (item.targetSection && item.targetSection !== 'ALL' && item.targetSection !== student.section) {
+        return false;
+      }
+      return true;
+    });
+
     return res.json({
       success: true,
       student: {
@@ -181,7 +199,7 @@ router.get('/student-view', requireRole('STUDENT', 'PARENT'), async (req, res) =
       examMarks: examMarks.filter((m) => m.exam?.isPublished),
       hallTickets,
       invoices,
-      cms,
+      cms: filteredCms,
       leaves
     });
   } catch (error) {
@@ -1129,13 +1147,16 @@ router.post('/teacher/messages', requireRole('TEACHER'), async (req, res) => {
  */
 router.get('/teacher/ptm', requireRole('TEACHER'), async (req, res) => {
   try {
+    res.set('Cache-Control', 'no-store');
     const user = req.portalUser;
     const events = await prisma.pTMEvent.findMany({
       where: { branchId: user.branchId, teacherUserId: user.id },
-      include: { slots: true },
+      include: { slots: { orderBy: { startTime: 'asc' } } },
       orderBy: { createdAt: 'desc' }
     });
-    return res.json({ success: true, events });
+    const { enrichPtmEvents } = require('./commsRoutes').ptmHandlers;
+    const enriched = await enrichPtmEvents(events);
+    return res.json({ success: true, events: enriched });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to load PTM events.' });
   }
@@ -1154,11 +1175,11 @@ router.post('/teacher/ptm', requireRole('TEACHER'), async (req, res) => {
       startTime = '10:00',
       endTime = '11:00',
       meetingMode = 'IN_PERSON',
+      meetingLink,
       agenda = 'Academic Progress Review'
     } = req.body || {};
 
-    let title = `PTM: ${classOrCourse} - Sec ${section} (${agenda})`;
-    let targets = [];
+    let title = `PTM: ${classOrCourse}${section && section !== 'All' ? ` - Sec ${section}` : ''} (${agenda})`;
     if (targetAudience === 'STUDENT' && studentId) {
       const st = await prisma.studentProfile.findFirst({
         where: { id: studentId, branchId },
@@ -1166,12 +1187,31 @@ router.post('/teacher/ptm', requireRole('TEACHER'), async (req, res) => {
       });
       if (st) {
         title = `PTM: ${st.user?.fullName} (${st.classOrCourse}) — ${agenda}`;
-        targets = [st];
       }
-    } else {
-      targets = await prisma.studentProfile.findMany({
-        where: { branchId, classOrCourse, ...(section && section !== 'All' ? { section } : {}) }
-      });
+    }
+
+    const toMins = (raw) => {
+      const s = String(raw || '').trim().toUpperCase();
+      const ampm = s.match(/^(\d{1,2}):(\d{2})\s*(AM|PM)$/);
+      if (ampm) {
+        let h = Number(ampm[1]);
+        const m = Number(ampm[2]);
+        if (ampm[3] === 'PM' && h !== 12) h += 12;
+        if (ampm[3] === 'AM' && h === 12) h = 0;
+        return h * 60 + m;
+      }
+      const [h, m] = s.split(':').map(Number);
+      return h * 60 + m;
+    };
+    const fmt = (mins) => `${String(Math.floor(mins / 60)).padStart(2, '0')}:${String(mins % 60).padStart(2, '0')}`;
+    const sMins = toMins(startTime);
+    const eMins = toMins(endTime);
+    if (Number.isNaN(sMins) || Number.isNaN(eMins) || eMins <= sMins) {
+      return res.status(400).json({ success: false, message: 'End Time must be strictly after Start Time.' });
+    }
+    const generatedSlots = [];
+    for (let t = sMins; t + 10 <= eMins; t += 10) {
+      generatedSlots.push({ branchId, startTime: fmt(t), endTime: fmt(t + 10), status: 'AVAILABLE' });
     }
 
     const event = await prisma.pTMEvent.create({
@@ -1179,42 +1219,25 @@ router.post('/teacher/ptm', requireRole('TEACHER'), async (req, res) => {
         branchId,
         teacherUserId: user.id,
         title: title.slice(0, 195),
+        targetClass: classOrCourse || 'ALL',
+        targetSection: section && section !== 'All' ? section : 'ALL',
+        targetStudentId: targetAudience === 'STUDENT' && studentId ? studentId : null,
         eventDate: eventDate || new Date().toISOString().slice(0, 10),
-        startTime,
-        endTime,
+        startTime: fmt(sMins),
+        endTime: fmt(eMins),
         slotMinutes: 10,
-        meetingMode
-      }
+        meetingMode,
+        meetingLink: meetingLink?.trim() || null,
+        slots: { create: generatedSlots }
+      },
+      include: { slots: { orderBy: { startTime: 'asc' } } }
     });
 
-    await prisma.pTMSlot.create({
-      data: {
-        eventId: event.id,
-        branchId,
-        startTime,
-        endTime,
-        status: 'AVAILABLE',
-        studentId: targetAudience === 'STUDENT' && studentId ? studentId : null,
-        notes: agenda
-      }
-    });
+    const { enrichPtmEvents, syncPtmNoticeAndNotifications } = require('./commsRoutes').ptmHandlers;
+    const [enriched] = await enrichPtmEvents([event]);
+    await syncPtmNoticeAndNotifications(event, user.fullName || 'Class Teacher');
 
-    for (const st of targets) {
-      if (st.userId) {
-        await prisma.notification.create({
-          data: {
-            branchId,
-            userId: st.userId,
-            title: `PTM Scheduled: ${event.eventDate} (${startTime})`,
-            message: `${title} • Mode: ${meetingMode}`,
-            category: 'PTM',
-            targetTab: 'PTM'
-          }
-        });
-      }
-    }
-
-    return res.status(201).json({ success: true, event, notifiedCount: targets.length });
+    return res.status(201).json({ success: true, event: enriched, notifiedCount: generatedSlots.length });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to schedule PTM.' });
   }

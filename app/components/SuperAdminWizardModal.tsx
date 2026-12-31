@@ -13,7 +13,9 @@ import {
   View
 } from 'react-native';
 import { api } from '../services/api';
+import { validateIndianPhone, validateStrongPassword } from '../utils/validators';
 import { PasswordInput } from './PasswordInput';
+import { PincodeInput } from './PincodeInput';
 import { DateInput } from './DateInput';
 import { BellScheduleEditor } from './BellScheduleEditor';
 import { FloatingSelect } from './FloatingSelect';
@@ -186,6 +188,7 @@ export function SuperAdminWizardModal({
   const [showCityDropdown, setShowCityDropdown] = useState(false);
   const [openGradeDropdown, setOpenGradeDropdown] = useState<string | null>(null);
   const [pincode, setPincode] = useState('');
+  const [pincodeValid, setPincodeValid] = useState(true);
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [branchEmail, setBranchEmail] = useState('');
@@ -789,11 +792,12 @@ export function SuperAdminWizardModal({
     if (!city.trim()) errs.city = 'City is required.';
     if (address.trim().length > 500) errs.address = 'Address must be 500 characters or fewer.';
     if (address.trim() && !pincode.trim()) errs.pincode = '6-digit Pincode is required when address is entered.';
-    else if (pincode.trim() && !/^\d{6}$/.test(pincode.trim())) errs.pincode = 'Pincode must be a valid 6-digit number.';
+    else if (pincode.trim() && !/^[1-9]\d{5}$/.test(pincode.trim())) errs.pincode = 'Pincode must be a valid 6-digit Indian postal code.';
+    else if (pincode.trim() && !pincodeValid) errs.pincode = `Pincode ${pincode.trim()} does not match ${city || stateName}.`;
     if (phone.trim()) {
-      const digits = phone.replace(/\D/g, '');
-      if (!/^[2-9]\d{9}$/.test(digits) || /^(\d)\1{9}$/.test(digits)) {
-        errs.phone = 'Enter a valid 10-digit Official Phone (no repeating dummy digits).';
+      const phCheck = validateIndianPhone(phone);
+      if (!phCheck.valid) {
+        errs.phone = phCheck.error;
       }
     }
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(branchEmail.trim())) {
@@ -989,11 +993,10 @@ export function SuperAdminWizardModal({
   const validateAdminFields = (): string | null => {
     if (adminFullName.trim().length < 2) return 'Branch Admin Full Name must be at least 2 characters.';
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(adminEmail.trim())) return 'Please enter a valid Official Email for Branch Admin.';
-    const digits = adminPhone.replace(/\D/g, '');
-    if (!/^[6-9]\d{9}$/.test(digits) || /^(\d)\1{9}$/.test(digits)) {
-      return 'Branch Admin Phone must be a valid 10-digit Indian mobile number (starts with 6-9).';
-    }
-    if (!adminPassword || adminPassword.length < 8) return 'Temporary Password must be at least 8 characters long.';
+    const phCheck = validateIndianPhone(adminPhone);
+    if (!phCheck.valid) return phCheck.error;
+    const pwdCheck = validateStrongPassword(adminPassword);
+    if (!pwdCheck.valid) return pwdCheck.error;
     if (adminPassword !== adminConfirmPassword) return 'Temporary Password and Confirm Password do not match.';
     return null;
   };
@@ -1418,20 +1421,20 @@ export function SuperAdminWizardModal({
                     </View>
 
                     <View style={styles.col}>
-                      <Text style={styles.label}>Pincode (6 digits){address.trim() ? <Text style={styles.req}> *</Text> : null}</Text>
-                      <TextInput
-                        style={[styles.input, webInputReset, fieldErrors.pincode ? styles.inputErr : null]}
-                        placeholder="e.g., 560066"
-                        placeholderTextColor="#94A3B8"
+                      <PincodeInput
+                        label="Pincode (6 digits)"
+                        required={Boolean(address.trim())}
                         value={pincode}
                         onChangeText={(v) => {
-                          setPincode(v.replace(/\D/g, '').slice(0, 6));
+                          setPincode(v);
                           if (fieldErrors.pincode) setFieldErrors((p) => ({ ...p, pincode: '' }));
                         }}
-                        keyboardType="numeric"
-                        maxLength={6}
+                        state={stateName}
+                        city={city}
+                        onVerified={(res) => setPincodeValid(res.valid)}
+                        placeholder="e.g., 560066"
+                        error={fieldErrors.pincode}
                       />
-                      {fieldErrors.pincode ? <Text style={styles.fieldErrText}>{fieldErrors.pincode}</Text> : null}
                     </View>
                   </View>
 
@@ -1773,7 +1776,7 @@ export function SuperAdminWizardModal({
                       <TextInput style={[styles.input, webInputReset]} value={bulkSections} onChangeText={setBulkSections} placeholder="e.g. A, B, C" placeholderTextColor="#94A3B8" />
                     </View>
                     <View style={styles.col}>
-                      <Text style={styles.label}>Max Intake *</Text>
+                      <Text style={styles.label}>Max Intake / Sec *</Text>
                       <TextInput style={[styles.input, webInputReset]} value={bulkIntake} onChangeText={(v) => setBulkIntake(v.replace(/\D/g, ''))} placeholder="e.g. 40" placeholderTextColor="#94A3B8" keyboardType="numeric" />
                     </View>
                     <View style={styles.col}>
@@ -1882,7 +1885,7 @@ export function SuperAdminWizardModal({
                         </TouchableOpacity>
                         <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 120 }}>Grade / Course</Text>
                         <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 95 }}>Sections *</Text>
-                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 85 }}>Max Intake *</Text>
+                        <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 105 }}>Max Intake / Sec *</Text>
                         <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 95 }}>Medium *</Text>
                         <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 105 }}>Tuition Fee (₹) *</Text>
                         <Text style={{ fontSize: 11, fontWeight: '800', color: '#475569', width: 110 }}>Admission Fee (₹) *</Text>
@@ -1920,13 +1923,13 @@ export function SuperAdminWizardModal({
                             placeholderTextColor="#94A3B8"
                           />
                           <TextInput
-                            style={[styles.input, webInputReset, { width: 85 }]}
+                            style={[styles.input, webInputReset, { width: 105 }]}
                             value={gc.maxIntake === '' || gc.maxIntake === undefined ? '' : String(gc.maxIntake)}
                             onChangeText={(v) =>
                               setGradeConfigs((prev) => prev.map((r, i) => (i === idx ? { ...r, maxIntake: v === '' ? '' : Number(v.replace(/\D/g, '')) } : r)))
                             }
                             keyboardType="numeric"
-                            placeholder="40"
+                            placeholder="40 / sec"
                             placeholderTextColor="#94A3B8"
                           />
                           <TextInput

@@ -21,7 +21,9 @@ import { PublicFooter } from '../components/PublicFooter';
 import { StudentFooter } from '../components/StudentFooter';
 import { AdmissionStepper } from '../components/AdmissionStepper';
 import { DateInput } from '../components/DateInput';
+import { FloatingSelect } from '../components/FloatingSelect';
 import { generateApplicationPdf } from '../utils/pdfGenerator';
+import { formatAadhaarSpaced, normalizeAadhaarDigits, validateIndianPhone } from '../utils/validators';
 
 interface WizardProps {
   initialStep?: number;
@@ -566,7 +568,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
       if (!fname.trim()) return 'First Name is required.';
       if (!/^\d{4}-\d{2}-\d{2}$/.test(dob.trim())) return 'Valid Date of Birth (YYYY-MM-DD) is required.';
       if (!gender) return 'Gender is required.';
-      if (!/^\d{12}$/.test(aadhaarNumber.trim())) return 'Aadhaar Number is mandatory and must be exactly 12 digits.';
+      if (!/^\d{12}$/.test(normalizeAadhaarDigits(aadhaarNumber))) return 'Aadhaar Number is mandatory and must be exactly 12 digits.';
       if (!address.trim()) return 'Residential Address is required.';
     }
     if (currentStep === 2) {
@@ -592,9 +594,11 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
       return 'Select the option marked * to continue.';
     }
     if (currentStep === 5) {
-      if (!/^\d{10}$/.test(parentMobile.replace(/\D/g, ''))) return 'Valid 10-digit Parent Mobile Number is required.';
+      const pmCheck = validateIndianPhone(parentMobile);
+      if (!pmCheck.valid) return `Parent Mobile: ${pmCheck.error}`;
       if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(parentEmail.trim())) return 'Valid Parent Email Address is required.';
-      if (!/^\d{10}$/.test(emergencyContact.replace(/\D/g, ''))) return 'Valid 10-digit Emergency Contact is required.';
+      const ecCheck = validateIndianPhone(emergencyContact);
+      if (!ecCheck.valid) return `Emergency Contact: ${ecCheck.error}`;
     }
     if (currentStep === 6 && !(isPrePrimary && skipPrevEdu)) {
       if (!lastSchool.trim()) return 'Last School / Institution Name is required.';
@@ -633,7 +637,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
     mediumOfInstruction,
     mode: attendanceMode || 'Regular Full-Time',
     attendanceMode: attendanceMode || 'Regular Full-Time',
-    aadhaarNumber: aadhaarNumber.trim(),
+    aadhaarNumber: normalizeAadhaarDigits(aadhaarNumber),
     previousInstitution: lastSchool.trim() || latPrevInstBoard.trim() || null,
     previousBoardOrUniversity: lastBoard.trim() || null,
     previousClassOrCourse: prevClassCourse.trim() || null,
@@ -664,7 +668,7 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
       gender,
       category,
       bloodGroup: bloodGroup.trim(),
-      aadhaarNumber: aadhaarNumber.trim(),
+      aadhaarNumber: normalizeAadhaarDigits(aadhaarNumber),
       nationality: nationality.trim() || 'Indian',
       address: address.trim(),
       entryType: admissionType,
@@ -895,12 +899,12 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                     <Text style={styles.label}>Aadhaar Number * (12 Digits)</Text>
                     <TextInput
                       style={[styles.input, webNoOutline]}
-                      placeholder="12-digit Aadhaar number"
+                      placeholder="XXXX XXXX XXXX"
                       placeholderTextColor="#94A3B8"
                       keyboardType="numeric"
-                      maxLength={12}
-                      value={aadhaarNumber}
-                      onChangeText={(v) => setAadhaarNumber(v.replace(/\D/g, ''))}
+                      maxLength={14}
+                      value={formatAadhaarSpaced(aadhaarNumber)}
+                      onChangeText={(v) => setAadhaarNumber(normalizeAadhaarDigits(v))}
                     />
                   </View>
                 </View>
@@ -931,7 +935,15 @@ export const AdmissionWizardScreen: React.FC<WizardProps> = ({ initialStep = 1 }
                 <View style={styles.row2}>
                   <View style={styles.col}>
                     <Text style={styles.label}>Blood Group</Text>
-                    <TextInput style={[styles.input, webNoOutline]} placeholder="e.g. O+" placeholderTextColor="#94A3B8" value={bloodGroup} onChangeText={setBloodGroup} />
+                    <FloatingSelect
+                      value={bloodGroup}
+                      placeholder="Select Blood Group"
+                      options={['A+', 'A-', 'B+', 'B-', 'AB+', 'AB-', 'O+', 'O-'].map((bg) => ({
+                        label: bg,
+                        value: bg
+                      }))}
+                      onSelect={setBloodGroup}
+                    />
                   </View>
                   <View style={styles.col}>
                     <Text style={styles.label}>Nationality</Text>

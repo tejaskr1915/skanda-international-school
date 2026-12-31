@@ -234,66 +234,191 @@ export const MessagesStudentModule: React.FC<StudentModuleProps> = () => {
 
 /* 3. PTM SLOT BOOKER (BRD 5.3) */
 export const PtmStudentModule: React.FC<StudentModuleProps> = () => {
-  const [events, setEvents] = useState<any[]>([]);
-  const [bookedIds, setBookedIds] = useState<string[]>([]);
+  const { useAppDispatch, useAppSelector } = require('../store/hooks');
+  const { fetchStudentPtmEvents } = require('../store/slices/studentParentSlice');
+  const { formatHHMMTo12h, getTodayIstDate } = require('../utils/ptmHelpers');
+  const dispatch = useAppDispatch();
+  const events: any[] = useAppSelector((st: any) => st.studentParent.ptmEvents) || [];
+  const profile = useAppSelector((st: any) => st.studentParent.profile);
+  const activeChildId = useAppSelector((st: any) => st.studentParent.activeChildId);
+  const portalUser = useAppSelector((st: any) => st.auth.portalUser);
+  const effectiveStudentId = activeChildId || profile?.id || undefined;
+
   const [msg, setMsg] = useState('');
+  const [followUpEvent, setFollowUpEvent] = useState<any | null>(null);
+  const [followUpDate, setFollowUpDate] = useState(getTodayIstDate());
+  const [followUpNote, setFollowUpNote] = useState('');
 
   useEffect(() => {
-    api
-      .getPtmEvents()
-      .then((res) => {
-        if (Array.isArray(res?.events)) setEvents(res.events);
-      })
-      .catch(() => {});
-  }, []);
+    void dispatch(fetchStudentPtmEvents());
+  }, [dispatch]);
 
-  const fallbackSlots = [
-    { id: 'ptm-1', teacherName: 'Ananya Deshmukh (Mathematics)', time: '10:00 - 10:10', mode: 'In-Person', booked: false },
-    { id: 'ptm-2', teacherName: 'Karthik Nair (Physics)', time: '10:10 - 10:20', mode: 'Video', booked: false },
-    { id: 'ptm-3', teacherName: 'Ms. Nair (English)', time: '10:20 - 10:30', mode: 'In-Person', booked: false }
-  ];
-
-  const handleBook = async (slotId: string) => {
+  const handleBook = async (slotId: string, swapFromSlotId?: string) => {
     try {
-      await api.bookPtmSlot(slotId, { notes: 'Term 1 progress review' });
-    } catch {}
-    setBookedIds((prev) => [...prev, slotId]);
-    setMsg('10-minute PTM slot confirmed! Calendar invite & reminders scheduled.');
+      await api.bookPtmSlot(slotId, {
+        studentId: effectiveStudentId,
+        notes: 'PTM progress review',
+        swapFromSlotId
+      });
+      setMsg(swapFromSlotId ? 'PTM slot changed successfully!' : '10-minute PTM slot confirmed! Calendar invite & reminders scheduled.');
+      void dispatch(fetchStudentPtmEvents());
+    } catch (e: any) {
+      setMsg(`⚠️ ${e.message || 'Unable to book slot.'}`);
+    }
   };
 
   return (
     <View style={s.card} testID="module-ptm">
       <Text style={s.title}>🤝 Parent-Teacher Meeting (PTM) Booker</Text>
-      <Text style={s.sub}>10-minute non-overlapping slots • In-person or Video</Text>
+      <Text style={s.sub}>10-minute non-overlapping slots (1 slot per child per PTM) • In-person or Online</Text>
       {Boolean(msg) && (
-        <View style={s.successBox}>
-          <Text style={s.successText}>✅ {msg}</Text>
+        <View style={[s.successBox, msg.startsWith('⚠️') && { backgroundColor: '#FEF2F2', borderColor: '#FECACA' }]}>
+          <Text style={[s.successText, msg.startsWith('⚠️') && { color: '#B91C1C' }]}>{msg.startsWith('⚠️') ? msg : `✅ ${msg}`}</Text>
         </View>
       )}
-      {(events.length > 0 ? events.flatMap((e) => (e.slots || []).slice(0, 6)) : fallbackSlots).map((slot: any) => {
-        const isBooked = slot.isBooked || bookedIds.includes(slot.id);
-        return (
-          <View key={slot.id} style={s.rowCard}>
-            <View>
-              <Text style={{ fontSize: 13, fontWeight: '800', color: colors.brandDark }}>
-                {slot.teacherName || slot.teacher?.fullName || 'Subject Teacher'}
-              </Text>
-              <Text style={{ fontSize: 11, color: colors.textSecondary }}>
-                {slot.startTime || slot.time} • {slot.meetingMode || slot.mode || 'In-Person'}
-              </Text>
+
+      {events.length === 0 ? (
+        <Text style={[s.sub, { marginTop: 10 }]}>No PTM schedules published for your class yet.</Text>
+      ) : (
+        events.map((ev: any) => {
+          const slots = Array.isArray(ev.slots) ? ev.slots : [];
+          const myBookedSlot = slots.find(
+            (sl: any) =>
+              sl.status === 'BOOKED' &&
+              ((effectiveStudentId && String(sl.studentId || '') === String(effectiveStudentId)) ||
+                (portalUser?.id && String(sl.bookedByParentUserId || '') === String(portalUser.id)))
+          );
+          const myMissedSlot = slots.find(
+            (sl: any) =>
+              (sl.attendanceStatus === 'MISSED' || sl.attendanceStatus === 'RESCHEDULED') &&
+              ((effectiveStudentId && String(sl.studentId || '') === String(effectiveStudentId)) ||
+                (portalUser?.id && String(sl.bookedByParentUserId || '') === String(portalUser.id)))
+          );
+
+          return (
+            <View key={ev.id} style={[s.rowCard, { flexDirection: 'column', alignItems: 'stretch', gap: 8, marginTop: 10 }]}>
+              <View>
+                <Text style={{ fontSize: 14, fontWeight: '800', color: colors.brandDark }}>
+                  {String(ev.title || 'PTM')} — {String(ev.eventDate || '')}
+                </Text>
+                <Text style={{ fontSize: 12, color: colors.textSecondary, marginTop: 2 }}>
+                  {formatHHMMTo12h(ev.startTime)} – {formatHHMMTo12h(ev.endTime)} IST • Teacher: {String(ev.teacher?.fullName || 'Class Teacher')} • {ev.meetingMode === 'ONLINE' ? 'Online' : 'In-Person'}
+                </Text>
+              </View>
+
+              {myBookedSlot && (
+                <View style={{ backgroundColor: '#ECFDF5', borderWidth: 1, borderColor: '#A7F3D0', borderRadius: 8, padding: 10 }}>
+                  <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#047857' }}>
+                    ✓ Your Booked Slot: {formatHHMMTo12h(myBookedSlot.startTime)} – {formatHHMMTo12h(myBookedSlot.endTime)} IST (Tap any available slot below to Change Slot)
+                  </Text>
+                </View>
+              )}
+
+              {myMissedSlot && (
+                <View style={{ backgroundColor: '#FEF2F2', borderWidth: 1, borderColor: '#FECACA', borderRadius: 8, padding: 10 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '800', color: '#B91C1C' }}>
+                    ⚠️ Missed PTM ({myMissedSlot.attendanceStatus === 'RESCHEDULED' ? 'Follow-Up Requested' : 'Marked Missed'})
+                  </Text>
+                  {myMissedSlot.teacherFeedback ? (
+                    <Text style={{ fontSize: 12.5, color: '#7F1D1D', marginTop: 3 }}>
+                      Teacher Feedback: {String(myMissedSlot.teacherFeedback)}
+                    </Text>
+                  ) : null}
+                  {myMissedSlot.followUpRequestedDate ? (
+                    <Text style={{ fontSize: 12, fontWeight: '700', color: '#B45309', marginTop: 4 }}>
+                      Follow-Up Requested for {String(myMissedSlot.followUpRequestedDate)}
+                    </Text>
+                  ) : (
+                    <TouchableOpacity
+                      style={[s.primaryBtn, { alignSelf: 'flex-start', marginTop: 8, backgroundColor: '#B45309' }]}
+                      onPress={() => {
+                        setFollowUpEvent(ev);
+                        setFollowUpDate(getTodayIstDate());
+                        setFollowUpNote('');
+                      }}
+                    >
+                      <Text style={s.primaryBtnText}>Request Follow-Up Slot →</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
+              )}
+
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
+                {slots.map((slot: any) => {
+                  const isMySlot = myBookedSlot?.id === slot.id;
+                  const isBooked = slot.status === 'BOOKED';
+                  const isBlocked = slot.status === 'BLOCKED';
+                  const canTap = !isBooked && !isBlocked;
+                  return (
+                    <TouchableOpacity
+                      key={slot.id}
+                      style={[
+                        isMySlot ? s.secondaryBtn : isBooked || isBlocked ? s.secondaryBtn : s.primaryBtn,
+                        isMySlot && { backgroundColor: '#ECFDF5', borderColor: '#34D399' },
+                        !canTap && !isMySlot && { opacity: 0.55 }
+                      ]}
+                      disabled={!canTap}
+                      onPress={() => handleBook(slot.id, myBookedSlot?.id)}
+                    >
+                      <Text style={[isMySlot ? { color: '#047857', fontWeight: '800' } : canTap ? s.primaryBtnText : s.secondaryBtnText]}>
+                        {formatHHMMTo12h(slot.startTime)} – {formatHHMMTo12h(slot.endTime)} {isMySlot ? '• Booked ✓' : isBooked ? '• Booked' : isBlocked ? '• Unavailable' : myBookedSlot ? '• Change Slot' : '• Book'}
+                      </Text>
+                    </TouchableOpacity>
+                  );
+                })}
+              </View>
             </View>
+          );
+        })
+      )}
+
+      {followUpEvent && (
+        <View style={{ marginTop: 12, padding: 12, backgroundColor: '#FFFBEB', borderWidth: 1, borderColor: '#F59E0B', borderRadius: 10, gap: 8 }}>
+          <Text style={{ fontSize: 13.5, fontWeight: '800', color: '#92400E' }}>
+            📅 Request Follow-Up Slot — {String(followUpEvent.title || 'PTM')}
+          </Text>
+          <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#334155' }}>Preferred Date (YYYY-MM-DD) *</Text>
+          <TextInput
+            style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: '#FFFFFF' }}
+            value={followUpDate}
+            onChangeText={setFollowUpDate}
+            placeholder="YYYY-MM-DD"
+            placeholderTextColor="#94A3B8"
+          />
+          <Text style={{ fontSize: 12.5, fontWeight: '700', color: '#334155' }}>Note to Class Teacher</Text>
+          <TextInput
+            style={{ borderWidth: 1, borderColor: '#CBD5E1', borderRadius: 8, paddingHorizontal: 10, paddingVertical: 8, backgroundColor: '#FFFFFF' }}
+            value={followUpNote}
+            onChangeText={setFollowUpNote}
+            placeholder="e.g. Available after 03:30 PM"
+            placeholderTextColor="#94A3B8"
+          />
+          <View style={{ flexDirection: 'row', gap: 8 }}>
             <TouchableOpacity
-              style={isBooked ? s.secondaryBtn : s.primaryBtn}
-              disabled={isBooked}
-              onPress={() => handleBook(slot.id)}
+              style={s.primaryBtn}
+              onPress={async () => {
+                try {
+                  await api.requestPtmFollowUp(followUpEvent.id, {
+                    studentId: effectiveStudentId,
+                    preferredDate: followUpDate,
+                    note: followUpNote
+                  });
+                  setMsg('Follow-up slot request sent to the Class Teacher & Branch Admin.');
+                  setFollowUpEvent(null);
+                  void dispatch(fetchStudentPtmEvents());
+                } catch (e: any) {
+                  setMsg(`⚠️ ${e.message || 'Failed to submit follow-up request.'}`);
+                }
+              }}
             >
-              <Text style={isBooked ? s.secondaryBtnText : s.primaryBtnText}>
-                {isBooked ? 'Booked ✓' : 'Confirm Booking'}
-              </Text>
+              <Text style={s.primaryBtnText}>Submit Follow-Up Request</Text>
+            </TouchableOpacity>
+            <TouchableOpacity style={s.secondaryBtn} onPress={() => setFollowUpEvent(null)}>
+              <Text style={s.secondaryBtnText}>Cancel</Text>
             </TouchableOpacity>
           </View>
-        );
-      })}
+        </View>
+      )}
     </View>
   );
 };

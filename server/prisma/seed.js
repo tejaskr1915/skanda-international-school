@@ -34,28 +34,38 @@ async function main() {
   // 1. Seed Branches
   const mainBranch = await prisma.branch.upsert({
     where: { code: 'BLR-MAIN' },
-    update: {},
+    update: { isMainBranch: true, branchType: 'MAIN', parentBranchId: null },
     create: {
       code: 'BLR-MAIN',
       name: 'Skanda International School (Kanakapura Main)',
       city: 'Bengaluru',
+      state: 'Karnataka',
+      pincode: '560062',
       institutionMode: 'BOTH',
+      isMainBranch: true,
+      branchType: 'MAIN',
+      parentBranchId: null,
       address: 'Kanakapura Main Road, South Bengaluru - 560062',
-      phone: '+91 80 2843 9000',
+      phone: '9845090000',
       email: 'main@skanda.edu.in'
     }
   });
 
   const eastBranch = await prisma.branch.upsert({
     where: { code: 'BLR-EAST' },
-    update: {},
+    update: { isMainBranch: false, branchType: 'SUB', parentBranchId: mainBranch.id },
     create: {
       code: 'BLR-EAST',
       name: 'Skanda World School (Whitefield Tech Campus)',
       city: 'Bengaluru',
+      state: 'Karnataka',
+      pincode: '560066',
       institutionMode: 'SCHOOL',
+      isMainBranch: false,
+      branchType: 'SUB',
+      parentBranchId: mainBranch.id,
       address: 'ITPL Main Road, Whitefield, Bengaluru - 560066',
-      phone: '+91 80 2843 9100',
+      phone: '9845091000',
       email: 'whitefield@skanda.edu.in'
     }
   });

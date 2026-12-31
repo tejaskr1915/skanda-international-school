@@ -31,6 +31,7 @@ import {
   PlacementsStudentModule
 } from '../components/StudentPortalModulesExtra';
 import { PortalChrome } from '../components/PortalChrome';
+import { ParentPtmAlertBanner } from '../components/ParentPtmAlertBanner';
 
 interface StudentDashboardProps {
   lockNotice?: string;
@@ -211,6 +212,14 @@ export const StudentDashboardScreen: React.FC<StudentDashboardProps> = ({ lockNo
   const mainCanvas = (
     <View style={styles.contentCanvas}>
             {/* READ-ONLY LOCKED NOTICE (Applicant Dashboard only) */}
+            {activeTab === 'Dashboard' && (
+              <ParentPtmAlertBanner
+                studentId={liveStudent?.id || activeChildId || undefined}
+                studentClass={displayClass !== 'Not Assigned' ? displayClass : undefined}
+                studentSection={liveStudent?.section || undefined}
+                onOpenPtm={() => handleSelectTab('PTM')}
+              />
+            )}
             {activeTab === 'Dashboard' && !isEnrolled && (lockNotice || (application && application.status !== 'DRAFT')) && (
               <View style={styles.lockNoticeBanner}>
                 <Text style={styles.lockNoticeIcon}>🔒</Text>

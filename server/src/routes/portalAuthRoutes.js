@@ -110,7 +110,16 @@ router.post('/login', async (req, res) => {
 
     const user = await findUserByIdentifier(loginId);
 
-    if (!user || !user.isActive) {
+    if (!user) {
+      return res.status(401).json({ success: false, message: 'Invalid credentials or inactive account.' });
+    }
+    if (user.isArchived) {
+      return res.status(403).json({
+        success: false,
+        message: 'This account has been archived and login access is disabled. Contact Branch Admin to restore.'
+      });
+    }
+    if (!user.isActive) {
       return res.status(401).json({ success: false, message: 'Invalid credentials or inactive account.' });
     }
 

@@ -109,13 +109,34 @@ async function resolveBranchId(req) {
   return req.portalUser.branchId;
 }
 
-async function getCurrentAcademicYearId(branchId) {
+async function getCurrentAcademicYearId(branchId, requestedYearOrId) {
+  if (!branchId) return null;
+  const reqStr = requestedYearOrId ? String(requestedYearOrId).trim() : '';
+  if (reqStr) {
+    const byIdOrName = await prisma.academicYear.findFirst({
+      where: {
+        branchId,
+        OR: [{ id: reqStr }, { name: reqStr }]
+      }
+    });
+    if (byIdOrName) return byIdOrName.id;
+  }
   const ay = await prisma.academicYear.findFirst({
     where: { branchId, isCurrent: true }
   });
   if (ay) return ay.id;
   const fallback = await prisma.academicYear.findFirst({ where: { branchId } });
-  return fallback ? fallback.id : null;
+  if (fallback) return fallback.id;
+
+  const branch = await prisma.branch.findUnique({
+    where: { id: branchId },
+    select: { activeAcademicYear: true }
+  });
+  const yearName = reqStr || branch?.activeAcademicYear || '2026-2027';
+  const created = await prisma.academicYear.create({
+    data: { branchId, name: yearName, isCurrent: true }
+  });
+  return created.id;
 }
 
 module.exports = {

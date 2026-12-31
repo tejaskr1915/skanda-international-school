@@ -18,6 +18,7 @@ import { LibraryWorkspace } from '../components/LibraryWorkspace';
 import { TransportWorkspace } from '../components/TransportWorkspace';
 import { HostelWorkspace } from '../components/HostelWorkspace';
 import { CommsPtmWorkspace } from '../components/CommsPtmWorkspace';
+import { ParentPtmAlertBanner } from '../components/ParentPtmAlertBanner';
 import { DateInput } from '../components/DateInput';
 import { Sprint7Workspace } from '../components/Sprint7Workspace';
 import { TeacherPortalView } from '../components/TeacherPortalView';
@@ -329,6 +330,11 @@ export const RolePortalScreen: React.FC = () => {
             {/* ============================================================== */}
             {!isTeacher && studentData && (
               <>
+                <ParentPtmAlertBanner
+                  studentId={activeChildId || studentData.student?.id || undefined}
+                  studentClass={studentData.student?.classOrCourse}
+                  studentSection={studentData.student?.section}
+                />
                 {/* 75% College Attendance Shortage Alert */}
                 {studentData.attendance.isShortageAlert && (
                   <View style={styles.alertBanner}>

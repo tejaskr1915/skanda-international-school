@@ -84,6 +84,10 @@ export const publicApi = {
 
   async scanGatePassQr(qrPayload: string) {
     return apiClient.post('/kiosk/scan-qr', { qrPayload }, { skipAuth: true });
+  },
+
+  async verifyPincode(params: { pincode: string; state?: string; district?: string; city?: string }) {
+    return apiClient.get('/location/verify-pincode', { skipAuth: true, params });
   }
 };
 

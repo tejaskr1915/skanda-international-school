@@ -139,7 +139,22 @@ async function seedDummyData(selections, actorEmail) {
   }
 
   // Parent auto-creation helpers so child tables never fail FK constraints
-  let cachedBranches = await prisma.branch.findMany({ take: 20 });
+  let cachedBranches = await prisma.branch.findMany({ take: 20, orderBy: { createdAt: 'asc' } });
+  const branchYearCache = new Map();
+
+  async function ensureYearForBranch(branchId) {
+    if (branchYearCache.has(branchId)) return branchYearCache.get(branchId);
+    let ay = await prisma.academicYear.findFirst({ where: { branchId, isCurrent: true } });
+    if (!ay) ay = await prisma.academicYear.findFirst({ where: { branchId } });
+    if (!ay) {
+      ay = await prisma.academicYear.create({
+        data: { branchId, name: '2026-2027', isCurrent: true, isLocked: false }
+      });
+    }
+    branchYearCache.set(branchId, ay);
+    return ay;
+  }
+
   async function ensureBranches() {
     if (cachedBranches.length > 0) return cachedBranches;
     const loc = CITIES[0];
@@ -150,16 +165,36 @@ async function seedDummyData(selections, actorEmail) {
         city: loc.city,
         state: loc.state,
         pincode: loc.pincode,
+        institutionType: 'MULTI_LEVEL',
         institutionMode: 'BOTH',
+        isMainBranch: true,
+        branchType: 'MAIN',
         address: `Main Road, ${loc.city}`,
         phone: makeMobile(seedBase, 99),
         email: `campus.${runTag.toLowerCase()}@skanda.edu.in`,
         principalName: 'Dr. Kavitha Rao',
         activeAcademicYear: '2026-2027',
-        admissionStatus: 'Open',
-        isActive: true
+        admissionStatus: 'OPEN',
+        isActive: true,
+        academicConfig: {
+          boards: [{ code: 'CBSE', name: 'CBSE', licenceNumber: `CBSE-${runTag.slice(-4)}`, fromGrade: 'Nursery', toGrade: 'Grade 12' }],
+          selectedGrades: ['Nursery', 'LKG', 'UKG', 'Grade 1', 'Grade 5', 'Grade 8', 'Grade 10'],
+          workingDays: 'MON_SAT',
+          termStructure: '2_TERMS',
+          gradeConfigs: ['Nursery', 'LKG', 'UKG', 'Grade 1', 'Grade 5', 'Grade 8', 'Grade 10'].map((g) => ({
+            gradeName: g,
+            category: 'SCHOOL',
+            sections: ['A', 'B'],
+            maxIntake: 40,
+            maxIntakePerSection: 40,
+            medium: 'English',
+            tuitionFee: 75000,
+            admissionFee: 15000
+          }))
+        }
       }
     });
+    await ensureYearForBranch(b.id);
     cachedBranches = [b];
     return cachedBranches;
   }
@@ -168,14 +203,7 @@ async function seedDummyData(selections, actorEmail) {
   async function ensureAcademicYears() {
     if (cachedYears.length > 0) return cachedYears;
     const branches = await ensureBranches();
-    const ay = await prisma.academicYear.create({
-      data: {
-        branchId: branches[0].id,
-        name: '2026-2027',
-        isCurrent: true,
-        isLocked: false
-      }
-    });
+    const ay = await ensureYearForBranch(branches[0].id);
     cachedYears = [ay];
     return cachedYears;
   }
@@ -337,8 +365,17 @@ async function seedDummyData(selections, actorEmail) {
     let inserted = 0;
 
     if (tableKey === 'Branch') {
+      let existingMain = await prisma.branch.findFirst({
+        where: { OR: [{ isMainBranch: true }, { branchType: 'MAIN' }] },
+        orderBy: { createdAt: 'asc' }
+      });
+
       for (let i = 0; i < count; i++) {
         const loc = pick(CITIES, i);
+        const shouldBeMain = !existingMain && i === 0;
+        const instType = i % 3 === 0 ? 'MULTI_LEVEL' : i % 3 === 1 ? 'SCHOOL' : 'PU_COLLEGE';
+        const instMode = instType === 'MULTI_LEVEL' ? 'BOTH' : instType === 'SCHOOL' ? 'SCHOOL' : 'COLLEGE';
+        const defaultGrades = instMode === 'COLLEGE' ? ['1st PUC Science', '2nd PUC Science', 'B.Tech CSE'] : ['Nursery', 'LKG', 'Grade 1', 'Grade 5', 'Grade 8', 'Grade 10'];
         const b = await prisma.branch.create({
           data: {
             code: `SKD-${runTag.slice(-4)}-${i + 1}`,
@@ -346,18 +383,43 @@ async function seedDummyData(selections, actorEmail) {
             city: loc.city,
             state: loc.state,
             pincode: loc.pincode,
-            institutionMode: i % 3 === 0 ? 'BOTH' : i % 3 === 1 ? 'SCHOOL' : 'COLLEGE',
+            institutionType: instType,
+            institutionMode: instMode,
+            isMainBranch: shouldBeMain,
+            branchType: shouldBeMain ? 'MAIN' : 'SUB',
+            parentBranchId: shouldBeMain ? null : existingMain.id,
             address: `Sector ${i + 1}, ${loc.city}, ${loc.state}`,
             phone: makeMobile(seedBase, 200 + i),
             email: `branch.${runTag.toLowerCase()}.${i + 1}@skanda.edu.in`,
             principalName: `Dr. ${makeName(i + 10)}`,
             campusTimings: '08:30 AM - 03:30 PM',
             activeAcademicYear: '2026-2027',
-            admissionStatus: 'Open',
+            admissionStatus: 'OPEN',
             mediumOfInstruction: 'English',
-            isActive: true
+            isActive: true,
+            academicConfig: {
+              boards: [{ code: 'CBSE', name: 'CBSE', licenceNumber: `CBSE-${runTag.slice(-3)}-${i + 1}`, fromGrade: defaultGrades[0], toGrade: defaultGrades[defaultGrades.length - 1] }],
+              selectedGrades: defaultGrades,
+              workingDays: 'MON_SAT',
+              termStructure: '2_TERMS',
+              gradeConfigs: defaultGrades.map((g) => ({
+                gradeName: g,
+                category: instMode === 'COLLEGE' ? 'COLLEGE' : 'SCHOOL',
+                sections: ['A', 'B'],
+                maxIntake: 40,
+                maxIntakePerSection: 40,
+                medium: 'English',
+                tuitionFee: 75000,
+                admissionFee: 15000
+              }))
+            }
           }
         });
+        if (shouldBeMain) {
+          existingMain = b;
+        }
+        const ay = await ensureYearForBranch(b.id);
+        cachedYears.push(ay);
         cachedBranches.push(b);
         inserted++;
       }
@@ -451,16 +513,33 @@ async function seedDummyData(selections, actorEmail) {
       const roles = ['TEACHER', 'TEACHER', 'ADMIN', 'ACCOUNTANT', 'LIBRARIAN', 'TRANSPORT_MANAGER', 'HOSTEL_WARDEN'];
       for (let i = 0; i < count; i++) {
         const role = pick(roles, i);
+        const br = pick(branches, i);
+        const bCode = String(br.code || 'BR').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 8) || 'BR';
+        const subj = pick(SUBJECTS, i);
+        const staffId = `${role === 'TEACHER' ? 'STF' : 'ADM'}-${bCode}-${runTag.slice(-3)}${String(i + 1).padStart(2, '0')}`;
         const u = await prisma.user.create({
           data: {
-            branchId: pick(branches, i).id,
+            branchId: br.id,
+            staffId,
             fullName: makeName(i + 20),
             email: `${role.toLowerCase()}.${runTag.toLowerCase()}.${i + 1}@skanda.edu.in`,
             mobile: makeMobile(seedBase, 300 + i),
             passwordHash: defaultPasswordHash,
             role,
-            department: pick(DEPARTMENTS, i),
-            isActive: true
+            department: role === 'TEACHER' ? subj : pick(DEPARTMENTS, i),
+            bloodGroup: pick(['O+', 'A+', 'B+', 'AB+'], i),
+            experienceYears: 3 + (i % 12),
+            permissions: role === 'TEACHER'
+              ? {
+                  qualification: 'M.Sc, B.Ed',
+                  joiningDate: '2024-06-01',
+                  salary: 45000 + (i % 4) * 5000,
+                  subjects: [subj],
+                  isClassTeacher: false
+                }
+              : undefined,
+            isActive: true,
+            isArchived: false
           }
         });
         if (role === 'TEACHER') cachedTeachers.push(u);
@@ -468,10 +547,11 @@ async function seedDummyData(selections, actorEmail) {
       }
     } else if (tableKey === 'Application') {
       const branches = await ensureBranches();
-      const years = await ensureAcademicYears();
       const statuses = ['SUBMITTED', 'UNDER_REVIEW', 'SHORTLISTED', 'ACCEPTED', 'ENROLLED'];
       const boards = ['CBSE', 'ICSE_ISC', 'STATE'];
       for (let i = 0; i < count; i++) {
+        const br = pick(branches, i);
+        const yr = await ensureYearForBranch(br.id);
         const applicantName = makeName(i + 40);
         const appUser = await prisma.applicantUser.create({
           data: {
@@ -487,9 +567,9 @@ async function seedDummyData(selections, actorEmail) {
           data: {
             applicationNo: `SIS-2026-${runTag.slice(-4)}-${String(i + 1).padStart(3, '0')}`,
             applicantUserId: appUser.id,
-            branchId: pick(branches, i).id,
-            academicYearId: pick(years, i).id,
-            academicYear: '2026-2027',
+            branchId: br.id,
+            academicYearId: yr.id,
+            academicYear: yr.name || '2026-2027',
             status: pick(statuses, i),
             currentStep: 5,
             institutionType: 'SCHOOL',
@@ -505,10 +585,9 @@ async function seedDummyData(selections, actorEmail) {
       }
     } else if (tableKey === 'StudentProfile') {
       const branches = await ensureBranches();
-      const years = await ensureAcademicYears();
       for (let i = 0; i < count; i++) {
         const branch = pick(branches, i);
-        const year = pick(years, i);
+        const year = await ensureYearForBranch(branch.id);
         const stuName = makeName(i + 80);
         const stuUser = await prisma.user.create({
           data: {
@@ -586,16 +665,17 @@ async function seedDummyData(selections, actorEmail) {
       }
     } else if (tableKey === 'TimetableSlot') {
       const branches = await ensureBranches();
-      const years = await ensureAcademicYears();
       const teachers = await ensureTeachers();
       const days = ['Monday', 'Tuesday', 'Wednesday', 'Thursday', 'Friday', 'Saturday'];
       const times = ['09:00 - 09:45', '09:45 - 10:30', '10:45 - 11:30', '11:30 - 12:15', '01:00 - 01:45'];
       for (let i = 0; i < count; i++) {
         const t = pick(teachers, i);
+        const bId = t.branchId || branches[0].id;
+        const yr = await ensureYearForBranch(bId);
         await prisma.timetableSlot.create({
           data: {
-            branchId: t.branchId || branches[0].id,
-            academicYearId: pick(years, i).id,
+            branchId: bId,
+            academicYearId: yr.id,
             classOrCourse: pick(GRADES_SCHOOL, i),
             section: 'A',
             dayOfWeek: pick(days, i),
@@ -609,15 +689,16 @@ async function seedDummyData(selections, actorEmail) {
       }
     } else if (tableKey === 'Assignment') {
       const branches = await ensureBranches();
-      const years = await ensureAcademicYears();
       const teachers = await ensureTeachers();
       for (let i = 0; i < count; i++) {
         const t = pick(teachers, i);
+        const bId = t.branchId || branches[0].id;
+        const yr = await ensureYearForBranch(bId);
         const subj = pick(SUBJECTS, i);
         await prisma.assignment.create({
           data: {
-            branchId: t.branchId || branches[0].id,
-            academicYearId: pick(years, i).id,
+            branchId: bId,
+            academicYearId: yr.id,
             classOrCourse: pick(GRADES_SCHOOL, i),
             subject: subj,
             title: `${subj} Practice Worksheet #${i + 1}`,
@@ -630,16 +711,38 @@ async function seedDummyData(selections, actorEmail) {
       }
     } else if (tableKey === 'Exam') {
       const branches = await ensureBranches();
-      const years = await ensureAcademicYears();
       const names = ['Unit Test I', 'Mid-Term Examination', 'Unit Test II', 'Annual Examination'];
       for (let i = 0; i < count; i++) {
+        const br = pick(branches, i);
+        const yr = await ensureYearForBranch(br.id);
+        const exDate = makeDateOffset(10 + i * 7);
+        const isInternal = i % 2 === 0;
         const ex = await prisma.exam.create({
           data: {
-            branchId: pick(branches, i).id,
-            academicYearId: pick(years, i).id,
+            branchId: br.id,
+            academicYearId: yr.id,
             name: `${pick(names, i)} 2026`,
+            examType: isInternal ? 'Internal Assessment / Unit Test' : 'Mid-Term',
+            examCategory: isInternal ? 'Internal Assessment / Unit Test' : 'Mid-Term',
+            maxPapersPerDay: isInternal ? 2 : 1,
+            academicYear: yr.name || '2026-2027',
             classOrCourse: pick(GRADES_SCHOOL, i),
-            examDate: makeDateOffset(10 + i * 7),
+            section: 'All Sections',
+            examDate: exDate,
+            startDate: exDate,
+            endDate: exDate,
+            papers: [
+              {
+                subject: pick(SUBJECTS, i),
+                examDate: exDate,
+                startTime: '09:30 AM',
+                endTime: '11:00 AM',
+                durationMins: 90,
+                maxMarks: 100,
+                passMarks: 35,
+                room: 'Hall A'
+              }
+            ],
             isPublished: i % 2 === 0
           }
         });
@@ -729,8 +832,11 @@ async function seedDummyData(selections, actorEmail) {
           data: {
             branchId: pick(branches, i).id,
             title: `${pick(titles, i)} (${i + 1})`,
-            body: 'All students and parents are requested to check the campus portal for detailed circulars and timings.',
-            category: i % 3 === 0 ? 'BANNER' : 'ANNOUNCEMENT',
+            body: '[Audience: Students & Parents]\nAll students and parents are requested to check the campus portal for detailed circulars and timings.',
+            category: 'NOTICE',
+            targetAudience: 'Students & Parents',
+            targetClass: 'ALL',
+            targetSection: 'ALL',
             isActive: true
           }
         });
@@ -738,15 +844,16 @@ async function seedDummyData(selections, actorEmail) {
       }
     } else if (tableKey === 'LeaveRequest') {
       const branches = await ensureBranches();
-      const years = await ensureAcademicYears();
       const teachers = await ensureTeachers();
       const statuses = ['PENDING', 'APPROVED', 'REJECTED'];
       for (let i = 0; i < count; i++) {
         const t = pick(teachers, i);
+        const bId = t.branchId || branches[0].id;
+        const yr = await ensureYearForBranch(bId);
         await prisma.leaveRequest.create({
           data: {
-            branchId: t.branchId || branches[0].id,
-            academicYearId: pick(years, i).id,
+            branchId: bId,
+            academicYearId: yr.id,
             requesterUserId: t.id,
             requesterType: i % 2 === 0 ? 'TEACHER' : 'STUDENT',
             fromDate: makeDateOffset(2 + i),
@@ -779,24 +886,33 @@ async function seedDummyData(selections, actorEmail) {
     } else if (tableKey === 'LibraryBook') {
       const branches = await ensureBranches();
       const titles = [
-        ['Concepts of Physics', 'H.C. Verma', 'Science'],
-        ['Introduction to Algorithms', 'Cormen et al.', 'Computer Science'],
-        ['Wings of Fire', 'A.P.J. Abdul Kalam', 'Biography'],
-        ['Malgudi Days', 'R.K. Narayan', 'Literature'],
-        ['Higher Algebra', 'Hall & Knight', 'Mathematics']
+        ['Concepts of Physics', 'H.C. Verma', 'STEM'],
+        ['Introduction to Algorithms', 'Cormen et al.', 'STEM'],
+        ['Wings of Fire', 'A.P.J. Abdul Kalam', 'Literature'],
+        ['Malgudi Days', 'R.K. Narayan', 'Fiction'],
+        ['Higher Algebra', 'Hall & Knight', 'Reference']
       ];
       for (let i = 0; i < count; i++) {
+        const br = pick(branches, i);
+        const bCode = String(br.code || 'BR').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 8) || 'BR';
         const [title, author, category] = pick(titles, i);
+        const existingInBranch = await prisma.libraryBook.count({ where: { branchId: br.id } });
+        let seq = existingInBranch + 1;
+        let accCode = `LIB-${bCode}-${String(seq).padStart(4, '0')}`;
+        while (await prisma.libraryBook.findUnique({ where: { accessionCode: accCode }, select: { id: true } })) {
+          seq += 1;
+          accCode = `LIB-${bCode}-${String(seq).padStart(4, '0')}`;
+        }
         const bk = await prisma.libraryBook.create({
           data: {
-            branchId: pick(branches, i).id,
+            branchId: br.id,
             isbn: `978-81-${String(100000 + i).slice(-6)}-${i % 9}`,
             title: `${title} (Ed. ${(i % 4) + 1})`,
             author,
             category,
             totalCopies: 8,
             availableCopies: 6,
-            accessionCode: `ACC-${runTag.slice(-4)}-${String(i + 1).padStart(3, '0')}`
+            accessionCode: accCode
           }
         });
         cachedBooks.push(bk);
@@ -947,18 +1063,32 @@ async function seedDummyData(selections, actorEmail) {
         inserted++;
       }
     } else if (tableKey === 'AuditLog') {
-      if (typeof superAdminRoutes.recordAuditEvent === 'function') {
-        for (let i = 0; i < count; i++) {
+      const branches = await ensureBranches();
+      for (let i = 0; i < count; i++) {
+        const br = pick(branches, i);
+        if (prisma.auditLog) {
+          await prisma.auditLog.create({
+            data: {
+              branchId: br.id,
+              actorName: actorEmail || 'Super Admin',
+              actorRole: 'SUPER_ADMIN',
+              module: 'Governance & Seeding',
+              action: `Sample Governance Audit Event #${i + 1} (${runTag})`,
+              status: 'VERIFIED'
+            }
+          });
+        }
+        if (typeof superAdminRoutes.recordAuditEvent === 'function') {
           superAdminRoutes.recordAuditEvent({
             actor: actorEmail || 'Super Admin',
             role: 'SUPER_ADMIN',
-            branch: 'GLOBAL',
+            branch: br.code || 'GLOBAL',
             module: 'Governance & Seeding',
             action: `Sample Governance Audit Event #${i + 1} (${runTag})`,
             status: 'VERIFIED'
           });
-          inserted++;
         }
+        inserted++;
       }
     }
 

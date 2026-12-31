@@ -11,6 +11,7 @@ import {
   View
 } from 'react-native';
 import { DateInput } from './DateInput';
+import { validateIndianPhone } from '../utils/validators';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 import {
   checkoutGateVisitor,
@@ -249,8 +250,9 @@ export const GateWorkspace: React.FC<GateWorkspaceProps> = ({
       setVModalError('Visitor Name is required.');
       return;
     }
-    if (!/^\d{10}$/.test(cleanPhone)) {
-      setVModalError('Valid 10-digit Phone Number is required.');
+    const phCheck = validateIndianPhone(cleanPhone);
+    if (!phCheck.valid) {
+      setVModalError(phCheck.error);
       return;
     }
     if (!vPurpose.trim()) {
@@ -345,8 +347,9 @@ export const GateWorkspace: React.FC<GateWorkspaceProps> = ({
       setPModalError('Pickup Person Name is required.');
       return;
     }
-    if (!/^\d{10}$/.test(cleanPhone)) {
-      setPModalError('Valid 10-digit Pickup Person Phone is required.');
+    const pPhCheck = validateIndianPhone(cleanPhone);
+    if (!pPhCheck.valid) {
+      setPModalError(pPhCheck.error);
       return;
     }
     if (!pRelation.trim()) {

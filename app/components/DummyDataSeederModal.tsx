@@ -10,6 +10,9 @@ import {
   StyleSheet
 } from 'react-native';
 import api from '../services/api';
+import { useAppDispatch } from '../store/hooks';
+import { fetchBranches } from '../store/slices/branchSlice';
+import { fetchStaffUsers } from '../store/slices/superAdminSlice';
 import { colors } from '../theme/theme';
 
 export interface SeedableTableItem {
@@ -28,6 +31,7 @@ interface Props {
 }
 
 export const DummyDataSeederModal: React.FC<Props> = ({ visible, onClose, onNotify }) => {
+  const dispatch = useAppDispatch();
   const [tables, setTables] = useState<SeedableTableItem[]>([]);
   const [selectedMap, setSelectedMap] = useState<Record<string, boolean>>({});
   const [countMap, setCountMap] = useState<Record<string, string>>({});
@@ -122,6 +126,8 @@ export const DummyDataSeederModal: React.FC<Props> = ({ visible, onClose, onNoti
       const sum = res?.summary || [];
       setSummary(sum);
       await loadTables(true);
+      dispatch(fetchBranches(undefined) as any);
+      dispatch(fetchStaffUsers(undefined) as any);
       const totalInserted = sum.reduce((acc: number, s: any) => acc + (s.insertedCount || 0), 0);
       onNotify?.(`✅ Seeded ${totalInserted} dummy records across ${sum.length} tables.`);
     } catch (e: any) {
@@ -205,7 +211,7 @@ export const DummyDataSeederModal: React.FC<Props> = ({ visible, onClose, onNoti
           {/* Scrollable Table Checklist */}
           {loadingTables && tables.length === 0 ? (
             <View style={styles.loadingBox}>
-              <ActivityIndicator color={colors.primary || '#1D4ED8'} />
+              <ActivityIndicator color={colors.brandPrimary || '#1D4ED8'} />
               <Text style={styles.loadingText}>Inspecting Prisma database tables...</Text>
             </View>
           ) : (

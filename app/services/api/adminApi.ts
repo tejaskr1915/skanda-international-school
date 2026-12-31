@@ -27,8 +27,8 @@ export const adminApi = {
   },
 
   // Students & Staff/Teachers
-  async getBranchStudents() {
-    return apiClient.get('/branch-admin/students');
+  async getBranchStudents(params?: Record<string, any>) {
+    return apiClient.get('/branch-admin/students', { params });
   },
 
   async createBranchStudent(payload: any) {
@@ -81,6 +81,14 @@ export const adminApi = {
 
   async updateBranchUser(id: string, payload: any) {
     return apiClient.put(`/branch-admin/users/${id}`, payload);
+  },
+
+  async archiveTeacher(id: string) {
+    return apiClient.patch(`/branch-admin/teachers/${id}/archive`, {});
+  },
+
+  async restoreTeacher(id: string) {
+    return apiClient.patch(`/branch-admin/teachers/${id}/restore`, {});
   },
 
   // Attendance
@@ -472,12 +480,28 @@ export const adminApi = {
     slotMinutes?: number;
     meetingMode?: string;
     meetingLink?: string;
+    targetClass?: string;
+    targetSection?: string;
+    targetStudentId?: string | null;
+    teacherUserId?: string;
   }) {
-    return apiClient.post('/comms/ptm/events', payload);
+    return apiClient.post('/branch-admin/ptm', payload);
   },
 
   async updatePtmEvent(id: string, payload: any) {
-    return apiClient.put(`/comms/ptm/events/${id}`, payload);
+    return apiClient.put(`/branch-admin/ptm/${id}`, payload);
+  },
+
+  async managePtmSlot(slotId: string, payload: { status?: string; studentId?: string | null; notes?: string; attendanceStatus?: string }) {
+    return apiClient.patch(`/comms/ptm/slots/${slotId}`, payload);
+  },
+
+  async markPtmAttendance(ptmId: string, payload: { studentId?: string; studentIds?: string[]; slotId?: string; attendanceStatus: string; teacherFeedback?: string }) {
+    return apiClient.patch(`/branch-admin/ptm/${ptmId}/attendance`, payload);
+  },
+
+  async notifyMissedPtm(ptmId: string, payload: { studentId?: string; studentIds?: string[]; message?: string; teacherFeedback?: string; suggestedFollowUpDate?: string }) {
+    return apiClient.post(`/branch-admin/ptm/${ptmId}/notify-missed`, payload);
   },
 
   async getDltTemplates() {

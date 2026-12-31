@@ -247,7 +247,7 @@ export const BranchDetailWorkspace: React.FC<Props> = ({
                 <Text style={[styles.th, { width: 150 }]}>Grade / Course</Text>
                 <Text style={[styles.th, { width: 110 }]}>Category</Text>
                 <Text style={[styles.th, { width: 110 }]}>Sections</Text>
-                <Text style={[styles.th, { width: 90 }]}>Intake</Text>
+                <Text style={[styles.th, { width: 145 }]}>Max Intake / Sec</Text>
                 <Text style={[styles.th, { width: 110 }]}>Tuition (₹)</Text>
                 <Text style={[styles.th, { width: 110 }]}>Admission (₹)</Text>
                 <Text style={[styles.th, { width: 110 }]}>Transport (₹)</Text>
@@ -263,7 +263,13 @@ export const BranchDetailWorkspace: React.FC<Props> = ({
                     <Text style={[styles.tdBold, { width: 150 }]}>{g.name}</Text>
                     <Text style={[styles.td, { width: 110 }]}>{displayCat}</Text>
                     <Text style={[styles.td, { width: 110 }]}>{secs}</Text>
-                    <Text style={[styles.td, { width: 90 }]}>{g.maxIntake ?? 40}</Text>
+                    <Text style={[styles.td, { width: 145 }]}>
+                      {(() => {
+                        const perSec = Number(g.maxIntake ?? g.seatCapacity ?? 40);
+                        const secCount = Array.isArray(g.sections) && g.sections.length > 0 ? g.sections.length : 1;
+                        return `${perSec} / sec (${perSec * secCount} total)`;
+                      })()}
+                    </Text>
                     <Text style={[styles.td, { width: 110 }]}>
                       ₹{Number(fee.tuitionFee || 0).toLocaleString('en-IN')}
                     </Text>

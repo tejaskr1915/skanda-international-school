@@ -45,9 +45,11 @@ export const FloatingSelect: React.FC<FloatingSelectProps> = ({
   } | null>(null);
   const triggerRef = useRef<any>(null);
 
-  const normalizedOptions: FloatingSelectOption[] = options.map((opt) =>
-    typeof opt === 'string' ? { label: opt, value: opt } : opt
-  );
+  const normalizedOptions: FloatingSelectOption[] = (Array.isArray(options) ? options : [])
+    .filter((opt) => opt !== null && opt !== undefined)
+    .map((opt) =>
+      typeof opt === 'string' ? { label: opt, value: opt } : opt
+    );
   const selectedOption = normalizedOptions.find((o) => o.value === value);
 
   const computeAndOpen = () => {

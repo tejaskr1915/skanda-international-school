@@ -90,12 +90,16 @@ export const studentApi = {
     return apiClient.post('/finance-docs/documents', payload);
   },
 
-  async bookPtmSlot(slotId: string, payload: { studentId?: string; notes?: string }) {
+  async bookPtmSlot(slotId: string, payload: { studentId?: string; notes?: string; swapFromSlotId?: string }) {
     return apiClient.post(`/comms/ptm/slots/${slotId}/book`, payload);
   },
 
   async cancelPtmSlot(slotId: string) {
     return apiClient.post(`/comms/ptm/slots/${slotId}/cancel`, {});
+  },
+
+  async requestPtmFollowUp(ptmId: string, payload: { studentId?: string; preferredDate?: string; note?: string }) {
+    return apiClient.post(`/parent/ptm/${ptmId}/request-followup`, payload);
   },
 
   async applyPlacementDrive(driveId: string, studentId?: string) {

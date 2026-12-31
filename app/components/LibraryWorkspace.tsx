@@ -13,6 +13,8 @@ import api from '../services/api';
 import { borderRadius, spacing, shadows } from '../theme/theme';
 import { AnimatedHoverCard, AnimatedButton } from './AnimatedUI';
 import { DateInput } from './DateInput';
+import { FloatingSelect } from './FloatingSelect';
+import { printStructuredReport } from '../utils/printReport';
 import { useDebouncedValue } from '../hooks/useDebouncedValue';
 
 interface LibraryWorkspaceProps {
@@ -40,14 +42,18 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
   const [isbn, setIsbn] = useState('');
   const [title, setTitle] = useState('');
   const [author, setAuthor] = useState('');
-  const [category, setCategory] = useState('STEM');
-  const [totalCopies, setTotalCopies] = useState('3');
+  const [category, setCategory] = useState('');
+  const [totalCopies, setTotalCopies] = useState('');
   const [editingBookId, setEditingBookId] = useState<string | null>(null);
+  const [borrowers, setBorrowers] = useState<Array<{ label: string; email: string }>>([]);
 
   // Quick Issue Form
   const [issueAccession, setIssueAccession] = useState('');
   const [issueEmail, setIssueEmail] = useState('');
-  const [issueDueDate, setIssueDueDate] = useState('');
+  const mandatoryDueDate = React.useMemo(() => {
+    const d = new Date(Date.now() + 15 * 24 * 60 * 60 * 1000);
+    return d.toISOString().slice(0, 10);
+  }, []);
 
   // Barcode / QR Print Modal
   const [labelBook, setLabelBook] = useState<any>(null);
@@ -67,12 +73,31 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
       if (catRes.branchLimits) setBranchLimits(catRes.branchLimits);
 
       if (mode === 'admin') {
-        const [issRes, resvRes] = await Promise.allSettled([
+        const [issRes, resvRes, stuRes, tchRes] = await Promise.allSettled([
           api.getLibraryIssues(),
-          api.getLibraryReservations()
+          api.getLibraryReservations(),
+          api.getBranchStudents(),
+          api.getAdminTeachers()
         ]);
         if (issRes.status === 'fulfilled') setIssues(issRes.value.issues || []);
         if (resvRes.status === 'fulfilled') setReservations(resvRes.value.reservations || []);
+        const nextBorrowers: Array<{ label: string; email: string }> = [];
+        if (stuRes.status === 'fulfilled') {
+          const sList = stuRes.value?.students || stuRes.value || [];
+          for (const st of Array.isArray(sList) ? sList : []) {
+            const em = st.user?.email || st.email;
+            const nm = st.user?.fullName || st.fullName || 'Student';
+            if (em) nextBorrowers.push({ label: `${nm} (Student • ${st.admissionNo || em})`, email: em });
+          }
+        }
+        if (tchRes.status === 'fulfilled') {
+          const tList = tchRes.value?.teachers || tchRes.value?.users || tchRes.value || [];
+          for (const tc of Array.isArray(tList) ? tList : []) {
+            if (tc.isArchived) continue;
+            if (tc.email) nextBorrowers.push({ label: `${tc.fullName || 'Faculty'} (Faculty • ${tc.staffId || tc.email})`, email: tc.email });
+          }
+        }
+        if (nextBorrowers.length > 0) setBorrowers(nextBorrowers);
       } else {
         const myRes = await api.getMyLibrary(studentId);
         setMyIssues(myRes.issues || []);
@@ -91,8 +116,17 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
   }, [mode, studentId, debouncedSearch]);
 
   const handleSaveBook = async () => {
+    const copiesNum = parseInt(totalCopies, 10);
     if (!isbn.trim() || !title.trim() || !author.trim()) {
-      setNotice('⚠️ Please provide ISBN, Title, and Author.');
+      setNotice('⚠️ Please provide ISBN, Book Title, and Author Name.');
+      return;
+    }
+    if (!category.trim()) {
+      setNotice('⚠️ Please select a Category.');
+      return;
+    }
+    if (!Number.isInteger(copiesNum) || copiesNum < 1) {
+      setNotice('⚠️ Total Copies must be a whole number of at least 1.');
       return;
     }
     try {
@@ -101,7 +135,7 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
           title: title.trim(),
           author: author.trim(),
           category: category.trim(),
-          totalCopies: Number(totalCopies) || 1
+          totalCopies: copiesNum
         });
         setNotice('✅ Book updated successfully.');
       } else {
@@ -110,15 +144,15 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
           title: title.trim(),
           author: author.trim(),
           category: category.trim(),
-          totalCopies: Number(totalCopies) || 1
+          totalCopies: copiesNum
         });
         setNotice('✅ Book added to branch library catalog.');
       }
       setIsbn('');
       setTitle('');
       setAuthor('');
-      setCategory('STEM');
-      setTotalCopies('3');
+      setCategory('');
+      setTotalCopies('');
       setEditingBookId(null);
       loadData();
     } catch (e: any) {
@@ -154,12 +188,11 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
       const res = await api.issueLibraryBook({
         accessionCode: issueAccession.trim(),
         email: issueEmail.trim(),
-        dueDate: issueDueDate.trim() || undefined
+        dueDate: mandatoryDueDate
       });
-      setNotice(`✅ Issued "${res.issue?.book?.title || issueAccession}" to ${issueEmail.trim()}.`);
+      setNotice(`✅ Issued "${res.issue?.book?.title || issueAccession}" to ${issueEmail.trim()} (Due: ${mandatoryDueDate}).`);
       setIssueAccession('');
       setIssueEmail('');
-      setIssueDueDate('');
       loadData();
     } catch (e: any) {
       setNotice(`⚠️ ${e.message}`);
@@ -267,60 +300,70 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
         <View style={styles.sectionStack}>
           <AnimatedHoverCard style={styles.card}>
             <Text style={styles.cardTitle}>{editingBookId ? 'Edit Library Book' : 'Add New Book to Catalog'}</Text>
-            <View style={styles.formGrid}>
-              <View style={{ flex: 1, minWidth: 160 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>ISBN <Text style={{ color: '#DC2626' }}>*</Text></Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. 978-0134685991"
-                  placeholderTextColor="#94A3B8"
-                  value={isbn}
-                  onChangeText={setIsbn}
-                  editable={!editingBookId}
-                />
+            <View style={{ gap: 12 }}>
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16 }}>
+                <View style={{ flex: 1, minWidth: 200 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>ISBN <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="e.g. 978-0134685991"
+                    placeholderTextColor="#94A3B8"
+                    value={isbn}
+                    onChangeText={setIsbn}
+                    editable={!editingBookId}
+                  />
+                </View>
+                <View style={{ flex: 1, minWidth: 200 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Book Title <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <TextInput style={styles.input} placeholder="e.g. Effective Java" placeholderTextColor="#94A3B8" value={title} onChangeText={setTitle} />
+                </View>
+                <View style={{ flex: 1, minWidth: 200 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Author Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <TextInput style={styles.input} placeholder="e.g. Joshua Bloch" placeholderTextColor="#94A3B8" value={author} onChangeText={setAuthor} />
+                </View>
               </View>
-              <View style={{ flex: 1, minWidth: 180 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Book Title <Text style={{ color: '#DC2626' }}>*</Text></Text>
-                <TextInput style={styles.input} placeholder="e.g. Effective Java" placeholderTextColor="#94A3B8" value={title} onChangeText={setTitle} />
+              <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, alignItems: 'flex-end' }}>
+                <View style={{ flex: 1, minWidth: 200 }}>
+                  <FloatingSelect
+                    label="Category *"
+                    value={category}
+                    placeholder="Select Category..."
+                    options={['STEM', 'Literature', 'Languages', 'Social Sciences', 'Reference', 'Competitive Exams', 'Fiction', 'Journals', 'General']}
+                    onSelect={setCategory}
+                  />
+                </View>
+                <View style={{ flex: 1, minWidth: 160 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Total Copies <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                  <TextInput
+                    style={styles.input}
+                    placeholder="e.g. 5"
+                    placeholderTextColor="#94A3B8"
+                    value={totalCopies}
+                    onChangeText={(v) => setTotalCopies(v.replace(/\D/g, ''))}
+                    keyboardType="numeric"
+                  />
+                </View>
+                <View style={{ flex: 1, minWidth: 180, flexDirection: 'row', gap: 8, alignItems: 'center' }}>
+                  <AnimatedButton style={[styles.primaryBtn, { flex: 1 }]} onPress={handleSaveBook}>
+                    <Text style={styles.primaryBtnText}>{editingBookId ? 'Update Book' : 'Add Book'}</Text>
+                  </AnimatedButton>
+                  {editingBookId && (
+                    <TouchableOpacity
+                      style={styles.outlineBtn}
+                      onPress={() => {
+                        setEditingBookId(null);
+                        setIsbn('');
+                        setTitle('');
+                        setAuthor('');
+                        setCategory('');
+                        setTotalCopies('');
+                      }}
+                    >
+                      <Text style={styles.outlineBtnText}>Cancel</Text>
+                    </TouchableOpacity>
+                  )}
+                </View>
               </View>
-              <View style={{ flex: 1, minWidth: 160 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Author Name <Text style={{ color: '#DC2626' }}>*</Text></Text>
-                <TextInput style={styles.input} placeholder="e.g. Joshua Bloch" placeholderTextColor="#94A3B8" value={author} onChangeText={setAuthor} />
-              </View>
-              <View style={{ flex: 1, minWidth: 150 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Category</Text>
-                <TextInput style={styles.input} placeholder="e.g. STEM, Literature" placeholderTextColor="#94A3B8" value={category} onChangeText={setCategory} />
-              </View>
-              <View style={{ width: 120 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Total Copies <Text style={{ color: '#DC2626' }}>*</Text></Text>
-                <TextInput
-                  style={styles.input}
-                  placeholder="e.g. 5"
-                  placeholderTextColor="#94A3B8"
-                  value={totalCopies}
-                  onChangeText={setTotalCopies}
-                  keyboardType="numeric"
-                />
-              </View>
-            </View>
-            <View style={styles.rowActions}>
-              <AnimatedButton style={styles.primaryBtn} onPress={handleSaveBook}>
-                <Text style={styles.primaryBtnText}>{editingBookId ? 'Update Book' : 'Add Book'}</Text>
-              </AnimatedButton>
-              {editingBookId && (
-                <TouchableOpacity
-                  style={styles.outlineBtn}
-                  onPress={() => {
-                    setEditingBookId(null);
-                    setIsbn('');
-                    setTitle('');
-                    setAuthor('');
-                    setTotalCopies('3');
-                  }}
-                >
-                  <Text style={styles.outlineBtnText}>Cancel Edit</Text>
-                </TouchableOpacity>
-              )}
             </View>
           </AnimatedHoverCard>
 
@@ -376,10 +419,41 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
       {mode === 'admin' && subTab === 'circulation' && (
         <View style={styles.sectionStack}>
           <AnimatedHoverCard style={styles.card}>
-            <Text style={styles.cardTitle}>Quick Issue Book</Text>
-            <View style={styles.formGrid}>
+            <Text style={styles.cardTitle}>Quick Issue Book (15-Day Return Window)</Text>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 12 }}>
+              <View style={{ flex: 1.2, minWidth: 220 }}>
+                <FloatingSelect
+                  label="Select Book *"
+                  value={issueAccession}
+                  placeholder="Select available book..."
+                  options={(books || [])
+                    .filter((b) => Number(b.availableCopies) > 0)
+                    .map((b) => ({
+                      label: `${b.title} (${b.accessionCode} • ${b.availableCopies} avail)`,
+                      value: b.accessionCode
+                    }))}
+                  onSelect={setIssueAccession}
+                />
+              </View>
+              <View style={{ flex: 1.2, minWidth: 220 }}>
+                <FloatingSelect
+                  label="Select Borrower (Student / Faculty) *"
+                  value={issueEmail}
+                  placeholder="Select borrower..."
+                  options={borrowers.map((br) => ({ label: br.label, value: br.email }))}
+                  onSelect={setIssueEmail}
+                />
+              </View>
+              <View style={{ flex: 1, minWidth: 190 }}>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Return Due Date (15 Days)</Text>
+                <View style={{ borderWidth: 1, borderColor: '#BFDBFE', backgroundColor: '#EFF6FF', borderRadius: 10, paddingHorizontal: 12, paddingVertical: 10 }}>
+                  <Text style={{ fontSize: 13, fontWeight: '700', color: '#1D4ED8' }}>{mandatoryDueDate} (Locked +15d)</Text>
+                </View>
+              </View>
+            </View>
+            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 16, marginBottom: 12 }}>
               <View style={{ flex: 1, minWidth: 180 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Accession Code <Text style={{ color: '#DC2626' }}>*</Text></Text>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Or Enter Accession Code</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="e.g. LIB-BLR-0001"
@@ -389,7 +463,7 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
                 />
               </View>
               <View style={{ flex: 1, minWidth: 180 }}>
-                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Borrower Email *</Text>
+                <Text style={{ fontSize: 13, fontWeight: '600', color: '#334155', marginBottom: 6 }}>Or Enter Borrower Email</Text>
                 <TextInput
                   style={styles.input}
                   placeholder="e.g. student1.blr@skanda.edu.in"
@@ -398,15 +472,9 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
                   onChangeText={setIssueEmail}
                 />
               </View>
-              <DateInput
-                label="Due Date (Optional, default +14d)"
-                value={issueDueDate}
-                onChangeText={setIssueDueDate}
-                containerStyle={{ width: 200 }}
-              />
             </View>
             <AnimatedButton style={styles.primaryBtn} onPress={handleIssueBook}>
-              <Text style={styles.primaryBtnText}>Issue Book</Text>
+              <Text style={styles.primaryBtnText}>Issue Book (15-Day Due)</Text>
             </AnimatedButton>
           </AnimatedHoverCard>
 
@@ -644,14 +712,25 @@ export const LibraryWorkspace: React.FC<LibraryWorkspaceProps> = ({ mode, studen
               </View>
             )}
             <View style={styles.rowActions}>
-              {Platform.OS === 'web' && (
+              {labelBook && (
                 <AnimatedButton
                   style={styles.primaryBtn}
                   onPress={() => {
-                    if (typeof window !== 'undefined') window.print();
+                    printStructuredReport({
+                      title: 'Library Accession Label',
+                      subtitle: `Accession Series: ${labelBook.accessionCode}`,
+                      columns: ['Field', 'Value'],
+                      rows: [
+                        ['Book Title', labelBook.title],
+                        ['Author', labelBook.author],
+                        ['ISBN', labelBook.isbn],
+                        ['Category', labelBook.category],
+                        ['Accession Code', labelBook.accessionCode]
+                      ]
+                    });
                   }}
                 >
-                  <Text style={styles.primaryBtnText}>Print Label</Text>
+                  <Text style={styles.primaryBtnText}>🖨️ Print Label</Text>
                 </AnimatedButton>
               )}
               <TouchableOpacity style={styles.outlineBtn} onPress={() => setLabelBook(null)}>
@@ -729,13 +808,13 @@ const styles = StyleSheet.create({
     borderWidth: 1,
     borderColor: '#CBD5E1',
     borderRadius: borderRadius.md,
-    paddingHorizontal: 12,
+    paddingHorizontal: 14,
     paddingVertical: 10,
     fontSize: 14,
     backgroundColor: '#F8FAFC',
-    minWidth: 200,
-    flex: 1,
-    marginBottom: spacing.xs
+    minWidth: 0,
+    width: '100%',
+    ...(Platform.OS === 'web' ? ({ boxSizing: 'border-box', outlineStyle: 'none' } as any) : null)
   },
   searchRow: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', marginBottom: spacing.md },
   rowActions: { flexDirection: 'row', gap: spacing.sm, alignItems: 'center', marginTop: spacing.xs },

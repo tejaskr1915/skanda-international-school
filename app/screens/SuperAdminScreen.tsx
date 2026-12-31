@@ -13,6 +13,7 @@ import {
 import { useAuth } from '../context/AuthContext';
 import { usePageSearch } from '../context/PageSearchContext';
 import api from '../services/api';
+import { validateIndianPhone, validateStrongPassword } from '../utils/validators';
 import { useAppDispatch, useAppSelector } from '../store/hooks';
 import { fetchBranches } from '../store/slices/branchSlice';
 import { fetchStaffUsers } from '../store/slices/superAdminSlice';
@@ -314,13 +315,17 @@ export const SuperAdminScreen: React.FC<{
           setEditError('Please enter a valid Official Email address.');
           return;
         }
-        if (!/^\d{10}$/.test(editUserForm.mobile.replace(/\D/g, ''))) {
-          setEditError('10-Digit Phone Number must be exactly 10 digits.');
+        const editPhCheck = validateIndianPhone(editUserForm.mobile);
+        if (!editPhCheck.valid) {
+          setEditError(editPhCheck.error);
           return;
         }
-        if (editUserForm.password && editUserForm.password.length < 6) {
-          setEditError('New password must be at least 6 characters.');
-          return;
+        if (editUserForm.password) {
+          const editPwdCheck = validateStrongPassword(editUserForm.password);
+          if (!editPwdCheck.valid) {
+            setEditError(editPwdCheck.error);
+            return;
+          }
         }
         if (editUserForm.password && editUserForm.password !== editUserForm.confirmPassword) {
           setEditError('New Password and Confirm Password do not match.');
@@ -376,11 +381,13 @@ export const SuperAdminScreen: React.FC<{
   const primaryMainBranchId = mainBranches[0]?.id || null;
   const mainBranch = mainBranches[0] || branches[0] || null;
   const selectedMainBranch = mainBranches.find((b) => b.id === selectedMainBranchId) || null;
+  const allSubBranches = branches.filter((b) => b.id !== primaryMainBranchId && !b.isMainBranch && b.branchType !== 'MAIN');
   const subBranches = selectedMainBranch
-    ? branches.filter((b) => b.parentBranchId === selectedMainBranch.id)
-    : [];
+    ? branches.filter((b) => b.id !== selectedMainBranch.id && (b.parentBranchId === selectedMainBranch.id || !b.parentBranchId))
+    : allSubBranches;
+  const visibleSubBranchCards = subBranches.filter((b) => branchModeFilter === 'ALL' || b.institutionMode === branchModeFilter);
   const visibleBranchCards = selectedMainBranch
-    ? subBranches.filter((b) => branchModeFilter === 'ALL' || b.institutionMode === branchModeFilter)
+    ? visibleSubBranchCards
     : mainBranches;
   useEffect(() => {
     let active = true;
@@ -598,12 +605,14 @@ export const SuperAdminScreen: React.FC<{
       setProvisionError('Please enter a valid Official Email address.');
       return;
     }
-    if (cleanPhone.length !== 10) {
-      setProvisionError('10-Digit Phone Number is required.');
+    const provPhCheck = validateIndianPhone(cleanPhone);
+    if (!provPhCheck.valid) {
+      setProvisionError(provPhCheck.error);
       return;
     }
-    if (stPassword.length < 8) {
-      setProvisionError('Temporary Password must be at least 8 characters.');
+    const provPwdCheck = validateStrongPassword(stPassword);
+    if (!provPwdCheck.valid) {
+      setProvisionError(provPwdCheck.error);
       return;
     }
     const targetBranch = stBranchId || selectedBranchId;
@@ -1128,6 +1137,86 @@ export const SuperAdminScreen: React.FC<{
                       </TouchableOpacity>
                     );
                   })}
+                </View>
+              )}
+              {!selectedMainBranch && mainBranches.length > 0 && (
+                <View style={{ marginTop: 22, gap: 12 }}>
+                  <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: 10 }}>
+                    <View>
+                      <Text style={{ fontSize: 16, fontWeight: '900', color: '#0F172A' }}>
+                        🏫 Sub Branches ({visibleSubBranchCards.length})
+                      </Text>
+                      <Text style={styles.cardMeta}>
+                        All sub branches linked under {mainBranch?.name || 'Main Branch'}
+                      </Text>
+                    </View>
+                    <View style={{ flexDirection: 'row', gap: 6, flexWrap: 'wrap' }}>
+                      {(['ALL', 'SCHOOL', 'COLLEGE', 'BOTH'] as const).map((m) => (
+                        <TouchableOpacity
+                          key={m}
+                          style={[styles.segmentedFilterItem, branchModeFilter === m && styles.segmentedFilterItemActive]}
+                          onPress={() => setBranchModeFilter(m)}
+                        >
+                          <Text style={[styles.segmentedFilterText, branchModeFilter === m && styles.segmentedFilterTextActive]}>{m}</Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  </View>
+                  {visibleSubBranchCards.length === 0 ? (
+                    <View style={[styles.card, { paddingVertical: 22, alignItems: 'center' }]}>
+                      <Text style={styles.cardMeta}>
+                        {allSubBranches.length ? 'No sub branches match this filter.' : 'No sub branches added yet.'}
+                      </Text>
+                    </View>
+                  ) : (
+                    <View style={styles.gridRow}>
+                      {visibleSubBranchCards.map((b) => (
+                        <TouchableOpacity
+                          key={b.id}
+                          style={[styles.halfCard, { minWidth: 300, borderColor: '#E2E8F0', borderWidth: 1 }]}
+                          onPress={() => {
+                            setBranchDrilldownId(b.id);
+                            handleSelectBranch(b.id);
+                          }}
+                          activeOpacity={0.85}
+                        >
+                          <View style={{ flexDirection: 'row', justifyContent: 'space-between', alignItems: 'center', marginBottom: 6, gap: 6, flexWrap: 'wrap' }}>
+                            <Text style={{ fontSize: 15, fontWeight: '900', color: '#0F172A', flex: 1 }}>
+                              {b.name} ({b.code})
+                            </Text>
+                            <View style={{ flexDirection: 'row', gap: 6, alignItems: 'center' }}>
+                              <View style={{ backgroundColor: '#E2E8F0', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
+                                <Text style={{ fontSize: 10, fontWeight: '800', color: '#334155' }}>SUB BRANCH</Text>
+                              </View>
+                              <View style={{ backgroundColor: '#DBEAFE', paddingHorizontal: 8, paddingVertical: 3, borderRadius: 6 }}>
+                                <Text style={{ fontSize: 10, fontWeight: '800', color: '#1D4ED8' }}>{b.institutionMode}</Text>
+                              </View>
+                            </View>
+                          </View>
+                          <Text style={styles.cardMeta}>
+                            📍 {b.city}{b.address ? ` • ${b.address}` : ''} • {b.isActive !== false ? '🟢 Active' : '🔴 Inactive'}
+                          </Text>
+                          <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 10, marginTop: 8 }}>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>
+                              📚 Boards/Depts: {b._count?.syllabi ?? 0}
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#334155' }}>
+                              🎓 Classes/Courses: {b._count?.gradesOrCourses ?? 0}
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#1D4ED8' }}>
+                              👥 Students: {b._count?.students ?? 0}
+                            </Text>
+                            <Text style={{ fontSize: 11, fontWeight: '700', color: '#15803D' }}>
+                              🛡️ Staff: {b._count?.users ?? 0}
+                            </Text>
+                          </View>
+                          <Text style={{ fontSize: 12, fontWeight: '800', color: '#1D4ED8', marginTop: 10 }}>
+                            Open Full Branch Workspace ➜
+                          </Text>
+                        </TouchableOpacity>
+                      ))}
+                    </View>
+                  )}
                 </View>
               )}
             </View>

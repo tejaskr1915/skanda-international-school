@@ -8,6 +8,7 @@ import {
   saveGlobalSettings
 } from '../store/slices/superAdminSlice';
 import { DateInput } from './DateInput';
+import { printStructuredReport } from '../utils/printReport';
 import { colors, borderRadius, spacing, shadows } from '../theme/theme';
 
 export const GlobalSettingsPanel: React.FC<{
@@ -715,6 +716,28 @@ export const AuditAnalyticsPanel: React.FC = () => {
             disabled={!hasApplied}
           >
             <Text style={s.secondaryBtnText}>Export CSV</Text>
+          </TouchableOpacity>
+          <TouchableOpacity
+            style={[s.secondaryBtn, !hasApplied && { opacity: 0.5 }]}
+            disabled={!hasApplied}
+            onPress={() => {
+              printStructuredReport({
+                title: 'System Audit Logs Report',
+                subtitle: `Events: ${(events || []).length}`,
+                branchName: activeBranchId && activeBranchId !== 'ALL' ? activeBranchId : 'All Branches',
+                landscape: true,
+                columns: ['Timestamp', 'Actor', 'Module', 'Action', 'Status'],
+                rows: (events || []).map((ev: any) => [
+                  ev.createdAt ? new Date(ev.createdAt).toLocaleString('en-IN') : '—',
+                  `${ev.actorName || 'System'} (${ev.actorRole || '—'})`,
+                  ev.module || '—',
+                  ev.action || '—',
+                  ev.status || 'INFO'
+                ])
+              });
+            }}
+          >
+            <Text style={s.secondaryBtnText}>🖨️ Print</Text>
           </TouchableOpacity>
           <TouchableOpacity
             style={[s.primaryBtn, { minWidth: 128, minHeight: 38, justifyContent: 'center', alignItems: 'center' }, loading && { opacity: 0.75 }]}

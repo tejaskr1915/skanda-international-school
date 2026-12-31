@@ -113,9 +113,10 @@ router.post('/:studentId/generate-tc', requireRole('SUPER_ADMIN', 'ADMIN', 'ADMI
     }
 
     const tcNumber = `SKD-TC-${new Date().getFullYear()}-${result.student.admissionNo}`;
+    const issuedAt = new Date();
     await prisma.studentProfile.update({
       where: { id: result.student.id },
-      data: { promotionStatus: 'TC_ISSUED' }
+      data: { promotionStatus: 'TC_ISSUED', tcNumber, tcIssuedAt: issuedAt }
     });
     if (prisma.auditLog) {
       await prisma.auditLog.create({
@@ -135,7 +136,7 @@ router.post('/:studentId/generate-tc', requireRole('SUPER_ADMIN', 'ADMIN', 'ADMI
       success: true,
       tcNumber,
       enrollmentStatus: 'TC_ISSUED',
-      issuedAt: new Date().toISOString(),
+      issuedAt: issuedAt.toISOString(),
       studentName: result.student.user?.fullName
     });
   } catch (err) {

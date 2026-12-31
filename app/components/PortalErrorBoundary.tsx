@@ -29,9 +29,7 @@ export class PortalErrorBoundary extends React.Component<Props, State> {
   }
 
   componentDidCatch(error: Error, info: any) {
-    if (typeof __DEV__ !== 'undefined' && __DEV__) {
-      console.error('PortalErrorBoundary caught:', error, info);
-    }
+    console.error('[PortalErrorBoundary]', error, info?.componentStack || info);
   }
 
   render() {

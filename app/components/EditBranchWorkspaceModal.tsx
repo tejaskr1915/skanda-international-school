@@ -12,7 +12,9 @@ import {
   View,
 } from 'react-native';
 import { api } from '../services/api';
+import { validateIndianPhone, validateStrongPassword } from '../utils/validators';
 import { PasswordInput } from './PasswordInput';
+import { PincodeInput } from './PincodeInput';
 import { KarnatakaCityPicker } from './KarnatakaCityPicker';
 import { createPeriodRowId, getNextBellPeriod } from '../utils/bellSchedule';
 import { DateInput } from './DateInput';
@@ -232,6 +234,7 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
   const [citySearch, setCitySearch] = useState('');
   const [showCityDropdown, setShowCityDropdown] = useState(false);
   const [pincode, setPincode] = useState('');
+  const [pincodeValid, setPincodeValid] = useState(true);
   const [address, setAddress] = useState('');
   const [phone, setPhone] = useState('');
   const [email, setEmail] = useState('');
@@ -672,13 +675,15 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
       setAdminNotice({ ok: false, text: 'Please enter a valid Official Email address.' });
       return;
     }
-    const digits = adminPhone.replace(/\D/g, '');
-    if (!/^[6-9]\d{9}$/.test(digits) || /^(\d)\1{9}$/.test(digits)) {
-      setAdminNotice({ ok: false, text: '10-Digit Phone must be a valid Indian mobile number (starts with 6-9).' });
+    const phCheck = validateIndianPhone(adminPhone);
+    if (!phCheck.valid) {
+      setAdminNotice({ ok: false, text: phCheck.error });
       return;
     }
-    if (!adminPassword || adminPassword.length < 8) {
-      setAdminNotice({ ok: false, text: 'Temporary Password must be at least 8 characters.' });
+    const digits = phCheck.digits;
+    const pwdCheck = validateStrongPassword(adminPassword);
+    if (!pwdCheck.valid) {
+      setAdminNotice({ ok: false, text: pwdCheck.error });
       return;
     }
     if (adminPassword !== adminConfirmPassword) {
@@ -732,14 +737,16 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
       setAdminNotice({ ok: false, text: 'Please enter a valid Official Email address.' });
       return;
     }
-    const digits = editAdminForm.phone.replace(/\D/g, '');
-    if (!/^[6-9]\d{9}$/.test(digits) || /^(\d)\1{9}$/.test(digits)) {
-      setAdminNotice({ ok: false, text: '10-Digit Phone must be a valid Indian mobile number (starts with 6-9).' });
+    const editPhCheck = validateIndianPhone(editAdminForm.phone);
+    if (!editPhCheck.valid) {
+      setAdminNotice({ ok: false, text: editPhCheck.error });
       return;
     }
+    const digits = editPhCheck.digits;
     if (editAdminForm.newPassword.trim().length > 0) {
-      if (editAdminForm.newPassword.length < 8) {
-        setAdminNotice({ ok: false, text: 'New Password must be at least 8 characters.' });
+      const editPwdCheck = validateStrongPassword(editAdminForm.newPassword);
+      if (!editPwdCheck.valid) {
+        setAdminNotice({ ok: false, text: editPwdCheck.error });
         return;
       }
       if (editAdminForm.newPassword !== editAdminForm.confirmPassword) {
@@ -807,15 +814,20 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
       setActiveTab('IDENTITY');
       return;
     }
-    if (pincode.trim() && !/^\d{6}$/.test(pincode.trim())) {
-      setErrorMsg('Pincode must be a valid 6-digit number.');
+    if (pincode.trim() && !/^[1-9]\d{5}$/.test(pincode.trim())) {
+      setErrorMsg('Pincode must be a valid 6-digit Indian postal code.');
+      setActiveTab('IDENTITY');
+      return;
+    }
+    if (pincode.trim() && !pincodeValid) {
+      setErrorMsg(`Pincode ${pincode.trim()} does not match ${city || stateName}.`);
       setActiveTab('IDENTITY');
       return;
     }
     if (phone.trim()) {
-      const ph = phone.replace(/\D/g, '');
-      if (!/^[2-9]\d{9}$/.test(ph) || /^(\d)\1{9}$/.test(ph)) {
-        setErrorMsg('Official Phone must be a valid 10-digit number (no repeating dummy digits).');
+      const phCheck = validateIndianPhone(phone);
+      if (!phCheck.valid) {
+        setErrorMsg(phCheck.error);
         setActiveTab('IDENTITY');
         return;
       }
@@ -1220,8 +1232,16 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
                       )}
                     </View>
                     <View style={styles.col}>
-                      <Text style={styles.label}>Pincode{address.trim() ? ' *' : ''}</Text>
-                      <TextInput style={[styles.input, webInputReset]} value={pincode} onChangeText={(v) => setPincode(v.replace(/\D/g, '').slice(0, 6))} placeholder="e.g. 560066" placeholderTextColor="#94A3B8" keyboardType="numeric" maxLength={6} />
+                      <PincodeInput
+                        label="Pincode"
+                        required={Boolean(address.trim())}
+                        value={pincode}
+                        onChangeText={setPincode}
+                        state={stateName}
+                        city={city}
+                        onVerified={(res) => setPincodeValid(res.valid)}
+                        placeholder="e.g. 560066"
+                      />
                     </View>
                   </View>
 
@@ -1548,7 +1568,7 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
                         <TextInput style={[styles.defInput, webInputReset]} value={defSections} onChangeText={setDefSections} />
                       </View>
                       <View style={styles.defItem}>
-                        <Text style={styles.defLabel}>Max Intake</Text>
+                        <Text style={styles.defLabel}>Max Intake / Sec</Text>
                         <TextInput style={[styles.defInput, webInputReset]} value={defIntake} onChangeText={setDefIntake} keyboardType="numeric" />
                       </View>
                       <View style={styles.defItem}>
@@ -1602,7 +1622,7 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
                         </Pressable>
                         <Text style={[styles.th, { width: 140 }]}>Grade / Course</Text>
                         <Text style={[styles.th, { width: 100 }]}>Sections *</Text>
-                        <Text style={[styles.th, { width: 80 }]}>Max Intake *</Text>
+                        <Text style={[styles.th, { width: 105 }]}>Max Intake / Sec *</Text>
                         <Text style={[styles.th, { width: 95 }]}>Medium *</Text>
                         <Text style={[styles.th, { width: 95 }]}>Tuition Fee (₹)</Text>
                         <Text style={[styles.th, { width: 95 }]}>Admission Fee (₹) *</Text>
@@ -1636,7 +1656,7 @@ export function EditBranchWorkspaceModal({ visible, branch, initialTab, onTabCha
                               onChangeText={(v) => updateGradeRow(idx, 'sectionsText', v)}
                             />
                             <TextInput
-                              style={[styles.tdInput, webInputReset, { width: 80 }]}
+                              style={[styles.tdInput, webInputReset, { width: 105 }]}
                               value={row.maxIntake}
                               onChangeText={(v) => updateGradeRow(idx, 'maxIntake', v)}
                               keyboardType="numeric"

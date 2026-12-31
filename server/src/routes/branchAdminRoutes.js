@@ -3,6 +3,16 @@ const router = express.Router();
 const bcrypt = require('bcryptjs');
 const crypto = require('crypto');
 const prisma = require('../db');
+const { assertClassIntakeCapacity } = require('../utils/intakeValidation');
+const { validateExamSchedule } = require('../utils/examValidation');
+const { verifyPincodeForLocation } = require('../utils/pincodeValidator');
+const {
+  validateIndianPhone,
+  validateStrongPassword,
+  normalizeAadhaarDigits,
+  INDIAN_PHONE_ERROR,
+  STRONG_PASSWORD_ERROR
+} = require('../utils/validators');
 const {
   portalAuthMiddleware,
   requireRole,
@@ -27,26 +37,6 @@ router.use(
   )
 );
 router.use(enforceBranchScope);
-
-async function assertClassIntakeCapacity(tx, branchId, className) {
-  if (!branchId || !className) return;
-  const gradeCfg = await tx.branchGradeOrCourse.findFirst({
-    where: { branchId, name: className }
-  });
-  if (!gradeCfg || !gradeCfg.seatCapacity || gradeCfg.seatCapacity <= 0) return;
-  const sectionsCount = Array.isArray(gradeCfg.sections) && gradeCfg.sections.length > 0 ? gradeCfg.sections.length : 1;
-  const capacityLimit = gradeCfg.seatCapacity * sectionsCount;
-  const enrolledCount = await tx.studentProfile.count({
-    where: { branchId, classOrCourse: className }
-  });
-  if (enrolledCount >= capacityLimit) {
-    const capErr = new Error(
-      `Intake capacity reached for ${className} (${enrolledCount}/${capacityLimit} seats filled). Increase intake in Branch Configuration to enroll more students.`
-    );
-    capErr.statusCode = 400;
-    throw capErr;
-  }
-}
 
 /**
  * GET /api/branch-admin/kpis
@@ -235,7 +225,7 @@ router.post('/applications/:id/convert', requireModulePermission('admissions', '
         dupErr.statusCode = 409;
         throw dupErr;
       }
-      await assertClassIntakeCapacity(tx, branchId, app.classOrCourse || 'Grade 6');
+      await assertClassIntakeCapacity(tx, branchId, app.classOrCourse || 'Grade 6', app.section || 'A');
 
       // 1. Provision Student User + Profile
       const studentUser = await tx.user.create({
@@ -759,7 +749,9 @@ router.post('/exams', requireModulePermission('exams', 'create'), async (req, re
     const academicYearId = await getCurrentAcademicYearId(branchId);
     const {
       name,
+      examType,
       examCategory,
+      maxPapersPerDay,
       academicYear,
       classOrCourse,
       section,
@@ -782,13 +774,20 @@ router.post('/exams', requireModulePermission('exams', 'create'), async (req, re
       return res.status(400).json({ success: false, message: 'At least 1 Subject Paper schedule is required.' });
     }
 
-    for (const p of papers) {
-      if (!p.subject || !p.examDate || !p.startTime || !p.durationMins || !p.maxMarks || p.passMarks === undefined) {
-        return res.status(400).json({
-          success: false,
-          message: 'Every Subject Paper must include Subject, Date, Start Time, Duration, Max Marks, and Pass Marks.'
-        });
-      }
+    const existingExams = await prisma.exam.findMany({
+      where: { branchId, classOrCourse: String(classOrCourse).trim() }
+    });
+    const schedCheck = validateExamSchedule({
+      classOrCourse: String(classOrCourse).trim(),
+      section: section || 'All Sections',
+      examType: examType || examCategory,
+      examCategory: examCategory || examType,
+      maxPapersPerDay,
+      papers,
+      existingExams
+    });
+    if (!schedCheck.valid) {
+      return res.status(400).json({ success: false, message: schedCheck.message });
     }
 
     const exam = await prisma.exam.create({
@@ -796,7 +795,9 @@ router.post('/exams', requireModulePermission('exams', 'create'), async (req, re
         branchId,
         academicYearId,
         name: String(name).trim(),
-        examCategory: examCategory || 'Mid-Term',
+        examType: examType || examCategory || 'Mid-Term',
+        examCategory: examCategory || examType || 'Mid-Term',
+        maxPapersPerDay: schedCheck.dailyCap,
         academicYear: academicYear || '2026-2027',
         classOrCourse: String(classOrCourse).trim(),
         section: section || 'All Sections',
@@ -804,7 +805,7 @@ router.post('/exams', requireModulePermission('exams', 'create'), async (req, re
         startDate: String(resolvedStart).trim(),
         endDate: String(resolvedEnd).trim(),
         minPassingPct: Number(minPassingPct) || 35,
-        papers,
+        papers: schedCheck.normalizedPapers,
         isLocked: false,
         isPublished: false
       },
@@ -1114,6 +1115,10 @@ router.put('/students/:id', async (req, res) => {
       aadhaarNumber,
       bloodGroup,
       address,
+      state,
+      district,
+      city,
+      pincode,
       classOrCourse,
       section,
       fatherName,
@@ -1123,13 +1128,34 @@ router.put('/students/:id', async (req, res) => {
       promotionStatus,
       hostelOpted,
       transportOpted,
+      transportDestination,
       studentPassword,
       parentPassword
     } = req.body || {};
 
-    const cleanAadhaar = aadhaarNumber !== undefined ? String(aadhaarNumber).replace(/\D/g, '') : undefined;
+    const cleanAadhaar = aadhaarNumber !== undefined ? normalizeAadhaarDigits(aadhaarNumber) : undefined;
     if (cleanAadhaar !== undefined && cleanAadhaar.length > 0 && !/^\d{12}$/.test(cleanAadhaar)) {
       return res.status(400).json({ success: false, message: 'Aadhaar Number must be 12 digits.' });
+    }
+    if (parentMobile !== undefined && String(parentMobile).trim() !== '' && !validateIndianPhone(parentMobile).valid) {
+      return res.status(400).json({ success: false, message: INDIAN_PHONE_ERROR });
+    }
+    if (studentPassword && String(studentPassword).trim() !== '' && !validateStrongPassword(studentPassword).valid) {
+      return res.status(400).json({ success: false, message: `Student Password: ${STRONG_PASSWORD_ERROR}` });
+    }
+    if (parentPassword && String(parentPassword).trim() !== '' && !validateStrongPassword(parentPassword).valid) {
+      return res.status(400).json({ success: false, message: `Parent Password: ${STRONG_PASSWORD_ERROR}` });
+    }
+    if (pincode !== undefined && String(pincode || '').trim() !== '') {
+      const pinCheck = await verifyPincodeForLocation({
+        pincode,
+        state: state !== undefined ? state : existing.state,
+        district: district !== undefined ? district : existing.district,
+        city: city !== undefined ? city : existing.city
+      });
+      if (!pinCheck.valid) {
+        return res.status(400).json({ success: false, message: pinCheck.message });
+      }
     }
 
     const student = await prisma.studentProfile.update({
@@ -1142,23 +1168,28 @@ router.put('/students/:id', async (req, res) => {
         ...(cleanAadhaar !== undefined ? { aadhaarNumber: cleanAadhaar } : {}),
         ...(bloodGroup !== undefined ? { bloodGroup: bloodGroup ? String(bloodGroup).trim() : null } : {}),
         ...(address !== undefined ? { address: address ? String(address).trim() : null } : {}),
+        ...(state !== undefined ? { state: state ? String(state).trim() : null } : {}),
+        ...(district !== undefined ? { district: district ? String(district).trim() : null } : {}),
+        ...(city !== undefined ? { city: city ? String(city).trim() : null } : {}),
+        ...(pincode !== undefined ? { pincode: pincode ? String(pincode).replace(/\D/g, '').slice(0, 6) : null } : {}),
         ...(classOrCourse !== undefined ? { classOrCourse: String(classOrCourse).trim() } : {}),
         ...(section !== undefined ? { section: String(section).trim() } : {}),
         ...(fatherName !== undefined ? { fatherName: fatherName ? String(fatherName).trim() : null } : {}),
         ...(motherName !== undefined ? { motherName: motherName ? String(motherName).trim() : null } : {}),
         ...(promotionStatus !== undefined ? { promotionStatus } : {}),
         ...(hostelOpted !== undefined ? { hostelOpted: !!hostelOpted } : {}),
-        ...(transportOpted !== undefined ? { transportOpted: !!transportOpted } : {})
+        ...(transportOpted !== undefined ? { transportOpted: !!transportOpted } : {}),
+        ...(transportDestination !== undefined ? { transportDestination: transportDestination ? String(transportDestination).trim() : null } : {})
       },
       include: { user: true }
     });
 
     const userUpdate = {};
     if (fullName && String(fullName).trim()) userUpdate.fullName = String(fullName).trim();
-    if (parentMobile && /^\d{10}$/.test(String(parentMobile).replace(/\D/g, ''))) {
-      userUpdate.mobile = String(parentMobile).replace(/\D/g, '');
+    if (parentMobile && validateIndianPhone(parentMobile).valid) {
+      userUpdate.mobile = validateIndianPhone(parentMobile).digits;
     }
-    if (studentPassword && String(studentPassword).length >= 6) {
+    if (studentPassword && validateStrongPassword(studentPassword).valid) {
       userUpdate.passwordHash = await bcrypt.hash(String(studentPassword), 10);
       userUpdate.mustChangePassword = true;
     }
@@ -1170,13 +1201,13 @@ router.put('/students/:id', async (req, res) => {
     if (parentUser) {
       const pUpdate = {};
       if (fatherName && String(fatherName).trim()) pUpdate.fullName = String(fatherName).trim();
-      if (parentMobile && /^\d{10}$/.test(String(parentMobile).replace(/\D/g, ''))) {
-        pUpdate.mobile = String(parentMobile).replace(/\D/g, '');
+      if (parentMobile && validateIndianPhone(parentMobile).valid) {
+        pUpdate.mobile = validateIndianPhone(parentMobile).digits;
       }
       if (parentEmail && /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(parentEmail).trim())) {
         pUpdate.email = String(parentEmail).trim().toLowerCase();
       }
-      if (parentPassword && String(parentPassword).length >= 6) {
+      if (parentPassword && validateStrongPassword(parentPassword).valid) {
         pUpdate.passwordHash = await bcrypt.hash(String(parentPassword), 10);
       }
       if (Object.keys(pUpdate).length > 0) {
@@ -1207,25 +1238,65 @@ async function updateStaffOrTeacherHandler(req, res) {
       return res.status(404).json({ success: false, message: 'Staff user not found in this branch.' });
     }
 
-    const { fullName, email, mobile, role, department, permissions, isActive, password } = req.body || {};
+    const {
+      fullName,
+      email,
+      mobile,
+      role,
+      department,
+      bloodGroup,
+      experienceYears,
+      qualification,
+      joiningDate,
+      monthlySalary,
+      subjects,
+      isClassTeacher,
+      assignedClass,
+      assignedSection,
+      permissions,
+      isActive,
+      password
+    } = req.body || {};
     const cleanMobile = mobile !== undefined ? String(mobile).replace(/\D/g, '') : undefined;
-    if (cleanMobile !== undefined && cleanMobile.length > 0 && !/^\d{10}$/.test(cleanMobile)) {
-      return res.status(400).json({ success: false, message: 'Phone number must be 10 digits.' });
+    if (cleanMobile !== undefined && cleanMobile.length > 0 && !validateIndianPhone(cleanMobile).valid) {
+      return res.status(400).json({ success: false, message: INDIAN_PHONE_ERROR });
     }
-    if (password && String(password).length < 8) {
-      return res.status(400).json({ success: false, message: 'New password must be at least 8 characters.' });
+    if (password && String(password).trim() !== '' && !validateStrongPassword(password).valid) {
+      return res.status(400).json({ success: false, message: STRONG_PASSWORD_ERROR });
     }
+    let parsedExpYears = undefined;
+    if (experienceYears !== undefined && experienceYears !== null && String(experienceYears).trim() !== '') {
+      const numExp = Number(experienceYears);
+      if (!Number.isFinite(numExp) || numExp < 0 || numExp > 60) {
+        return res.status(400).json({ success: false, message: 'Experience (Years) must be between 0 and 60.' });
+      }
+      parsedExpYears = Math.round(numExp);
+    } else if (experienceYears === null || experienceYears === '') {
+      parsedExpYears = null;
+    }
+
+    const prevPerms = existing.permissions && typeof existing.permissions === 'object' ? { ...existing.permissions } : {};
+    const mergedPerms = permissions !== undefined && typeof permissions === 'object' ? { ...prevPerms, ...permissions } : { ...prevPerms };
+    if (qualification !== undefined) mergedPerms.qualification = String(qualification).trim();
+    if (joiningDate !== undefined) mergedPerms.joiningDate = String(joiningDate).trim();
+    if (monthlySalary !== undefined) mergedPerms.monthlySalary = Number(monthlySalary) || 0;
+    if (Array.isArray(subjects)) mergedPerms.subjects = subjects;
+    if (isClassTeacher !== undefined) mergedPerms.isClassTeacher = Boolean(isClassTeacher);
+    if (assignedClass !== undefined) mergedPerms.assignedClass = String(assignedClass).trim();
+    if (assignedSection !== undefined) mergedPerms.assignedSection = String(assignedSection).trim();
 
     const data = {
       ...(fullName && String(fullName).trim() ? { fullName: String(fullName).trim() } : {}),
       ...(email && String(email).trim() ? { email: String(email).trim().toLowerCase() } : {}),
       ...(cleanMobile !== undefined ? { mobile: cleanMobile } : {}),
       ...(role !== undefined ? { role } : {}),
-      ...(department !== undefined ? { department } : {}),
-      ...(permissions !== undefined ? { permissions } : {}),
+      ...(department !== undefined ? { department: department ? String(department).trim() : null } : {}),
+      ...(bloodGroup !== undefined ? { bloodGroup: bloodGroup ? String(bloodGroup).trim() : null } : {}),
+      ...(parsedExpYears !== undefined ? { experienceYears: parsedExpYears } : {}),
+      ...(Object.keys(mergedPerms).length > 0 || permissions !== undefined ? { permissions: mergedPerms } : {}),
       ...(isActive !== undefined ? { isActive: Boolean(isActive) } : {})
     };
-    if (password && String(password).length >= 8) {
+    if (password && validateStrongPassword(password).valid) {
       data.passwordHash = await bcrypt.hash(String(password), 10);
       data.mustChangePassword = true;
     }
@@ -1256,6 +1327,8 @@ async function createStaffOrTeacherHandler(req, res) {
       password,
       role = 'TEACHER',
       department,
+      bloodGroup,
+      experienceYears,
       qualification,
       joiningDate,
       monthlySalary,
@@ -1302,11 +1375,19 @@ async function createStaffOrTeacherHandler(req, res) {
     if (!cleanEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(cleanEmail)) {
       return res.status(400).json({ success: false, message: 'Valid Official Email is required.' });
     }
-    if (!/^\d{10}$/.test(cleanMobile)) {
-      return res.status(400).json({ success: false, message: '10-digit Phone Number is required.' });
+    if (!validateIndianPhone(cleanMobile).valid) {
+      return res.status(400).json({ success: false, message: INDIAN_PHONE_ERROR });
     }
-    if (!password || String(password).length < 8) {
-      return res.status(400).json({ success: false, message: 'Password must be at least 8 characters.' });
+    if (!password || !validateStrongPassword(password).valid) {
+      return res.status(400).json({ success: false, message: STRONG_PASSWORD_ERROR });
+    }
+    let parsedExpYears = null;
+    if (experienceYears !== undefined && experienceYears !== null && String(experienceYears).trim() !== '') {
+      const numExp = Number(experienceYears);
+      if (!Number.isFinite(numExp) || numExp < 0 || numExp > 60) {
+        return res.status(400).json({ success: false, message: 'Experience (Years) must be between 0 and 60.' });
+      }
+      parsedExpYears = Math.round(numExp);
     }
 
     const existing = await prisma.user.findUnique({ where: { email: cleanEmail } });
@@ -1324,18 +1405,36 @@ async function createStaffOrTeacherHandler(req, res) {
     if (assignedClass !== undefined) metaPerms.assignedClass = String(assignedClass).trim();
     if (assignedSection !== undefined) metaPerms.assignedSection = String(assignedSection).trim();
 
+    let generatedStaffId = null;
+    if (resolvedBranchId && (targetRole === 'TEACHER' || targetRole === 'ADMIN' || targetRole === 'BRANCH_ADMIN')) {
+      const br = await prisma.branch.findUnique({ where: { id: resolvedBranchId }, select: { code: true } });
+      const bCode = String(br?.code || 'BR').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 8) || 'BR';
+      const staffCount = await prisma.user.count({ where: { branchId: resolvedBranchId, role: targetRole } });
+      let seq = staffCount + 1;
+      const prefix = targetRole === 'TEACHER' ? 'STF' : 'ADM';
+      generatedStaffId = `${prefix}-${bCode}-${String(seq).padStart(3, '0')}`;
+      while (await prisma.user.findFirst({ where: { staffId: generatedStaffId }, select: { id: true } })) {
+        seq += 1;
+        generatedStaffId = `${prefix}-${bCode}-${String(seq).padStart(3, '0')}`;
+      }
+    }
+
     const created = await prisma.user.create({
       data: {
         branchId: resolvedBranchId,
+        staffId: generatedStaffId,
         fullName: cleanName,
         email: cleanEmail,
         mobile: cleanMobile,
         passwordHash,
         role: targetRole,
         department: department ? String(department).trim() : (Array.isArray(subjects) && subjects.length > 0 ? subjects.join(', ') : null),
+        bloodGroup: bloodGroup ? String(bloodGroup).trim() : null,
+        experienceYears: parsedExpYears,
         permissions: metaPerms,
         mustChangePassword: true,
-        isActive: true
+        isActive: true,
+        isArchived: false
       }
     });
     const { passwordHash: _, ...safeUser } = created;
@@ -1385,28 +1484,122 @@ router.get('/config', async (req, res) => {
 });
 
 router.get('/teachers', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const branchId = await resolveBranchId(req);
     if (!branchId) return res.status(400).json({ success: false, message: 'No branch assigned.' });
+    const branch = await prisma.branch.findUnique({ where: { id: branchId }, select: { code: true } });
+    const bCode = String(branch?.code || 'BR').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 8) || 'BR';
     const teachers = await prisma.user.findMany({
       where: { branchId, role: 'TEACHER' },
       select: {
         id: true,
         branchId: true,
+        staffId: true,
         fullName: true,
         email: true,
         mobile: true,
         role: true,
         department: true,
+        bloodGroup: true,
+        experienceYears: true,
         permissions: true,
         isActive: true,
+        isArchived: true,
+        archivedAt: true,
         createdAt: true
       },
       orderBy: { createdAt: 'desc' }
     });
+    // Backfill staffId cleanly for legacy teacher rows so timetable & rosters always show Staff IDs
+    let seq = teachers.length;
+    for (const t of teachers) {
+      if (!t.staffId) {
+        seq += 1;
+        let candidate = `STF-${bCode}-${String(seq).padStart(3, '0')}`;
+        while (await prisma.user.findFirst({ where: { staffId: candidate }, select: { id: true } })) {
+          seq += 1;
+          candidate = `STF-${bCode}-${String(seq).padStart(3, '0')}`;
+        }
+        await prisma.user.update({ where: { id: t.id }, data: { staffId: candidate } }).catch(() => {});
+        t.staffId = candidate;
+      }
+    }
     return res.json({ success: true, teachers, users: teachers });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to load branch teachers.' });
+  }
+});
+
+router.patch('/teachers/:id/archive', requireRole('SUPER_ADMIN', 'ADMIN'), async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
+    if (!existing || existing.branchId !== branchId || existing.role !== 'TEACHER') {
+      return res.status(404).json({ success: false, message: 'Teacher not found in this branch.' });
+    }
+    const updated = await prisma.user.update({
+      where: { id: existing.id },
+      data: { isArchived: true, archivedAt: new Date(), isActive: false },
+      select: {
+        id: true,
+        branchId: true,
+        staffId: true,
+        fullName: true,
+        email: true,
+        mobile: true,
+        role: true,
+        department: true,
+        bloodGroup: true,
+        experienceYears: true,
+        permissions: true,
+        isActive: true,
+        isArchived: true,
+        archivedAt: true,
+        createdAt: true
+      }
+    });
+    await logBranchAudit(branchId, req, 'STAFF', `Archived teacher ${updated.fullName} (${updated.staffId || updated.email})`);
+    return res.json({ success: true, teacher: updated, user: updated });
+  } catch (error) {
+    console.error('Archive teacher error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to archive teacher.' });
+  }
+});
+
+router.patch('/teachers/:id/restore', requireRole('SUPER_ADMIN', 'ADMIN'), async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const existing = await prisma.user.findUnique({ where: { id: req.params.id } });
+    if (!existing || existing.branchId !== branchId || existing.role !== 'TEACHER') {
+      return res.status(404).json({ success: false, message: 'Teacher not found in this branch.' });
+    }
+    const updated = await prisma.user.update({
+      where: { id: existing.id },
+      data: { isArchived: false, archivedAt: null, isActive: true },
+      select: {
+        id: true,
+        branchId: true,
+        staffId: true,
+        fullName: true,
+        email: true,
+        mobile: true,
+        role: true,
+        department: true,
+        bloodGroup: true,
+        experienceYears: true,
+        permissions: true,
+        isActive: true,
+        isArchived: true,
+        archivedAt: true,
+        createdAt: true
+      }
+    });
+    await logBranchAudit(branchId, req, 'STAFF', `Restored teacher ${updated.fullName} (${updated.staffId || updated.email})`);
+    return res.json({ success: true, teacher: updated, user: updated });
+  } catch (error) {
+    console.error('Restore teacher error:', error);
+    return res.status(500).json({ success: false, message: 'Failed to restore teacher.' });
   }
 });
 
@@ -1458,7 +1651,9 @@ router.put('/exams/:id', async (req, res) => {
     const {
       name,
       title,
+      examType,
       examCategory,
+      maxPapersPerDay,
       academicYear,
       classOrCourse,
       section,
@@ -1472,19 +1667,47 @@ router.put('/exams/:id', async (req, res) => {
 
     const resolvedName = name !== undefined ? String(name).trim() : title !== undefined ? String(title).trim() : undefined;
     const resolvedStart = startDate || examDate;
+    const resolvedClass = classOrCourse !== undefined ? String(classOrCourse).trim() : existing.classOrCourse;
+    const resolvedSec = section !== undefined ? section : existing.section;
+    const resolvedExamType = examType !== undefined ? examType : (examCategory !== undefined ? examCategory : (existing.examType || existing.examCategory));
+
+    let nextPapers = undefined;
+    let nextDailyCap = undefined;
+    if (Array.isArray(papers)) {
+      const existingExams = await prisma.exam.findMany({
+        where: { branchId, classOrCourse: resolvedClass }
+      });
+      const schedCheck = validateExamSchedule({
+        classOrCourse: resolvedClass,
+        section: resolvedSec,
+        examType: resolvedExamType,
+        examCategory: examCategory ?? existing.examCategory,
+        maxPapersPerDay: maxPapersPerDay ?? existing.maxPapersPerDay,
+        papers,
+        existingExams,
+        excludeExamId: existing.id
+      });
+      if (!schedCheck.valid) {
+        return res.status(400).json({ success: false, message: schedCheck.message });
+      }
+      nextPapers = schedCheck.normalizedPapers;
+      nextDailyCap = schedCheck.dailyCap;
+    }
 
     const exam = await prisma.exam.update({
       where: { id: req.params.id },
       data: {
         ...(resolvedName ? { name: resolvedName } : {}),
+        ...(examType !== undefined ? { examType } : {}),
         ...(examCategory !== undefined ? { examCategory } : {}),
+        ...(nextDailyCap !== undefined ? { maxPapersPerDay: nextDailyCap } : maxPapersPerDay !== undefined ? { maxPapersPerDay: Number(maxPapersPerDay) || 1 } : {}),
         ...(academicYear !== undefined ? { academicYear } : {}),
         ...(classOrCourse !== undefined ? { classOrCourse: String(classOrCourse).trim() } : {}),
         ...(section !== undefined ? { section } : {}),
         ...(resolvedStart !== undefined ? { startDate: String(resolvedStart).trim(), examDate: String(resolvedStart).trim() } : {}),
         ...(endDate !== undefined ? { endDate: String(endDate).trim() } : {}),
         ...(minPassingPct !== undefined ? { minPassingPct: Number(minPassingPct) || 35 } : {}),
-        ...(papers !== undefined ? { papers } : {}),
+        ...(nextPapers !== undefined ? { papers: nextPapers } : {}),
         ...(isPublished !== undefined ? { isPublished: !!isPublished } : {})
       },
       include: { _count: { select: { marks: true, hallTickets: true } } }
@@ -1739,7 +1962,6 @@ router.get('/students', requireModulePermission('students', 'read'), async (req,
 router.post('/students', requireModulePermission('students', 'create'), async (req, res) => {
   try {
     const branchId = await resolveBranchId(req);
-    const academicYearId = await getCurrentAcademicYearId(branchId);
     const {
       fullName: rawFullName,
       firstName,
@@ -1750,6 +1972,10 @@ router.post('/students', requireModulePermission('students', 'create'), async (r
       bloodGroup,
       aadhaarNumber,
       address,
+      state,
+      district,
+      city,
+      pincode,
       admissionNo: rawAdmissionNo,
       academicYear,
       classOrCourse,
@@ -1764,6 +1990,7 @@ router.post('/students', requireModulePermission('students', 'create'), async (r
       studentPassword,
       parentPassword,
       transportOpted,
+      transportDestination,
       hostelOpted
     } = req.body || {};
 
@@ -1772,7 +1999,7 @@ router.post('/students', requireModulePermission('students', 'create'), async (r
       : [String(firstName || '').trim(), String(middleName || '').trim(), String(lastName || '').trim()].filter(Boolean).join(' ');
     const resolvedFather = String(fatherName || parentName || '').trim();
     const resolvedMother = String(motherName || '').trim();
-    const cleanAadhaar = String(aadhaarNumber || '').replace(/\D/g, '');
+    const cleanAadhaar = normalizeAadhaarDigits(aadhaarNumber);
     const cleanMobile = String(parentMobile || '').replace(/\D/g, '');
 
     if (!fullName || !dob || !gender || !/^\d{12}$/.test(cleanAadhaar) || !address || !String(address).trim()) {
@@ -1787,27 +2014,47 @@ router.post('/students', requireModulePermission('students', 'create'), async (r
         message: 'Class / Grade, Section, and Roll Number are required.'
       });
     }
-    if (!resolvedFather || !resolvedMother || !/^\d{10}$/.test(cleanMobile) || !parentEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(parentEmail).trim())) {
+    if (!resolvedFather || !resolvedMother || !validateIndianPhone(cleanMobile).valid || !parentEmail || !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(String(parentEmail).trim())) {
       return res.status(400).json({
         success: false,
-        message: "Father's/Guardian's Name, Mother's Name, 10-digit Parent Mobile, and valid Parent Email are required."
+        message: `Father's/Guardian's Name, Mother's Name, valid Parent Mobile (${INDIAN_PHONE_ERROR}), and valid Parent Email are required.`
       });
     }
-    if (!studentPassword || String(studentPassword).length < 8 || !parentPassword || String(parentPassword).length < 8) {
+    if (!studentPassword || !validateStrongPassword(studentPassword).valid || !parentPassword || !validateStrongPassword(parentPassword).valid) {
       return res.status(400).json({
         success: false,
-        message: 'Both Student Login Password and Parent Login Password must be at least 8 characters long.'
+        message: `Student & Parent Passwords: ${STRONG_PASSWORD_ERROR}`
       });
+    }
+    if (pincode && String(pincode).trim() !== '') {
+      const pinCheck = await verifyPincodeForLocation({ pincode, state, district, city });
+      if (!pinCheck.valid) {
+        return res.status(400).json({ success: false, message: pinCheck.message });
+      }
     }
 
     const cleanClass = String(classOrCourse).trim();
-    await assertClassIntakeCapacity(prisma, branchId, cleanClass);
+    const cleanSection = String(section).trim();
+    const gradeCfg = await prisma.branchGradeOrCourse.findFirst({
+      where: { branchId, name: cleanClass },
+      select: { sections: true }
+    });
+    if (gradeCfg && Array.isArray(gradeCfg.sections) && gradeCfg.sections.length > 0) {
+      const allowedSecs = gradeCfg.sections.map((s) => String(s || '').trim().toUpperCase()).filter(Boolean);
+      if (allowedSecs.length > 0 && !allowedSecs.includes(cleanSection.toUpperCase())) {
+        return res.status(400).json({
+          success: false,
+          message: `Section "${cleanSection}" is not configured for ${cleanClass}. Allowed sections: ${allowedSecs.join(', ')}.`
+        });
+      }
+    }
+    await assertClassIntakeCapacity(prisma, branchId, cleanClass, cleanSection);
+    const academicYearId = await getCurrentAcademicYearId(branchId, academicYear);
 
     const pEmail = String(parentEmail).trim().toLowerCase();
     const studentHash = await bcrypt.hash(String(studentPassword), 10);
     const parentHash = await bcrypt.hash(String(parentPassword), 10);
     const rollNumber = String(rawRollNumber).trim();
-    const cleanSection = String(section).trim();
 
     let admissionNo = rawAdmissionNo && String(rawAdmissionNo).trim() ? String(rawAdmissionNo).trim().toUpperCase() : '';
     if (!admissionNo) {
@@ -1866,10 +2113,14 @@ router.post('/students', requireModulePermission('students', 'create'), async (r
           aadhaarNumber: cleanAadhaar,
           bloodGroup: bloodGroup ? String(bloodGroup).trim() : null,
           address: String(address).trim(),
+          state: state ? String(state).trim() : null,
+          district: district ? String(district).trim() : null,
+          city: city ? String(city).trim() : null,
+          pincode: pincode ? String(pincode).replace(/\D/g, '').slice(0, 6) : null,
           fatherName: resolvedFather,
           motherName: resolvedMother,
           admissionType: req.body?.admissionType || 'FRESH',
-          stateUt: req.body?.stateUt || null,
+          stateUt: req.body?.stateUt || state || null,
           regionalLanguage: req.body?.regionalLanguage || null,
           programmeCode: req.body?.programmeCode || null,
           boardOrUniversity: req.body?.boardOrUniversity || board || null,
@@ -1882,6 +2133,7 @@ router.post('/students', requireModulePermission('students', 'create'), async (r
           mediumOfInstruction: req.body?.mediumOfInstruction || null,
           lateralEntryDetailsJson: req.body?.lateralEntryDetailsJson || null,
           transportOpted: !!transportOpted,
+          transportDestination: transportDestination ? String(transportDestination).trim() : null,
           hostelOpted: !!hostelOpted
         }
       });
@@ -1947,7 +2199,15 @@ router.post('/students', requireModulePermission('students', 'create'), async (r
     if (error?.code === 'P2002') {
       return res.status(409).json({ success: false, message: 'Admission Number, Student Email, or Parent Email already exists.' });
     }
-    return res.status(500).json({ success: false, message: error?.message || 'Failed to enroll student.' });
+    if (error?.code === 'P2003') {
+      return res.status(400).json({ success: false, message: 'Invalid branch or academic year reference.' });
+    }
+    const rawMsg = String(error?.message || '');
+    const isPrismaTrace = rawMsg.includes('prisma.') || rawMsg.includes('Invocation') || rawMsg.includes('C:\\') || rawMsg.includes('/src/');
+    return res.status(500).json({
+      success: false,
+      message: isPrismaTrace ? 'Failed to enroll student due to a database validation error. Please verify all fields.' : (rawMsg || 'Failed to enroll student.')
+    });
   }
 });
 
@@ -1962,8 +2222,8 @@ router.get('/timetable/available-teachers', async (req, res) => {
     const { day, periodNo, classOrCourse, section } = req.query;
     const pNo = Number(periodNo) || 1;
     const teachers = await prisma.user.findMany({
-      where: { branchId, role: 'TEACHER', isActive: true },
-      select: { id: true, fullName: true, email: true, department: true, permissions: true }
+      where: { branchId, role: 'TEACHER', isActive: true, isArchived: false },
+      select: { id: true, staffId: true, fullName: true, email: true, department: true, permissions: true }
     });
     const busySlots = day && periodNo
       ? await prisma.timetableSlot.findMany({
@@ -2006,11 +2266,13 @@ router.get('/timetable/available-teachers', async (req, res) => {
         const subjects = Array.from(new Set([...permSubjects, ...deptSubjects]));
         return {
           id: t.id,
+          staffId: t.staffId || `STF-${t.id.slice(-4).toUpperCase()}`,
           fullName: t.fullName,
           email: t.email,
           department: t.department,
           subjects,
           isAvailable: !busyMap[t.id],
+          isBusy: Boolean(busyMap[t.id]),
           conflictClass: busyMap[t.id] || null,
           conflictDetails: busyMap[t.id] || null
         };
@@ -2119,6 +2381,10 @@ router.put('/academic-setup', async (req, res) => {
       gradingScale,
       passingPercentage,
       minPassingPercent,
+      minPassingValue,
+      minPassingGrade,
+      sessionStartDate,
+      sessionEndDate,
       gradeThresholds
     } = req.body || {};
 
@@ -2136,11 +2402,15 @@ router.put('/academic-setup', async (req, res) => {
     const nextAc = {
       ...existingAc,
       ...(workingDays ? { workingDays } : {}),
+      ...(sessionStartDate !== undefined ? { sessionStartDate: sessionStartDate ? String(sessionStartDate).trim() : null } : {}),
+      ...(sessionEndDate !== undefined ? { sessionEndDate: sessionEndDate ? String(sessionEndDate).trim() : null } : {}),
       ...(termDates ? { termDates } : {}),
       ...(Array.isArray(terms) ? { terms } : {}),
       ...(termStructure ? { termStructure } : {}),
       ...(Array.isArray(holidays) ? { holidays } : {}),
       ...(gradingScale ? { gradingScale } : {}),
+      ...(minPassingValue !== undefined ? { minPassingValue } : {}),
+      ...(minPassingGrade !== undefined ? { minPassingGrade: minPassingGrade ? String(minPassingGrade).trim() : null } : {}),
       ...(resolvedPassing !== undefined ? { passingPercentage: Number(resolvedPassing) || 35, minPassingPercent: Number(resolvedPassing) || 35 } : {}),
       ...(Array.isArray(gradeThresholds) ? { gradeThresholds } : {})
     };
@@ -2181,6 +2451,7 @@ router.put('/academic-setup', async (req, res) => {
  * School Notices & Circulars + Optional Green API WhatsApp Group Broadcast
  */
 router.get('/notices', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const branchId = await resolveBranchId(req);
     const notices = await prisma.cmsContent.findMany({
@@ -2188,8 +2459,9 @@ router.get('/notices', async (req, res) => {
       orderBy: { updatedAt: 'desc' },
       take: 50
     });
-    return res.json({ success: true, notices });
+    return res.json({ success: true, notices: Array.isArray(notices) ? notices : [] });
   } catch (error) {
+    console.error('Load notices error:', error);
     return res.status(500).json({ success: false, message: 'Failed to load notices.' });
   }
 });
@@ -2197,12 +2469,36 @@ router.get('/notices', async (req, res) => {
 router.post('/notices', async (req, res) => {
   try {
     const branchId = await resolveBranchId(req);
-    const { title, body, targetAudience, targetClass, broadcastToWhatsappGroup } = req.body || {};
+    const {
+      title,
+      body,
+      targetAudience,
+      targetClass,
+      targetSection,
+      targetStudentId,
+      broadcastToWhatsappGroup
+    } = req.body || {};
     if (!title || !String(title).trim() || !body || !String(body).trim()) {
       return res.status(400).json({ success: false, message: 'Notice Title and Message Body are required.' });
     }
 
-    const audienceLabel = targetClass && targetClass !== 'ALL' ? `${targetAudience || 'Students & Parents'} (${targetClass})` : (targetAudience || 'All');
+    const cleanAudience = String(targetAudience || 'All').trim();
+    const cleanClass = targetClass && targetClass !== 'ALL' ? String(targetClass).trim() : null;
+    const cleanSection = targetSection && targetSection !== 'ALL' ? String(targetSection).trim() : null;
+    const cleanStudentId = targetStudentId ? String(targetStudentId).trim() : null;
+
+    let audienceLabel = cleanAudience;
+    if (cleanAudience === 'Particular Student' && cleanStudentId) {
+      const targetStu = await prisma.studentProfile.findFirst({
+        where: { id: cleanStudentId, branchId },
+        include: { user: { select: { fullName: true } } }
+      });
+      audienceLabel = targetStu
+        ? `Student: ${targetStu.user?.fullName || 'Student'} (${targetStu.admissionNo})`
+        : 'Particular Student';
+    } else if (cleanClass) {
+      audienceLabel = `${cleanAudience} (${cleanClass}${cleanSection ? ` - Sec ${cleanSection}` : ''})`;
+    }
     const fullBody = `[Audience: ${audienceLabel}]\n${String(body).trim()}`;
 
     const notice = await prisma.cmsContent.create({
@@ -2211,6 +2507,10 @@ router.post('/notices', async (req, res) => {
         title: String(title).trim(),
         body: fullBody,
         category: 'NOTICE',
+        targetAudience: cleanAudience,
+        targetClass: cleanClass,
+        targetSection: cleanSection,
+        targetStudentId: cleanStudentId,
         isActive: true
       }
     });

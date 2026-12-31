@@ -893,6 +893,10 @@ export const TeacherMessagesTab: React.FC<{
 /* ============================================================================
  * 17. PTM PAGE — TARGET CLASS GROUP OR SPECIFIC STUDENT + LIVE SENT LIST
  * ========================================================================== */
+import { FloatingSelect } from './FloatingSelect';
+import { PtmAttendanceModal } from './PtmAttendanceModal';
+import { PTM_IST_TIME_OPTIONS, formatHHMMTo12h, parseTimeToMinutes, getTodayIstDate } from '../utils/ptmHelpers';
+
 export const TeacherPtmTab: React.FC<{
   branchConfig: any;
   students: any[];
@@ -904,17 +908,28 @@ export const TeacherPtmTab: React.FC<{
   const [cls, setCls] = useState(classes[0] || 'Grade 10');
   const [sec, setSec] = useState('A');
   const [studentId, setStudentId] = useState('');
-  const [ptmDate, setPtmDate] = useState('2026-12-12');
+  const [ptmDate, setPtmDate] = useState(getTodayIstDate());
   const [ptmStart, setPtmStart] = useState('10:00');
   const [ptmEnd, setPtmEnd] = useState('11:00');
   const [mode, setMode] = useState<'IN_PERSON' | 'ONLINE'>('IN_PERSON');
   const [agenda, setAgenda] = useState('Term 1 Academic Progress Review');
   const [events, setEvents] = useState<any[]>(initialPtms || []);
+  const [attendanceEvent, setAttendanceEvent] = useState<any | null>(null);
+
+  const loadTeacherPtms = () => {
+    api.getTeacherPtms().then((r) => {
+      if (Array.isArray(r?.events)) {
+        setEvents(r.events);
+        if (attendanceEvent?.id) {
+          const refreshed = r.events.find((x: any) => x.id === attendanceEvent.id);
+          if (refreshed) setAttendanceEvent(refreshed);
+        }
+      }
+    }).catch(() => {});
+  };
 
   useEffect(() => {
-    api.getTeacherPtms().then((r) => {
-      if (Array.isArray(r?.events)) setEvents(r.events);
-    }).catch(() => {});
+    loadTeacherPtms();
   }, []);
 
   const classStudents = students.filter((st) => st.classOrCourse === cls);
@@ -922,6 +937,12 @@ export const TeacherPtmTab: React.FC<{
   const handlePublishPtm = async () => {
     if (audience === 'STUDENT' && !studentId) {
       onNotify('⚠️ Please select a particular student.');
+      return;
+    }
+    const sMins = parseTimeToMinutes(ptmStart);
+    const eMins = parseTimeToMinutes(ptmEnd);
+    if (Number.isNaN(sMins) || Number.isNaN(eMins) || eMins <= sMins) {
+      onNotify('⚠️ End Time (IST) must be strictly after Start Time (IST).');
       return;
     }
     try {
@@ -937,7 +958,7 @@ export const TeacherPtmTab: React.FC<{
         agenda
       });
       if (res?.event) setEvents((prev) => [res.event, ...prev]);
-      onNotify(`✅ PTM scheduled & ${res?.notifiedCount || 0} student/parent(s) notified.`);
+      onNotify(`✅ PTM scheduled & ${res?.notifiedCount || 0} slot(s) published.`);
     } catch (e: any) {
       onNotify(`⚠️ ${e.message || 'Failed to schedule PTM.'}`);
     }
@@ -983,15 +1004,13 @@ export const TeacherPtmTab: React.FC<{
           </ScrollView>
         )}
 
-        <View style={[s.row2, { alignItems: 'flex-end' }]}>
-          <DateInput label="PTM Date" required value={ptmDate} onChangeText={setPtmDate} containerStyle={{ flex: 1, minWidth: 155 }} />
-          <View style={{ width: 110 }}>
-            <Text style={s.miniLabel}>Start Time</Text>
-            <TextInput style={s.input} value={ptmStart} onChangeText={setPtmStart} placeholder="10:00 AM" placeholderTextColor="#94A3B8" />
+        <View style={[s.row2, { alignItems: 'flex-end', flexWrap: 'wrap' }]}>
+          <DateInput label="PTM Date" required value={ptmDate} onChangeText={setPtmDate} containerStyle={{ flex: 1, minWidth: 165 }} />
+          <View style={{ minWidth: 145, flex: 1 }}>
+            <FloatingSelect label="Start Time (IST) *" value={ptmStart} options={PTM_IST_TIME_OPTIONS} onSelect={setPtmStart} />
           </View>
-          <View style={{ width: 110 }}>
-            <Text style={s.miniLabel}>End Time</Text>
-            <TextInput style={s.input} value={ptmEnd} onChangeText={setPtmEnd} placeholder="11:00 AM" placeholderTextColor="#94A3B8" />
+          <View style={{ minWidth: 145, flex: 1 }}>
+            <FloatingSelect label="End Time (IST) *" value={ptmEnd} options={PTM_IST_TIME_OPTIONS} onSelect={setPtmEnd} />
           </View>
         </View>
 
@@ -1017,19 +1036,37 @@ export const TeacherPtmTab: React.FC<{
         {events.length === 0 ? (
           <Text style={s.sub}>No PTM schedules published yet.</Text>
         ) : (
-          events.map((ev) => (
-            <View key={ev.id} style={s.listRow}>
-              <View style={{ flex: 1 }}>
-                <Text style={s.rowTitle}>{ev.title}</Text>
-                <Text style={s.rowMeta}>{ev.eventDate} • {ev.startTime}–{ev.endTime} • Mode: {ev.meetingMode}</Text>
+          events.map((ev) => {
+            const bookedCount = (ev.slots || []).filter((sl: any) => sl.status === 'BOOKED').length;
+            const missedCount = (ev.slots || []).filter((sl: any) => sl.attendanceStatus === 'MISSED').length;
+            return (
+              <View key={ev.id} style={[s.listRow, { flexWrap: 'wrap', gap: 8 }]}>
+                <View style={{ flex: 1, minWidth: 200 }}>
+                  <Text style={s.rowTitle}>{ev.title}</Text>
+                  <Text style={s.rowMeta}>
+                    {ev.eventDate} • {formatHHMMTo12h(ev.startTime)} – {formatHHMMTo12h(ev.endTime)} IST • Mode: {ev.meetingMode} • {bookedCount} Booked, {missedCount} Missed
+                  </Text>
+                </View>
+                <TouchableOpacity
+                  style={[s.chip, { backgroundColor: '#FEF3C7', borderColor: '#F59E0B' }]}
+                  onPress={() => setAttendanceEvent(ev)}
+                >
+                  <Text style={[s.chipText, { color: '#92400E' }]}>📋 Attendance & Missed PTM</Text>
+                </TouchableOpacity>
               </View>
-              <View style={s.badge}>
-                <Text style={s.badgeText}>{ev.slots?.[0]?.status || 'AVAILABLE'}</Text>
-              </View>
-            </View>
-          ))
+            );
+          })
         )}
       </View>
+
+      <PtmAttendanceModal
+        visible={Boolean(attendanceEvent)}
+        event={attendanceEvent}
+        students={students}
+        onClose={() => setAttendanceEvent(null)}
+        onUpdated={loadTeacherPtms}
+        onNotify={onNotify}
+      />
     </View>
   );
 };

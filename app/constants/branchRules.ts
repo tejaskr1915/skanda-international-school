@@ -58,6 +58,33 @@ export function sortGradeRows<T>(rows: readonly T[] | null | undefined): T[] {
   );
 }
 
+export function getSectionsForClass(branchDetail: any, className: string): string[] {
+  const target = String(className || '').trim().toLowerCase();
+  const rows: any[] =
+    (Array.isArray(branchDetail?.gradesOrCourses) && branchDetail.gradesOrCourses.length > 0
+      ? branchDetail.gradesOrCourses
+      : Array.isArray(branchDetail?.academicConfig?.gradeConfigs)
+      ? branchDetail.academicConfig.gradeConfigs
+      : []) || [];
+
+  const matched = target
+    ? rows.find((r: any) => {
+        const n = String(r?.name || r?.gradeName || '').trim().toLowerCase();
+        return n === target;
+      })
+    : null;
+
+  const rawSec = matched?.sections;
+  let parsed: string[] = [];
+  if (Array.isArray(rawSec)) {
+    parsed = rawSec.map((s) => String(s || '').trim()).filter(Boolean);
+  } else if (typeof rawSec === 'string') {
+    parsed = rawSec.split(',').map((s) => s.trim()).filter(Boolean);
+  }
+  const unique = Array.from(new Set(parsed));
+  return unique.length > 0 ? unique : ['A'];
+}
+
 export type InstitutionTypeOption = 'SCHOOL' | 'PU_COLLEGE' | 'DEGREE_COLLEGE' | 'MULTI_LEVEL';
 
 export interface BoardDefinition {

@@ -56,15 +56,17 @@ async function syncFineToStudentInvoice(branchId, userId, fineDelta) {
  * Searchable branch book catalog (accessible to all authenticated portal roles)
  */
 router.get('/books', async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
   try {
     const branchId = await resolveBranchId(req);
     const { search, category } = req.query;
 
     const branch = await prisma.branch.findUnique({ where: { id: branchId } });
+    const cleanCat = String(category || '').trim();
     let books = await prisma.libraryBook.findMany({
       where: {
         branchId,
-        ...(category && category !== 'All' ? { category } : {})
+        ...(cleanCat && cleanCat.toUpperCase() !== 'ALL' ? { category: cleanCat } : {})
       },
       orderBy: { createdAt: 'desc' }
     });
@@ -103,27 +105,54 @@ router.post('/books', requireModulePermission('library', 'create'), async (req, 
   try {
     const branchId = await resolveBranchId(req);
     const { isbn, title, author, category, totalCopies, accessionCode } = req.body || {};
-    if (!isbn || !title || !author) {
-      return res.status(400).json({ success: false, message: 'ISBN, title, and author are required.' });
+    if (!isbn || !String(isbn).trim() || !title || !String(title).trim() || !author || !String(author).trim()) {
+      return res.status(400).json({ success: false, message: 'ISBN, Book Title, and Author Name are required.' });
+    }
+    if (!category || !String(category).trim()) {
+      return res.status(400).json({ success: false, message: 'Category is required.' });
+    }
+    const copies = parseInt(totalCopies, 10);
+    if (!Number.isInteger(copies) || copies < 1) {
+      return res.status(400).json({ success: false, message: 'Total Copies must be a whole number of at least 1.' });
     }
 
-    const copies = Math.max(1, parseInt(totalCopies, 10) || 1);
-    const code =
-      accessionCode && accessionCode.trim()
-        ? accessionCode.trim().toUpperCase()
-        : `LIB-${Date.now().toString().slice(-6)}`;
-
-    const book = await prisma.libraryBook.create({
-      data: {
-        branchId,
-        isbn: isbn.trim(),
-        title: title.trim(),
-        author: author.trim(),
-        category: (category || 'General').trim(),
-        totalCopies: copies,
-        availableCopies: copies,
-        accessionCode: code
+    const book = await prisma.$transaction(async (tx) => {
+      let code = accessionCode && String(accessionCode).trim() ? String(accessionCode).trim().toUpperCase() : '';
+      if (!code) {
+        const br = await tx.branch.findUnique({ where: { id: branchId }, select: { code: true } });
+        const bCode = String(br?.code || 'BR').replace(/[^A-Z0-9]/gi, '').toUpperCase().slice(0, 8) || 'BR';
+        const prefix = `LIB-${bCode}-`;
+        const existingBooks = await tx.libraryBook.findMany({
+          where: { branchId },
+          select: { accessionCode: true }
+        });
+        let maxSeq = 0;
+        for (const eb of existingBooks) {
+          if (eb.accessionCode && eb.accessionCode.startsWith(prefix)) {
+            const numPart = parseInt(eb.accessionCode.slice(prefix.length), 10);
+            if (Number.isFinite(numPart) && numPart > maxSeq) maxSeq = numPart;
+          }
+        }
+        let nextSeq = maxSeq + 1;
+        code = `${prefix}${String(nextSeq).padStart(4, '0')}`;
+        while (await tx.libraryBook.findUnique({ where: { accessionCode: code }, select: { id: true } })) {
+          nextSeq += 1;
+          code = `${prefix}${String(nextSeq).padStart(4, '0')}`;
+        }
       }
+
+      return tx.libraryBook.create({
+        data: {
+          branchId,
+          isbn: String(isbn).trim(),
+          title: String(title).trim(),
+          author: String(author).trim(),
+          category: String(category).trim(),
+          totalCopies: copies,
+          availableCopies: copies,
+          accessionCode: code
+        }
+      });
     });
     return res.status(201).json({ success: true, book });
   } catch (error) {
@@ -137,24 +166,34 @@ router.post('/books', requireModulePermission('library', 'create'), async (req, 
  */
 router.put('/books/:id', requireModulePermission('library', 'update'), async (req, res) => {
   try {
+    const branchId = await resolveBranchId(req);
     const { title, author, category, totalCopies } = req.body || {};
-    const existing = await prisma.libraryBook.findUnique({ where: { id: req.params.id } });
-    if (!existing) return res.status(404).json({ success: false, message: 'Book not found.' });
+    const existing = await prisma.libraryBook.findFirst({ where: { id: req.params.id, branchId } });
+    if (!existing) return res.status(404).json({ success: false, message: 'Book not found in this branch.' });
 
+    const issuedCount = Math.max(0, existing.totalCopies - existing.availableCopies);
     let nextAvailable = existing.availableCopies;
     let nextTotal = existing.totalCopies;
     if (totalCopies !== undefined) {
-      nextTotal = Math.max(1, parseInt(totalCopies, 10) || 1);
-      const diff = nextTotal - existing.totalCopies;
-      nextAvailable = Math.max(0, existing.availableCopies + diff);
+      nextTotal = parseInt(totalCopies, 10);
+      if (!Number.isInteger(nextTotal) || nextTotal < 1) {
+        return res.status(400).json({ success: false, message: 'Total Copies must be at least 1.' });
+      }
+      if (nextTotal < issuedCount) {
+        return res.status(400).json({
+          success: false,
+          message: `Cannot reduce Total Copies to ${nextTotal} because ${issuedCount} copy/copies are currently issued.`
+        });
+      }
+      nextAvailable = nextTotal - issuedCount;
     }
 
     const book = await prisma.libraryBook.update({
       where: { id: existing.id },
       data: {
-        ...(title ? { title: title.trim() } : {}),
-        ...(author ? { author: author.trim() } : {}),
-        ...(category ? { category: category.trim() } : {}),
+        ...(title ? { title: String(title).trim() } : {}),
+        ...(author ? { author: String(author).trim() } : {}),
+        ...(category ? { category: String(category).trim() } : {}),
         totalCopies: nextTotal,
         availableCopies: nextAvailable
       }
@@ -170,7 +209,17 @@ router.put('/books/:id', requireModulePermission('library', 'update'), async (re
  */
 router.delete('/books/:id', requireModulePermission('library', 'delete'), async (req, res) => {
   try {
-    await prisma.libraryBook.delete({ where: { id: req.params.id } });
+    const branchId = await resolveBranchId(req);
+    const existing = await prisma.libraryBook.findFirst({ where: { id: req.params.id, branchId } });
+    if (!existing) return res.status(404).json({ success: false, message: 'Book not found in this branch.' });
+    const issuedCount = Math.max(0, existing.totalCopies - existing.availableCopies);
+    if (issuedCount > 0) {
+      return res.status(400).json({
+        success: false,
+        message: `Cannot delete "${existing.title}" while ${issuedCount} copy/copies are currently issued.`
+      });
+    }
+    await prisma.libraryBook.delete({ where: { id: existing.id } });
     return res.json({ success: true });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to delete book.' });
@@ -270,7 +319,9 @@ router.post('/issue', requireModulePermission('library', 'create'), async (req, 
       });
     }
 
-    const parsedDue = dueDate ? new Date(dueDate) : new Date(Date.now() + 14 * 24 * 60 * 60 * 1000);
+    // Mandatory 15-day return window from Issue Date
+    const issueNow = new Date();
+    const parsedDue = new Date(issueNow.getTime() + 15 * 24 * 60 * 60 * 1000);
 
     const [issue] = await prisma.$transaction([
       prisma.bookIssue.create({
@@ -278,8 +329,9 @@ router.post('/issue', requireModulePermission('library', 'create'), async (req, 
           branchId,
           bookId: book.id,
           userId: borrower.id,
+          issuedAt: issueNow,
           dueDate: parsedDue,
-          status: parsedDue < new Date() ? 'OVERDUE' : 'ISSUED'
+          status: 'ISSUED'
         },
         include: { book: true, user: { select: { id: true, fullName: true, email: true, role: true } } }
       }),
@@ -448,6 +500,21 @@ router.post('/reservations', requireRole('STUDENT', 'TEACHER', 'PARENT', 'LIBRAR
     return res.status(201).json({ success: true, reservation });
   } catch (error) {
     return res.status(500).json({ success: false, message: 'Failed to reserve book.' });
+  }
+});
+
+router.post('/reservations/:id/cancel', requireRole('STUDENT', 'TEACHER', 'PARENT', 'LIBRARIAN', 'ADMIN', 'SUPER_ADMIN'), async (req, res) => {
+  try {
+    const branchId = await resolveBranchId(req);
+    const existing = await prisma.bookReservation.findFirst({ where: { id: req.params.id, branchId } });
+    if (!existing) return res.status(404).json({ success: false, message: 'Reservation not found.' });
+    const updated = await prisma.bookReservation.update({
+      where: { id: existing.id },
+      data: { status: 'CANCELLED' }
+    });
+    return res.json({ success: true, reservation: updated });
+  } catch (error) {
+    return res.status(500).json({ success: false, message: 'Failed to cancel reservation.' });
   }
 });
 

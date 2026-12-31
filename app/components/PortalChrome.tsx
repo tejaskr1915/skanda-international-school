@@ -256,7 +256,7 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
   return (
     <View style={styles.container}>
       {/* TOP BAR (Wireframe p. 55) */}
-      <View style={styles.topBar}>
+      <View style={styles.topBar} {...(Platform.OS === 'web' ? ({ className: 'no-print' } as any) : {})}>
         <View style={styles.topLeft}>
           {isMobile && (
             <TouchableOpacity style={styles.hamburgerBtn} onPress={() => setDrawerOpen(true)}>
@@ -477,7 +477,13 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
                         {!activeBranchObj ? <span style={{ color: '#1D4ED8', fontWeight: 900, fontSize: 14 }}>✓</span> : null}
                       </button>
 
-                      {filteredBranches.map((b: any) => {
+                      {[...filteredBranches]
+                        .sort((a: any, b: any) => {
+                          const am = a.isMainBranch || a.branchType === 'MAIN' ? 1 : 0;
+                          const bm = b.isMainBranch || b.branchType === 'MAIN' ? 1 : 0;
+                          return bm - am;
+                        })
+                        .map((b: any) => {
                         const isSel = activeBranchObj?.id === b.id;
                         const badgeText = b.isMainBranch || b.branchType === 'MAIN' ? 'MAIN' : 'SUB';
                         return (
@@ -608,7 +614,13 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
                               🌐 All Branches (Global View) {!activeBranchObj ? '✓' : ''}
                             </Text>
                           </TouchableOpacity>
-                          {filteredBranches.map((b: any) => {
+                          {[...filteredBranches]
+                        .sort((a: any, b: any) => {
+                          const am = a.isMainBranch || a.branchType === 'MAIN' ? 1 : 0;
+                          const bm = b.isMainBranch || b.branchType === 'MAIN' ? 1 : 0;
+                          return bm - am;
+                        })
+                        .map((b: any) => {
                             const isSel = activeBranchObj?.id === b.id;
                             return (
                               <TouchableOpacity
@@ -690,7 +702,11 @@ export const PortalChrome: React.FC<PortalChromeProps> = ({
 
       {/* BODY: SIDEBAR + MAIN CONTENT */}
       <View style={styles.body}>
-        {!isMobile && <View style={styles.sidebar}>{renderSidebarContent(true)}</View>}
+        {!isMobile && (
+          <View style={styles.sidebar} {...(Platform.OS === 'web' ? ({ className: 'no-print' } as any) : {})}>
+            {renderSidebarContent(true)}
+          </View>
+        )}
         <ScrollView ref={mainScrollRef} style={styles.mainScroll} contentContainerStyle={styles.mainContent}>
           <View style={styles.mainInner}>{children}</View>
           {footer ? <View style={styles.footerWrap}>{footer}</View> : null}

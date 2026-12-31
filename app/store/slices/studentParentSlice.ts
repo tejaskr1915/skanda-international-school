@@ -14,6 +14,7 @@ export interface StudentParentState {
   transport: any | null;
   hostel: any | null;
   notices: any[];
+  ptmEvents: any[];
   activeChildId: string | null;
   loading: boolean;
   error: string | null;
@@ -32,10 +33,23 @@ const initialState: StudentParentState = {
   transport: null,
   hostel: null,
   notices: [],
+  ptmEvents: [],
   activeChildId: null,
   loading: false,
   error: null
 };
+
+export const fetchStudentPtmEvents = createAsyncThunk(
+  'studentParent/fetchPtmEvents',
+  async (_, { rejectWithValue }) => {
+    try {
+      const res = await api.getPtmEvents();
+      return Array.isArray(res?.events) ? res.events : [];
+    } catch (err: any) {
+      return rejectWithValue(err?.message || 'Failed to load PTM events.');
+    }
+  }
+);
 
 export const fetchStudentDashboard = createAsyncThunk(
   'studentParent/fetchDashboard',
@@ -67,6 +81,9 @@ const studentParentSlice = createSlice({
   reducers: {
     switchActiveChild(state, action: PayloadAction<string | null>) {
       state.activeChildId = action.payload;
+    },
+    setStudentPtmEvents(state, action: PayloadAction<any[]>) {
+      state.ptmEvents = Array.isArray(action.payload) ? action.payload : [];
     }
   },
   extraReducers: (builder) => {
@@ -97,10 +114,13 @@ const studentParentSlice = createSlice({
       })
       .addCase(fetchStudentProfile.fulfilled, (state, action) => {
         state.profile = action.payload;
+      })
+      .addCase(fetchStudentPtmEvents.fulfilled, (state, action) => {
+        state.ptmEvents = Array.isArray(action.payload) ? action.payload : [];
       });
   }
 });
 
-export const { switchActiveChild } = studentParentSlice.actions;
+export const { switchActiveChild, setStudentPtmEvents } = studentParentSlice.actions;
 
 export default studentParentSlice.reducer;

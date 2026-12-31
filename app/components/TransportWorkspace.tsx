@@ -12,6 +12,7 @@ import api from '../services/api';
 import { borderRadius, spacing, shadows } from '../theme/theme';
 import { AnimatedHoverCard, AnimatedButton } from './AnimatedUI';
 import { DateInput } from './DateInput';
+import { validateIndianPhone } from '../utils/validators';
 
 interface TransportWorkspaceProps {
   mode: 'admin' | 'driver' | 'member';
@@ -125,6 +126,11 @@ export const TransportWorkspace: React.FC<TransportWorkspaceProps> = ({ mode, st
   const handleAddVehicle = async () => {
     if (!busNumber.trim() || !registrationNo.trim() || !driverName.trim() || !driverPhone.trim()) {
       setNotice('⚠️ Please fill in Bus Number, Registration No, Driver Name, and Phone.');
+      return;
+    }
+    const phCheck = validateIndianPhone(driverPhone);
+    if (!phCheck.valid) {
+      setNotice(`⚠️ ${phCheck.error}`);
       return;
     }
     try {

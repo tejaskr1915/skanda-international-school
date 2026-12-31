@@ -118,7 +118,7 @@ const styles = StyleSheet.create({
     borderColor: '#CBD5E1',
     borderRadius: 10,
     backgroundColor: '#FFFFFF',
-    paddingHorizontal: 12
+    paddingHorizontal: 14
   },
   containerFocused: {
     borderColor: '#1D4ED8'
@@ -126,6 +126,7 @@ const styles = StyleSheet.create({
   input: {
     flex: 1,
     paddingVertical: 10,
+    paddingHorizontal: 2,
     fontSize: 14,
     color: '#0F172A',
     backgroundColor: 'transparent'
